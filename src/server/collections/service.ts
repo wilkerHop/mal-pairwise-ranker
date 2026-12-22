@@ -2,10 +2,12 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
   computeRankings,
+  computeTierDecimalScore,
   countTotalPairs,
   createSortingSession,
   deserializeSessionState,
   editComparison,
+  formatTierDecimalScore,
   getCurrentPair,
   getProgress,
   reconcileSessionItems,
@@ -124,6 +126,28 @@ export type SortingOperation =
 export interface BatchSyncReceiptDTO {
   progress: SortingProgress;
   canUndo: boolean;
+}
+
+export interface GlobalRankedItemDTO {
+  collectionItemId: string;
+  animeEntryId: string;
+  tierRank: number;
+  decimalScore: number;
+  decimalScoreFormatted: string;
+  isSorted: boolean;
+  wins: number;
+  losses: number;
+  comparisonCount: number;
+  rankScore: number;
+  anime: AnimeCardDTO;
+}
+
+export interface GlobalRatingTierDTO {
+  score: number;
+  collectionId: string;
+  collectionName: string;
+  progress: SortingProgress;
+  items: GlobalRankedItemDTO[];
 }
 
 export class CollectionNotFoundError extends Error {
@@ -842,4 +866,92 @@ export async function deleteCollection(userId: string, collectionId: string): Pr
     where: { id: collectionId, userId },
   });
   return deleted.count > 0;
+}
+
+export async function getGlobalTierRankings(userId: string): Promise<GlobalRatingTierDTO[]> {
+  const collections = await db.collection.findMany({
+    where: { userId },
+    include: {
+      sortingSession: true,
+      items: {
+        include: {
+          animeEntry: {
+            select: {
+              id: true,
+              malAnimeId: true,
+              titleMain: true,
+              titleEn: true,
+              titleJa: true,
+              posterUrl: true,
+              season: true,
+              seasonYear: true,
+              studios: true,
+              genres: true,
+              malScore: true,
+              meanScore: true,
+              mediaType: true,
+              source: true,
+              rating: true,
+            },
+          },
+        },
+        orderBy: [
+          { rankPosition: { sort: "asc", nulls: "last" } },
+          { rankScore: "desc" },
+          { animeEntry: { meanScore: { sort: "desc", nulls: "last" } } },
+          { animeEntry: { titleEn: "asc" } },
+        ],
+      },
+    },
+  });
+
+  const tiersByScore = new Map<number, GlobalRatingTierDTO>();
+
+  for (const collection of collections) {
+    const parsed = parseCollectionFilters(collection.filtersJson);
+    const score = parsed.scores[0];
+    if (score == null || !isBasicRatingCollection(parsed, score) || tiersByScore.has(score)) {
+      continue;
+    }
+
+    const totalPairs = collection.sortingSession?.totalPairs ?? 0;
+    const completedPairs = collection.sortingSession?.completedPairs ?? 0;
+    const remaining = Math.max(0, totalPairs - completedPairs);
+    const percent = totalPairs === 0 ? 100 : Math.round((completedPairs / totalPairs) * 100);
+    const totalItems = collection.items.length;
+
+    const items: GlobalRankedItemDTO[] = collection.items.map((item, idx) => {
+      const tierRank = idx + 1;
+      const decimalScore = computeTierDecimalScore(score, tierRank, totalItems);
+      return {
+        collectionItemId: item.id,
+        animeEntryId: item.animeEntryId,
+        tierRank,
+        decimalScore,
+        decimalScoreFormatted: formatTierDecimalScore(decimalScore),
+        isSorted: item.rankPosition != null,
+        wins: item.wins,
+        losses: item.losses,
+        comparisonCount: item.comparisonCount,
+        rankScore: item.rankScore,
+        anime: item.animeEntry,
+      };
+    });
+
+    tiersByScore.set(score, {
+      score,
+      collectionId: collection.id,
+      collectionName: collection.name,
+      progress: {
+        completed: completedPairs,
+        total: totalPairs,
+        remaining,
+        percent,
+        isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
+      },
+      items,
+    });
+  }
+
+  return Array.from(tiersByScore.values()).sort((a, b) => b.score - a.score);
 }

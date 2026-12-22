@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Swords } from "lucide-react";
+import { Swords, Trophy } from "lucide-react";
 import { CollectionsWorkspace } from "@/components/dashboard/collections-workspace";
 import { SyncActions } from "@/components/dashboard/sync-actions";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentUser } from "@/server/auth";
 import { getUserFilterFacets, listUserCollections } from "@/server/collections/service";
@@ -36,7 +38,17 @@ export default async function DashboardPage() {
             </p>
           </div>
         </div>
-        <SyncActions initialSyncedAt={user.lastSyncedAt ? user.lastSyncedAt.toISOString() : null} />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild size="sm" variant="default">
+            <Link href="/rankings">
+              <Trophy className="h-4 w-4" />
+              Global Rankings
+            </Link>
+          </Button>
+          <SyncActions
+            initialSyncedAt={user.lastSyncedAt ? user.lastSyncedAt.toISOString() : null}
+          />
+        </div>
       </header>
 
       <section className="mt-8 grid gap-6 sm:grid-cols-3">

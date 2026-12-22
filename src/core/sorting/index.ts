@@ -16,6 +16,7 @@ export {
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
 export { computeItemSimilarity } from "./similarity";
+export { computeTierDecimalScore, formatTierDecimalScore } from "./tier-score";
 export {
   compactSortingSessionStateSchema,
   deserializeSessionState,
