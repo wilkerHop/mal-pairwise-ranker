@@ -1,0 +1,543 @@
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import {
+  computeRankings,
+  countTotalPairs,
+  createSortingSession,
+  deserializeSessionState,
+  getCurrentPair,
+  getProgress,
+  reconcileSessionItems,
+  recordChoice,
+  resetSession,
+  undoLastChoice,
+  type SortingProgress,
+  type SortingSessionState,
+} from "@/core/sorting";
+import { ANIME_SEASONS, type AnimeSeason } from "@/lib/mal/schemas";
+import { db } from "@/server/db";
+import {
+  buildAnimeEntryWhereClause,
+  collectionFiltersSchema,
+  formatFilterBadges,
+  parseCollectionFilters,
+  type CollectionFilters,
+} from "./filters";
+
+export const createCollectionSchema = z.object({
+  name: z.string().trim().min(1, "Collection name is required").max(80),
+  description: z.string().trim().max(300).optional().nullable(),
+  filters: collectionFiltersSchema,
+});
+
+export type CreateCollectionInput = z.infer<typeof createCollectionSchema>;
+
+export interface UserFilterFacets {
+  scores: number[];
+  studios: string[];
+  genres: string[];
+  seasons: AnimeSeason[];
+  yearMin: number | null;
+  yearMax: number | null;
+  totalAnimeCount: number;
+}
+
+export interface AnimeCardDTO {
+  id: string;
+  malAnimeId: number;
+  titleMain: string;
+  titleEn: string;
+  titleJa: string;
+  posterUrl: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  studios: string[];
+  genres: string[];
+  malScore: number;
+}
+
+export interface RankedCollectionItemDTO {
+  collectionItemId: string;
+  animeEntryId: string;
+  rankScore: number;
+  rankPosition: number | null;
+  wins: number;
+  losses: number;
+  comparisonCount: number;
+  anime: AnimeCardDTO;
+}
+
+export interface CollectionSummaryDTO {
+  id: string;
+  name: string;
+  description: string | null;
+  filters: CollectionFilters;
+  filterBadges: string[];
+  itemCount: number;
+  progress: SortingProgress;
+  updatedAt: string;
+}
+
+export interface CollectionDetailDTO {
+  id: string;
+  name: string;
+  description: string | null;
+  filters: CollectionFilters;
+  filterBadges: string[];
+  progress: SortingProgress;
+  canUndo: boolean;
+  currentPair: {
+    left: AnimeCardDTO;
+    right: AnimeCardDTO;
+  } | null;
+  items: RankedCollectionItemDTO[];
+}
+
+export class CollectionNotFoundError extends Error {
+  constructor(collectionId: string) {
+    super(`Collection "${collectionId}" not found`);
+    this.name = "CollectionNotFoundError";
+  }
+}
+
+function toPrismaJson(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+function deriveSeedFromString(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+export async function getUserFilterFacets(userId: string): Promise<UserFilterFacets> {
+  const entries = await db.animeEntry.findMany({
+    where: { userId },
+    select: {
+      malScore: true,
+      studios: true,
+      genres: true,
+      season: true,
+      seasonYear: true,
+    },
+  });
+
+  const scoreSet = new Set<number>();
+  const studioSet = new Set<string>();
+  const genreSet = new Set<string>();
+  const seasonSet = new Set<AnimeSeason>();
+  let yearMin: number | null = null;
+  let yearMax: number | null = null;
+
+  for (const entry of entries) {
+    scoreSet.add(entry.malScore);
+    for (const studio of entry.studios) {
+      studioSet.add(studio);
+    }
+    for (const genre of entry.genres) {
+      genreSet.add(genre);
+    }
+    if (entry.season && (ANIME_SEASONS as readonly string[]).includes(entry.season)) {
+      seasonSet.add(entry.season as AnimeSeason);
+    }
+    if (entry.seasonYear != null) {
+      yearMin = yearMin == null ? entry.seasonYear : Math.min(yearMin, entry.seasonYear);
+      yearMax = yearMax == null ? entry.seasonYear : Math.max(yearMax, entry.seasonYear);
+    }
+  }
+
+  return {
+    scores: Array.from(scoreSet).sort((a, b) => b - a),
+    studios: Array.from(studioSet).sort((a, b) => a.localeCompare(b)),
+    genres: Array.from(genreSet).sort((a, b) => a.localeCompare(b)),
+    seasons: ANIME_SEASONS.filter((s) => seasonSet.has(s)),
+    yearMin,
+    yearMax,
+    totalAnimeCount: entries.length,
+  };
+}
+
+export async function previewMatchingAnime(userId: string, filters: CollectionFilters) {
+  const where = buildAnimeEntryWhereClause(userId, filters);
+  const [count, sample] = await Promise.all([
+    db.animeEntry.count({ where }),
+    db.animeEntry.findMany({
+      where,
+      orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
+      take: 12,
+      select: {
+        id: true,
+        malAnimeId: true,
+        titleMain: true,
+        titleEn: true,
+        titleJa: true,
+        posterUrl: true,
+        season: true,
+        seasonYear: true,
+        studios: true,
+        genres: true,
+        malScore: true,
+      },
+    }),
+  ]);
+
+  return {
+    count,
+    totalPairs: countTotalPairs(count),
+    sample,
+  };
+}
+
+export async function listUserCollections(userId: string): Promise<CollectionSummaryDTO[]> {
+  const collections = await db.collection.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    include: {
+      sortingSession: true,
+      _count: { select: { items: true } },
+    },
+  });
+
+  return collections.map((collection) => {
+    const filters = parseCollectionFilters(collection.filtersJson);
+    const total = collection.sortingSession?.totalPairs ?? 0;
+    const completed = collection.sortingSession?.completedPairs ?? 0;
+    const remaining = Math.max(0, total - completed);
+    const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
+
+    return {
+      id: collection.id,
+      name: collection.name,
+      description: collection.description,
+      filters,
+      filterBadges: formatFilterBadges(filters),
+      itemCount: collection._count.items,
+      progress: {
+        completed,
+        total,
+        remaining,
+        percent,
+        isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
+      },
+      updatedAt: collection.updatedAt.toISOString(),
+    };
+  });
+}
+
+async function persistRankingsForCollection(
+  tx: Prisma.TransactionClient,
+  collectionId: string,
+  nextState: SortingSessionState
+): Promise<void> {
+  const progress = getProgress(nextState);
+  const rankings = computeRankings(nextState.itemIds, nextState.history);
+
+  await tx.sortingSession.upsert({
+    where: { collectionId },
+    create: {
+      collectionId,
+      stateJson: toPrismaJson(nextState),
+      totalPairs: progress.total,
+      completedPairs: progress.completed,
+      isCompleted: progress.isCompleted,
+    },
+    update: {
+      stateJson: toPrismaJson(nextState),
+      totalPairs: progress.total,
+      completedPairs: progress.completed,
+      isCompleted: progress.isCompleted,
+    },
+  });
+
+  for (const ranked of rankings) {
+    await tx.collectionItem.update({
+      where: {
+        collectionId_animeEntryId: {
+          collectionId,
+          animeEntryId: ranked.itemId,
+        },
+      },
+      data: {
+        rankScore: ranked.rankScore,
+        rankPosition: nextState.history.length > 0 ? ranked.rankPosition : null,
+        wins: ranked.wins,
+        losses: ranked.losses,
+        comparisonCount: ranked.comparisonCount,
+      },
+    });
+  }
+}
+
+export async function createCollection(
+  userId: string,
+  input: CreateCollectionInput
+): Promise<CollectionDetailDTO> {
+  const where = buildAnimeEntryWhereClause(userId, input.filters);
+  const matchingEntries = await db.animeEntry.findMany({
+    where,
+    orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
+    select: { id: true },
+  });
+
+  const entryIds = matchingEntries.map((entry) => entry.id);
+
+  const collectionId = await db.$transaction(async (tx) => {
+    const created = await tx.collection.create({
+      data: {
+        userId,
+        name: input.name,
+        description: input.description ?? null,
+        filtersJson: toPrismaJson(input.filters),
+      },
+      select: { id: true },
+    });
+
+    if (entryIds.length > 0) {
+      await tx.collectionItem.createMany({
+        data: entryIds.map((animeEntryId) => ({
+          collectionId: created.id,
+          animeEntryId,
+          rankScore: 0,
+          rankPosition: null,
+          wins: 0,
+          losses: 0,
+          comparisonCount: 0,
+        })),
+      });
+    }
+
+    const seed = deriveSeedFromString(`${created.id}:${entryIds.length}`);
+    const initialState = createSortingSession(entryIds, seed);
+    const progress = getProgress(initialState);
+
+    await tx.sortingSession.create({
+      data: {
+        collectionId: created.id,
+        stateJson: toPrismaJson(initialState),
+        totalPairs: progress.total,
+        completedPairs: progress.completed,
+        isCompleted: progress.isCompleted,
+      },
+    });
+
+    return created.id;
+  });
+
+  return getCollectionWithDetails(userId, collectionId);
+}
+
+export async function getCollectionWithDetails(
+  userId: string,
+  collectionId: string
+): Promise<CollectionDetailDTO> {
+  const collection = await db.collection.findFirst({
+    where: { id: collectionId, userId },
+    include: {
+      sortingSession: true,
+      items: {
+        include: {
+          animeEntry: {
+            select: {
+              id: true,
+              malAnimeId: true,
+              titleMain: true,
+              titleEn: true,
+              titleJa: true,
+              posterUrl: true,
+              season: true,
+              seasonYear: true,
+              studios: true,
+              genres: true,
+              malScore: true,
+            },
+          },
+        },
+        orderBy: [
+          { rankPosition: { sort: "asc", nulls: "last" } },
+          { rankScore: "desc" },
+          { animeEntry: { titleEn: "asc" } },
+        ],
+      },
+    },
+  });
+
+  if (!collection) {
+    throw new CollectionNotFoundError(collectionId);
+  }
+
+  const filters = parseCollectionFilters(collection.filtersJson);
+  const itemIds = collection.items.map((item) => item.animeEntryId);
+  const sessionState: SortingSessionState = collection.sortingSession
+    ? deserializeSessionState(collection.sortingSession.stateJson)
+    : createSortingSession(itemIds, deriveSeedFromString(collection.id));
+
+  const animeById = new Map<string, AnimeCardDTO>();
+  for (const item of collection.items) {
+    animeById.set(item.animeEntryId, item.animeEntry);
+  }
+
+  const pair = getCurrentPair(sessionState);
+  const leftAnime = pair ? animeById.get(pair.leftId) : undefined;
+  const rightAnime = pair ? animeById.get(pair.rightId) : undefined;
+
+  return {
+    id: collection.id,
+    name: collection.name,
+    description: collection.description,
+    filters,
+    filterBadges: formatFilterBadges(filters),
+    progress: getProgress(sessionState),
+    canUndo: sessionState.history.length > 0,
+    currentPair: leftAnime && rightAnime ? { left: leftAnime, right: rightAnime } : null,
+    items: collection.items.map((item) => ({
+      collectionItemId: item.id,
+      animeEntryId: item.animeEntryId,
+      rankScore: item.rankScore,
+      rankPosition: item.rankPosition,
+      wins: item.wins,
+      losses: item.losses,
+      comparisonCount: item.comparisonCount,
+      anime: item.animeEntry,
+    })),
+  };
+}
+
+export async function recordCollectionComparison(
+  userId: string,
+  collectionId: string,
+  winnerAnimeEntryId: string
+): Promise<CollectionDetailDTO> {
+  await db.$transaction(async (tx) => {
+    const collection = await tx.collection.findFirst({
+      where: { id: collectionId, userId },
+      include: { sortingSession: true },
+    });
+    if (!collection || !collection.sortingSession) {
+      throw new CollectionNotFoundError(collectionId);
+    }
+
+    const currentState = deserializeSessionState(collection.sortingSession.stateJson);
+    const nextState = recordChoice(currentState, winnerAnimeEntryId);
+    await persistRankingsForCollection(tx, collectionId, nextState);
+  });
+
+  return getCollectionWithDetails(userId, collectionId);
+}
+
+export async function undoCollectionComparison(
+  userId: string,
+  collectionId: string
+): Promise<CollectionDetailDTO> {
+  await db.$transaction(async (tx) => {
+    const collection = await tx.collection.findFirst({
+      where: { id: collectionId, userId },
+      include: { sortingSession: true },
+    });
+    if (!collection || !collection.sortingSession) {
+      throw new CollectionNotFoundError(collectionId);
+    }
+
+    const currentState = deserializeSessionState(collection.sortingSession.stateJson);
+    const nextState = undoLastChoice(currentState);
+    await persistRankingsForCollection(tx, collectionId, nextState);
+  });
+
+  return getCollectionWithDetails(userId, collectionId);
+}
+
+export async function resetCollectionSorting(
+  userId: string,
+  collectionId: string
+): Promise<CollectionDetailDTO> {
+  await db.$transaction(async (tx) => {
+    const collection = await tx.collection.findFirst({
+      where: { id: collectionId, userId },
+      include: { sortingSession: true },
+    });
+    if (!collection || !collection.sortingSession) {
+      throw new CollectionNotFoundError(collectionId);
+    }
+
+    const currentState = deserializeSessionState(collection.sortingSession.stateJson);
+    const nextState = resetSession(currentState, currentState.seed + 1);
+    await persistRankingsForCollection(tx, collectionId, nextState);
+  });
+
+  return getCollectionWithDetails(userId, collectionId);
+}
+
+export async function refreshCollectionMembership(
+  userId: string,
+  collectionId: string
+): Promise<CollectionDetailDTO> {
+  await db.$transaction(async (tx) => {
+    const collection = await tx.collection.findFirst({
+      where: { id: collectionId, userId },
+      include: {
+        sortingSession: true,
+        items: { select: { animeEntryId: true } },
+      },
+    });
+    if (!collection) {
+      throw new CollectionNotFoundError(collectionId);
+    }
+
+    const filters = parseCollectionFilters(collection.filtersJson);
+    const matching = await tx.animeEntry.findMany({
+      where: buildAnimeEntryWhereClause(userId, filters),
+      orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
+      select: { id: true },
+    });
+
+    const nextIds = matching.map((m) => m.id);
+    const nextIdSet = new Set(nextIds);
+    const existingIdSet = new Set(collection.items.map((i) => i.animeEntryId));
+
+    const toAdd = nextIds.filter((id) => !existingIdSet.has(id));
+    const toRemove = collection.items
+      .map((i) => i.animeEntryId)
+      .filter((id) => !nextIdSet.has(id));
+
+    if (toRemove.length > 0) {
+      await tx.collectionItem.deleteMany({
+        where: {
+          collectionId,
+          animeEntryId: { in: toRemove },
+        },
+      });
+    }
+
+    if (toAdd.length > 0) {
+      await tx.collectionItem.createMany({
+        data: toAdd.map((animeEntryId) => ({
+          collectionId,
+          animeEntryId,
+          rankScore: 0,
+          rankPosition: null,
+          wins: 0,
+          losses: 0,
+          comparisonCount: 0,
+        })),
+      });
+    }
+
+    const currentState = collection.sortingSession
+      ? deserializeSessionState(collection.sortingSession.stateJson)
+      : createSortingSession(nextIds, deriveSeedFromString(collectionId));
+
+    const reconciled = reconcileSessionItems(currentState, nextIds, currentState.seed + 1);
+    await persistRankingsForCollection(tx, collectionId, reconciled);
+  });
+
+  return getCollectionWithDetails(userId, collectionId);
+}
+
+export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {
+  const deleted = await db.collection.deleteMany({
+    where: { id: collectionId, userId },
+  });
+  return deleted.count > 0;
+}

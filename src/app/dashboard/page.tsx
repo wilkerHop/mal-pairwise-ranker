@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { Swords } from "lucide-react";
+import { CollectionsWorkspace } from "@/components/dashboard/collections-workspace";
 import { SyncActions } from "@/components/dashboard/sync-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentUser } from "@/server/auth";
+import { getUserFilterFacets, listUserCollections } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,11 @@ export default async function DashboardPage() {
   if (!user) {
     redirect("/");
   }
+
+  const [collections, facets] = await Promise.all([
+    listUserCollections(user.id),
+    getUserFilterFacets(user.id),
+  ]);
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
@@ -32,7 +39,7 @@ export default async function DashboardPage() {
         <SyncActions initialSyncedAt={user.lastSyncedAt ? user.lastSyncedAt.toISOString() : null} />
       </header>
 
-      <section className="mt-8 grid gap-6 sm:grid-cols-2">
+      <section className="mt-8 grid gap-6 sm:grid-cols-3">
         <Card>
           <CardHeader>
             <CardDescription>Synced Scored Anime</CardDescription>
@@ -41,19 +48,37 @@ export default async function DashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <Badge variant="secondary">Score &gt; 0 synced from MyAnimeList</Badge>
+            <Badge variant="secondary">Score &gt; 0 synced from MAL</Badge>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardDescription>Active Collections</CardDescription>
-            <CardTitle className="text-3xl">{user._count.collections}</CardTitle>
+            <CardTitle className="text-3xl" data-testid="collection-count">
+              {collections.length}
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <Badge variant="outline">Independent ranked lists</Badge>
+            <Badge variant="outline">Isolated ranking lists</Badge>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardDescription>Available Studios / Genres</CardDescription>
+            <CardTitle className="text-3xl">
+              {facets.studios.length} / {facets.genres.length}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Badge variant="outline">Dynamic filter facets</Badge>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="mt-10">
+        <CollectionsWorkspace initialCollections={collections} facets={facets} />
       </section>
     </main>
   );
