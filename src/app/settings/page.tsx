@@ -21,6 +21,7 @@ export default async function SettingsPage() {
           syncedAnimeCount={user._count.animeEntries}
           collectionCount={user._count.collections}
           initialSyncedAt={user.lastSyncedAt ? user.lastSyncedAt.toISOString() : null}
+          initialExcludeHentai={user.excludeHentai}
         />
       </main>
     </div>

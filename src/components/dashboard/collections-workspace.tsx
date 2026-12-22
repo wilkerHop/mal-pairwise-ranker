@@ -3,7 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Layers, ListOrdered, Plus, Sparkles, Swords, Trash2 } from "lucide-react";
+import {
+  CheckCircle2,
+  Layers,
+  ListOrdered,
+  Lock,
+  Plus,
+  Sparkles,
+  Swords,
+  Trash2,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +49,7 @@ export function CollectionsWorkspace({ initialCollections, facets }: Collections
       description: created.description,
       filters: created.filters,
       filterBadges: created.filterBadges,
+      isBasicRating: created.isBasicRating,
       itemCount: created.items.length,
       progress: created.progress,
       updatedAt: new Date().toISOString(),
@@ -176,15 +186,26 @@ export function CollectionsWorkspace({ initialCollections, facets }: Collections
                   </Button>
                 </div>
 
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={deletingId === collection.id}
-                  onClick={() => handleDelete(collection.id)}
-                  aria-label={`Delete ${collection.name}`}
-                >
-                  <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                </Button>
+                {collection.isBasicRating ? (
+                  <span
+                    title="Built-in Rated N collections cannot be deleted"
+                    className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-secondary/40 px-2 py-1 text-[11px] text-muted-foreground"
+                    data-testid={`protected-collection-${collection.id}`}
+                  >
+                    <Lock className="h-3 w-3" />
+                    Core Tier
+                  </span>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={deletingId === collection.id}
+                    onClick={() => handleDelete(collection.id)}
+                    aria-label={`Delete ${collection.name}`}
+                  >
+                    <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                  </Button>
+                )}
               </CardFooter>
             </Card>
           ))}

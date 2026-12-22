@@ -48,11 +48,44 @@ export function parseCollectionFilters(input: unknown): CollectionFilters {
   return collectionFiltersSchema.parse(input ?? {});
 }
 
+export interface CollectionFilterOptions {
+  excludeHentai?: boolean;
+}
+
+export function isHentaiEntry(entry: {
+  rating?: string | null;
+  genres: readonly string[];
+}): boolean {
+  if (entry.rating?.trim().toLowerCase() === "rx") {
+    return true;
+  }
+  return entry.genres.some((genre) => genre.trim().toLowerCase() === "hentai");
+}
+
+export function buildExcludeHentaiWhereClause(): Prisma.AnimeEntryWhereInput {
+  return {
+    AND: [
+      {
+        OR: [
+          { rating: null },
+          { NOT: { rating: { equals: "rx", mode: "insensitive" } } },
+        ],
+      },
+      { NOT: { genres: { has: "Hentai" } } },
+    ],
+  };
+}
+
 export function buildAnimeEntryWhereClause(
   userId: string,
-  filters: CollectionFilters
+  filters: CollectionFilters,
+  options?: CollectionFilterOptions
 ): Prisma.AnimeEntryWhereInput {
   const conditions: Prisma.AnimeEntryWhereInput[] = [{ userId }];
+
+  if (options?.excludeHentai) {
+    conditions.push(buildExcludeHentaiWhereClause());
+  }
 
   if (filters.scores.length > 0) {
     conditions.push({ malScore: { in: filters.scores } });
@@ -109,12 +142,17 @@ export interface FilterableAnimeEntry {
   genres: readonly string[];
   season: string | null;
   seasonYear: number | null;
+  rating?: string | null;
 }
 
 export function matchesCollectionFilters(
   entry: FilterableAnimeEntry,
-  filters: CollectionFilters
+  filters: CollectionFilters,
+  options?: CollectionFilterOptions
 ): boolean {
+  if (options?.excludeHentai && isHentaiEntry(entry)) {
+    return false;
+  }
   if (filters.scores.length > 0 && !filters.scores.includes(entry.malScore)) {
     return false;
   }
@@ -202,6 +240,18 @@ export function formatFilterBadges(filters: CollectionFilters): string[] {
   }
 
   return badges.length > 0 ? badges : ["All Scored Anime"];
+}
+
+export function isBasicRatingFilters(filters: CollectionFilters): boolean {
+  return (
+    filters.scores.length === 1 &&
+    filters.studios.length === 0 &&
+    filters.genres.length === 0 &&
+    filters.seasons.length === 0 &&
+    filters.yearMin == null &&
+    filters.yearMax == null &&
+    filters.search.length === 0
+  );
 }
 
 export function generateCollectionName(filters: CollectionFilters): string {

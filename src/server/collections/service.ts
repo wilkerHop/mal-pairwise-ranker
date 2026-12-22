@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
+  computeProfileStats,
   computeRankings,
   computeTierDecimalScore,
   countTotalPairs,
@@ -17,6 +18,9 @@ import {
   toCompactSessionState,
   undoLastChoice,
   type CompactSortingSessionState,
+  type ProfileComparisonInput,
+  type ProfileStatsSummary,
+  type ProfileTierInput,
   type SortingItemMetadata,
   type SortingProgress,
   type SortingSessionState,
@@ -28,6 +32,7 @@ import {
   collectionCreateFiltersSchema,
   formatFilterBadges,
   generateCollectionName,
+  isBasicRatingFilters,
   parseCollectionFilters,
   type CollectionFilters,
 } from "./filters";
@@ -61,6 +66,8 @@ export interface AnimeCardDTO {
   genres: string[];
   malScore: number;
   meanScore: number | null;
+  numEpisodes: number | null;
+  averageEpisodeDuration: number | null;
   mediaType: string | null;
   source: string | null;
   rating: string | null;
@@ -83,6 +90,7 @@ export interface CollectionSummaryDTO {
   description: string | null;
   filters: CollectionFilters;
   filterBadges: string[];
+  isBasicRating: boolean;
   itemCount: number;
   progress: SortingProgress;
   updatedAt: string;
@@ -94,6 +102,7 @@ export interface CollectionDetailDTO {
   description: string | null;
   filters: CollectionFilters;
   filterBadges: string[];
+  isBasicRating: boolean;
   progress: SortingProgress;
   canUndo: boolean;
   compactSession: CompactSortingSessionState;
@@ -147,6 +156,9 @@ export interface GlobalRatingTierDTO {
   collectionId: string;
   collectionName: string;
   progress: SortingProgress;
+  comparedEntryCount: number;
+  comparedEntryPercent: number;
+  compactSession: CompactSortingSessionState;
   items: GlobalRankedItemDTO[];
 }
 
@@ -168,6 +180,13 @@ export class CollectionNotFoundError extends Error {
   constructor(collectionId: string) {
     super(`Collection "${collectionId}" not found`);
     this.name = "CollectionNotFoundError";
+  }
+}
+
+export class ProtectedCollectionError extends Error {
+  constructor(collectionName: string) {
+    super(`Built-in rating collection "${collectionName}" cannot be deleted`);
+    this.name = "ProtectedCollectionError";
   }
 }
 
@@ -234,9 +253,38 @@ const ANIME_METADATA_SELECT = {
   meanScore: true,
 } as const;
 
+const ANIME_CARD_SELECT = {
+  id: true,
+  malAnimeId: true,
+  titleMain: true,
+  titleEn: true,
+  titleJa: true,
+  posterUrl: true,
+  season: true,
+  seasonYear: true,
+  studios: true,
+  genres: true,
+  malScore: true,
+  meanScore: true,
+  numEpisodes: true,
+  averageEpisodeDuration: true,
+  mediaType: true,
+  source: true,
+  rating: true,
+} as const;
+
+async function getUserExcludeHentai(userId: string): Promise<boolean> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { excludeHentai: true },
+  });
+  return user?.excludeHentai ?? false;
+}
+
 export async function getUserFilterFacets(userId: string): Promise<UserFilterFacets> {
+  const excludeHentai = await getUserExcludeHentai(userId);
   const entries = await db.animeEntry.findMany({
-    where: { userId },
+    where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
     select: {
       malScore: true,
       studios: true,
@@ -282,30 +330,15 @@ export async function getUserFilterFacets(userId: string): Promise<UserFilterFac
 }
 
 export async function previewMatchingAnime(userId: string, filters: CollectionFilters) {
-  const where = buildAnimeEntryWhereClause(userId, filters);
+  const excludeHentai = await getUserExcludeHentai(userId);
+  const where = buildAnimeEntryWhereClause(userId, filters, { excludeHentai });
   const [count, sample] = await Promise.all([
     db.animeEntry.count({ where }),
     db.animeEntry.findMany({
       where,
       orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
       take: 12,
-      select: {
-        id: true,
-        malAnimeId: true,
-        titleMain: true,
-        titleEn: true,
-        titleJa: true,
-        posterUrl: true,
-        season: true,
-        seasonYear: true,
-        studios: true,
-        genres: true,
-        malScore: true,
-        meanScore: true,
-        mediaType: true,
-        source: true,
-        rating: true,
-      },
+      select: ANIME_CARD_SELECT,
     }),
   ]);
 
@@ -339,6 +372,7 @@ export async function listUserCollections(userId: string): Promise<CollectionSum
       description: collection.description,
       filters,
       filterBadges: formatFilterBadges(filters),
+      isBasicRating: isBasicRatingFilters(filters),
       itemCount: collection._count.items,
       progress: {
         completed,
@@ -435,7 +469,8 @@ export async function createCollection(
   userId: string,
   input: CreateCollectionInput
 ): Promise<CollectionDetailDTO> {
-  const where = buildAnimeEntryWhereClause(userId, input.filters);
+  const excludeHentai = await getUserExcludeHentai(userId);
+  const where = buildAnimeEntryWhereClause(userId, input.filters, { excludeHentai });
   const matchingEntries = await db.animeEntry.findMany({
     where,
     orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
@@ -496,23 +531,7 @@ export async function getCollectionWithDetails(
       items: {
         include: {
           animeEntry: {
-            select: {
-              id: true,
-              malAnimeId: true,
-              titleMain: true,
-              titleEn: true,
-              titleJa: true,
-              posterUrl: true,
-              season: true,
-              seasonYear: true,
-              studios: true,
-              genres: true,
-              malScore: true,
-              meanScore: true,
-              mediaType: true,
-              source: true,
-              rating: true,
-            },
+            select: ANIME_CARD_SELECT,
           },
         },
         orderBy: [
@@ -549,6 +568,7 @@ export async function getCollectionWithDetails(
     description: collection.description,
     filters,
     filterBadges: formatFilterBadges(filters),
+    isBasicRating: isBasicRatingFilters(filters),
     progress: getProgress(sessionState),
     canUndo: sessionState.history.length > 0,
     compactSession: toCompactSessionState(sessionState),
@@ -695,8 +715,14 @@ export async function refreshCollectionMembership(
     }
 
     const filters = parseCollectionFilters(collection.filtersJson);
+    const userPref = await tx.user.findUnique({
+      where: { id: userId },
+      select: { excludeHentai: true },
+    });
     const matching = await tx.animeEntry.findMany({
-      where: buildAnimeEntryWhereClause(userId, filters),
+      where: buildAnimeEntryWhereClause(userId, filters, {
+        excludeHentai: userPref?.excludeHentai ?? false,
+      }),
       orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
       select: ANIME_METADATA_SELECT,
     });
@@ -751,16 +777,7 @@ export async function refreshCollectionMembership(
 }
 
 function isBasicRatingCollection(filters: CollectionFilters, score: number): boolean {
-  return (
-    filters.scores.length === 1 &&
-    filters.scores[0] === score &&
-    filters.studios.length === 0 &&
-    filters.genres.length === 0 &&
-    filters.seasons.length === 0 &&
-    filters.yearMin == null &&
-    filters.yearMax == null &&
-    filters.search.length === 0
-  );
+  return isBasicRatingFilters(filters) && filters.scores[0] === score;
 }
 
 /**
@@ -770,9 +787,10 @@ function isBasicRatingCollection(filters: CollectionFilters, score: number): boo
 export async function ensureBasicRatingCollections(
   userId: string
 ): Promise<{ createdCount: number; refreshedCount: number }> {
+  const excludeHentai = await getUserExcludeHentai(userId);
   const [entries, existingCollections] = await Promise.all([
     db.animeEntry.findMany({
-      where: { userId },
+      where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
       orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
       select: {
         ...ANIME_METADATA_SELECT,
@@ -872,14 +890,65 @@ export async function ensureBasicRatingCollections(
     }
   }
 
+  for (const [score, existing] of basicByScore.entries()) {
+    if (!entriesByScore.has(score) && existing.itemIds.size > 0) {
+      await refreshCollectionMembership(userId, existing.id);
+      refreshedCount += 1;
+    }
+  }
+
   return { createdCount, refreshedCount };
 }
 
-export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {
-  const deleted = await db.collection.deleteMany({
-    where: { id: collectionId, userId },
+export async function updateUserContentPreferences(
+  userId: string,
+  prefs: { excludeHentai: boolean }
+): Promise<{
+  excludeHentai: boolean;
+  refreshedCollections: number;
+  createdCollections: number;
+}> {
+  await db.user.update({
+    where: { id: userId },
+    data: { excludeHentai: prefs.excludeHentai },
   });
-  return deleted.count > 0;
+
+  const collections = await db.collection.findMany({
+    where: { userId },
+    select: { id: true },
+  });
+
+  for (const col of collections) {
+    await refreshCollectionMembership(userId, col.id);
+  }
+
+  const { createdCount } = await ensureBasicRatingCollections(userId);
+
+  return {
+    excludeHentai: prefs.excludeHentai,
+    refreshedCollections: collections.length,
+    createdCollections: createdCount,
+  };
+}
+
+export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {
+  const collection = await db.collection.findFirst({
+    where: { id: collectionId, userId },
+    select: { id: true, name: true, filtersJson: true },
+  });
+  if (!collection) {
+    return false;
+  }
+
+  const filters = parseCollectionFilters(collection.filtersJson);
+  if (isBasicRatingFilters(filters)) {
+    throw new ProtectedCollectionError(collection.name);
+  }
+
+  await db.collection.delete({
+    where: { id: collection.id },
+  });
+  return true;
 }
 
 /**
@@ -913,23 +982,7 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
       items: {
         include: {
           animeEntry: {
-            select: {
-              id: true,
-              malAnimeId: true,
-              titleMain: true,
-              titleEn: true,
-              titleJa: true,
-              posterUrl: true,
-              season: true,
-              seasonYear: true,
-              studios: true,
-              genres: true,
-              malScore: true,
-              meanScore: true,
-              mediaType: true,
-              source: true,
-              rating: true,
-            },
+            select: ANIME_CARD_SELECT,
           },
         },
         orderBy: [
@@ -947,7 +1000,12 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
   for (const collection of collections) {
     const parsed = parseCollectionFilters(collection.filtersJson);
     const score = parsed.scores[0];
-    if (score == null || !isBasicRatingCollection(parsed, score) || tiersByScore.has(score)) {
+    if (
+      score == null ||
+      !isBasicRatingCollection(parsed, score) ||
+      tiersByScore.has(score) ||
+      collection.items.length === 0
+    ) {
       continue;
     }
 
@@ -956,8 +1014,16 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
     const remaining = Math.max(0, totalPairs - completedPairs);
     const percent = totalPairs === 0 ? 100 : Math.round((completedPairs / totalPairs) * 100);
     const totalItems = collection.items.length;
+    const itemIds = collection.items.map((item) => item.animeEntryId);
+    const sessionState = collection.sortingSession
+      ? deserializeSessionState(collection.sortingSession.stateJson)
+      : createSortingSession(itemIds, deriveSeedFromString(collection.id));
 
+    let comparedEntryCount = 0;
     const items: GlobalRankedItemDTO[] = collection.items.map((item, idx) => {
+      if (item.comparisonCount > 0) {
+        comparedEntryCount += 1;
+      }
       const tierRank = idx + 1;
       const decimalScore = computeTierDecimalScore(score, tierRank, totalItems);
       return {
@@ -975,6 +1041,9 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
       };
     });
 
+    const comparedEntryPercent =
+      totalItems === 0 ? 0 : Math.round((comparedEntryCount / totalItems) * 100);
+
     tiersByScore.set(score, {
       score,
       collectionId: collection.id,
@@ -986,6 +1055,9 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
         percent,
         isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
       },
+      comparedEntryCount,
+      comparedEntryPercent,
+      compactSession: toCompactSessionState(sessionState),
       items,
     });
   }
@@ -994,26 +1066,11 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
 }
 
 export async function getEndlessSortingData(userId: string): Promise<EndlessSortingDataDTO> {
+  const excludeHentai = await getUserExcludeHentai(userId);
   const [animeEntries, collections] = await Promise.all([
     db.animeEntry.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        malAnimeId: true,
-        titleMain: true,
-        titleEn: true,
-        titleJa: true,
-        posterUrl: true,
-        season: true,
-        seasonYear: true,
-        studios: true,
-        genres: true,
-        malScore: true,
-        meanScore: true,
-        mediaType: true,
-        source: true,
-        rating: true,
-      },
+      where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
+      select: ANIME_CARD_SELECT,
     }),
     db.collection.findMany({
       where: { userId },
@@ -1058,4 +1115,60 @@ export async function getEndlessSortingData(userId: string): Promise<EndlessSort
     animeEntries,
     collections: mapped,
   };
+}
+
+export async function getUserProfileStats(userId: string): Promise<ProfileStatsSummary> {
+  const excludeHentai = await getUserExcludeHentai(userId);
+  const [animeEntries, collections] = await Promise.all([
+    db.animeEntry.findMany({
+      where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
+      select: ANIME_CARD_SELECT,
+    }),
+    db.collection.findMany({
+      where: { userId },
+      include: {
+        sortingSession: true,
+        items: {
+          select: {
+            animeEntryId: true,
+            comparisonCount: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  const comparisons: ProfileComparisonInput[] = [];
+  const tiers: ProfileTierInput[] = [];
+
+  for (const collection of collections) {
+    const parsed = parseCollectionFilters(collection.filtersJson);
+    const score = parsed.scores[0];
+    const isBasic = score != null && isBasicRatingCollection(parsed, score);
+
+    if (collection.sortingSession) {
+      const state = deserializeSessionState(collection.sortingSession.stateJson);
+      for (const record of state.history) {
+        comparisons.push({
+          winnerId: record.winnerId,
+          loserId: record.loserId,
+        });
+      }
+    }
+
+    if (isBasic && collection.items.length > 0) {
+      const comparedEntryCount = collection.items.filter((i) => i.comparisonCount > 0).length;
+      tiers.push({
+        score,
+        collectionId: collection.id,
+        collectionName: collection.name,
+        itemCount: collection.items.length,
+        comparedEntryCount,
+        completedPairs: collection.sortingSession?.completedPairs ?? 0,
+        totalPairs: collection.sortingSession?.totalPairs ?? 0,
+      });
+    }
+  }
+
+  return computeProfileStats(animeEntries, comparisons, tiers);
 }

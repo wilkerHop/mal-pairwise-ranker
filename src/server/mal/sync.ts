@@ -33,6 +33,7 @@ interface ExistingAnimeSnapshot {
   malStatus: string | null;
   meanScore: number | null;
   numEpisodes: number | null;
+  averageEpisodeDuration: number | null;
   mediaType: string | null;
   source: string | null;
   rating: string | null;
@@ -65,6 +66,7 @@ function hasAnimeEntryChanged(
     existing.malStatus !== incoming.malStatus ||
     existing.meanScore !== incoming.meanScore ||
     existing.numEpisodes !== incoming.numEpisodes ||
+    existing.averageEpisodeDuration !== incoming.averageEpisodeDuration ||
     existing.mediaType !== incoming.mediaType ||
     existing.source !== incoming.source ||
     existing.rating !== incoming.rating ||
@@ -196,6 +198,7 @@ export async function syncUserAnimeList(
       malStatus: true,
       meanScore: true,
       numEpisodes: true,
+      averageEpisodeDuration: true,
       mediaType: true,
       source: true,
       rating: true,
@@ -238,6 +241,7 @@ export async function syncUserAnimeList(
         malStatus: entry.malStatus,
         meanScore: entry.meanScore,
         numEpisodes: entry.numEpisodes,
+        averageEpisodeDuration: entry.averageEpisodeDuration,
         mediaType: entry.mediaType,
         source: entry.source,
         rating: entry.rating,
@@ -265,6 +269,7 @@ export async function syncUserAnimeList(
             malStatus: entry.malStatus,
             meanScore: entry.meanScore,
             numEpisodes: entry.numEpisodes,
+            averageEpisodeDuration: entry.averageEpisodeDuration,
             mediaType: entry.mediaType,
             source: entry.source,
             rating: entry.rating,

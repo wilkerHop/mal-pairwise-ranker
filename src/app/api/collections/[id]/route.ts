@@ -4,6 +4,7 @@ import {
   CollectionNotFoundError,
   deleteCollection,
   getCollectionWithDetails,
+  ProtectedCollectionError,
 } from "@/server/collections/service";
 
 interface RouteContext {
@@ -35,9 +36,16 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   }
 
   const { id } = await context.params;
-  const deleted = await deleteCollection(userId, id);
-  if (!deleted) {
-    return NextResponse.json({ error: "Collection not found" }, { status: 404 });
+  try {
+    const deleted = await deleteCollection(userId, id);
+    if (!deleted) {
+      return NextResponse.json({ error: "Collection not found" }, { status: 404 });
+    }
+    return NextResponse.json({ deleted: true });
+  } catch (error) {
+    if (error instanceof ProtectedCollectionError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    throw error;
   }
-  return NextResponse.json({ deleted: true });
 }

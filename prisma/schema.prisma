@@ -9,13 +9,14 @@ datasource db {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  malUserId    Int          @unique
-  malUsername  String
-  avatarUrl    String?
-  lastSyncedAt DateTime?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id            String       @id @default(cuid())
+  malUserId     Int          @unique
+  malUsername   String
+  avatarUrl     String?
+  excludeHentai Boolean      @default(false)
+  lastSyncedAt  DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   malToken     MalToken?
   animeEntries AnimeEntry[]
@@ -48,11 +49,12 @@ model AnimeEntry {
   genres      String[]
   malScore    Int
   malStatus   String?
-  meanScore   Float?
-  numEpisodes Int?
-  mediaType   String?
-  source      String?
-  rating      String?
+  meanScore              Float?
+  numEpisodes            Int?
+  averageEpisodeDuration Int?
+  mediaType              String?
+  source                 String?
+  rating                 String?
   syncedAt    DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

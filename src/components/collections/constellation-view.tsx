@@ -8,10 +8,12 @@ import {
   ArrowLeftRight,
   BookOpen,
   Calendar,
+  Clock,
   Eye,
   EyeOff,
   Film,
   Languages,
+  Layers,
   ListOrdered,
   RotateCcw,
   Search,
@@ -24,9 +26,11 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  formatEpisodeCount,
   formatMediaType,
   formatReleasedSeason,
   formatSource,
+  formatTotalRuntime,
 } from "@/components/sorting/anime-comparison-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -952,6 +956,24 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                     <BookOpen className="h-3.5 w-3.5 text-primary" />
                     {formatSource(activeNode.anime.source)}
                   </span>
+                  {formatEpisodeCount(activeNode.anime.numEpisodes) ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Layers className="h-3.5 w-3.5 text-primary" />
+                      {formatEpisodeCount(activeNode.anime.numEpisodes)}
+                    </span>
+                  ) : null}
+                  {formatTotalRuntime(
+                    activeNode.anime.averageEpisodeDuration,
+                    activeNode.anime.numEpisodes
+                  ) ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-primary" />
+                      {formatTotalRuntime(
+                        activeNode.anime.averageEpisodeDuration,
+                        activeNode.anime.numEpisodes
+                      )}
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/70 bg-background/50 p-2.5 text-center">

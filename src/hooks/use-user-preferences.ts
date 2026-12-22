@@ -10,6 +10,8 @@ export interface CardDisplayPreferences {
   showSeason: boolean;
   showMediaType: boolean;
   showSource: boolean;
+  showRuntime: boolean;
+  showEpisodes: boolean;
   showStudios: boolean;
   showGenres: boolean;
 }
@@ -22,13 +24,15 @@ export interface UserPreferences {
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   japaneseTitleMode: "kanji",
-  showStrengthBorder: false,
+  showStrengthBorder: true,
   cardFields: {
     showJapaneseTitle: true,
     showMalScore: true,
     showSeason: true,
     showMediaType: true,
     showSource: true,
+    showRuntime: true,
+    showEpisodes: true,
     showStudios: true,
     showGenres: true,
   },
@@ -62,7 +66,8 @@ function parsePreferences(): UserPreferences {
       };
       next = {
         japaneseTitleMode: parsed.japaneseTitleMode === "romaji" ? "romaji" : "kanji",
-        showStrengthBorder: Boolean(parsed.showStrengthBorder),
+        showStrengthBorder:
+          parsed.showStrengthBorder ?? DEFAULT_USER_PREFERENCES.showStrengthBorder,
         cardFields: {
           showJapaneseTitle:
             parsed.cardFields?.showJapaneseTitle ?? DEFAULT_USER_PREFERENCES.cardFields.showJapaneseTitle,
@@ -74,6 +79,10 @@ function parsePreferences(): UserPreferences {
             parsed.cardFields?.showMediaType ?? DEFAULT_USER_PREFERENCES.cardFields.showMediaType,
           showSource:
             parsed.cardFields?.showSource ?? DEFAULT_USER_PREFERENCES.cardFields.showSource,
+          showRuntime:
+            parsed.cardFields?.showRuntime ?? DEFAULT_USER_PREFERENCES.cardFields.showRuntime,
+          showEpisodes:
+            parsed.cardFields?.showEpisodes ?? DEFAULT_USER_PREFERENCES.cardFields.showEpisodes,
           showStudios:
             parsed.cardFields?.showStudios ?? DEFAULT_USER_PREFERENCES.cardFields.showStudios,
           showGenres:

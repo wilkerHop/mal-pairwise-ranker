@@ -4,6 +4,8 @@ import {
   collectionCreateFiltersSchema,
   formatFilterBadges,
   generateCollectionName,
+  isBasicRatingFilters,
+  isHentaiEntry,
   matchesCollectionFilters,
   parseCollectionFilters,
   type FilterableAnimeEntry,
@@ -159,5 +161,72 @@ describe("collection filter engine", () => {
     expect(collectionCreateFiltersSchema.safeParse({ scores: [] }).success).toBe(false);
     expect(collectionCreateFiltersSchema.safeParse({}).success).toBe(false);
     expect(collectionCreateFiltersSchema.safeParse({ scores: [7, 8] }).success).toBe(false);
+  });
+
+  it("identifies and excludes Hentai entries when excludeHentai is enabled", () => {
+    const rxEntry: FilterableAnimeEntry = {
+      titleMain: "Rx Sample",
+      titleEn: "Rx Sample",
+      titleJa: "サンプル",
+      malScore: 7,
+      studios: [],
+      genres: ["Romance"],
+      season: null,
+      seasonYear: null,
+      rating: "rx",
+    };
+    const genreEntry: FilterableAnimeEntry = {
+      titleMain: "Genre Sample",
+      titleEn: "Genre Sample",
+      titleJa: "サンプル2",
+      malScore: 7,
+      studios: [],
+      genres: ["Hentai"],
+      season: null,
+      seasonYear: null,
+      rating: null,
+    };
+    const safeNullRatingEntry: FilterableAnimeEntry = {
+      titleMain: "Safe Null Rating",
+      titleEn: "Safe Null Rating",
+      titleJa: "セーフ",
+      malScore: 7,
+      studios: [],
+      genres: ["Drama"],
+      season: null,
+      seasonYear: null,
+      rating: null,
+    };
+
+    expect(isHentaiEntry(rxEntry)).toBe(true);
+    expect(isHentaiEntry(genreEntry)).toBe(true);
+    expect(isHentaiEntry(safeNullRatingEntry)).toBe(false);
+
+    const filters = parseCollectionFilters({ scores: [7] });
+    expect(matchesCollectionFilters(rxEntry, filters, { excludeHentai: false })).toBe(true);
+    expect(matchesCollectionFilters(rxEntry, filters, { excludeHentai: true })).toBe(false);
+    expect(matchesCollectionFilters(genreEntry, filters, { excludeHentai: true })).toBe(false);
+    expect(matchesCollectionFilters(safeNullRatingEntry, filters, { excludeHentai: true })).toBe(
+      true
+    );
+
+    const where = buildAnimeEntryWhereClause("user_1", filters, { excludeHentai: true });
+    expect(JSON.stringify(where)).toContain('"rating":null');
+    expect(JSON.stringify(where)).toContain('"Hentai"');
+  });
+
+  it("distinguishes protected basic 'Rated N' collections from custom filtered collections", () => {
+    expect(isBasicRatingFilters(parseCollectionFilters({ scores: [8] }))).toBe(true);
+    expect(isBasicRatingFilters(parseCollectionFilters({ scores: [10] }))).toBe(true);
+    expect(
+      isBasicRatingFilters(parseCollectionFilters({ scores: [8], genres: ["Sci-Fi"] }))
+    ).toBe(false);
+    expect(
+      isBasicRatingFilters(parseCollectionFilters({ scores: [7], studios: ["Madhouse"] }))
+    ).toBe(false);
+    expect(
+      isBasicRatingFilters(parseCollectionFilters({ scores: [7], yearMin: 2020 }))
+    ).toBe(false);
+    expect(isBasicRatingFilters(parseCollectionFilters({ scores: [7, 8] }))).toBe(false);
   });
 });

@@ -254,8 +254,11 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
   }, [activeSession, animeById]);
 
   const strengthTiers = useMemo(() => {
-    if (!preferences.showStrengthBorder || !activeSession || !currentPair) {
-      return { left: "none" as const, right: "none" as const };
+    if (!activeSession || !currentPair) {
+      return { left: "prism-left" as const, right: "prism-right" as const };
+    }
+    if (!preferences.showStrengthBorder) {
+      return computeStrengthComparisonTiers(0, 0, 0, 0, false);
     }
     const rankings = computeRankings(activeSession.itemIds, activeSession.history);
     const leftRank = rankings.find((r) => r.itemId === currentPair.left.id);
@@ -264,7 +267,8 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
       leftRank?.rankScore ?? 0,
       rightRank?.rankScore ?? 0,
       leftRank?.comparisonCount ?? 0,
-      rightRank?.comparisonCount ?? 0
+      rightRank?.comparisonCount ?? 0,
+      true
     );
   }, [activeSession, currentPair, preferences.showStrengthBorder]);
 
