@@ -49,7 +49,7 @@ test("seeded test session renders authenticated dashboard and signs out cleanly"
   expect(seedRes.ok()).toBe(true);
   await page.goto("/dashboard");
   await expect(page.getByText("e2e_otaku")).toBeVisible();
-  await expect(page.getByText("6")).toBeVisible();
+  await expect(page.getByTestId("synced-anime-count")).toHaveText("6");
 
   await page.getByRole("button", { name: /Sign out/i }).click();
   await expect(page).toHaveURL(/\/$/);

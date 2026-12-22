@@ -36,7 +36,9 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader>
             <CardDescription>Synced Scored Anime</CardDescription>
-            <CardTitle className="text-3xl">{user._count.animeEntries}</CardTitle>
+            <CardTitle className="text-3xl" data-testid="synced-anime-count">
+              {user._count.animeEntries}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Badge variant="secondary">Score &gt; 0 synced from MyAnimeList</Badge>
