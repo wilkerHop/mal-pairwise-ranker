@@ -1,0 +1,60 @@
+name: Dependabot Auto-Resolve
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
+  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
+  MAL_CLIENT_ID: ci_test_client_id
+  MAL_CLIENT_SECRET: ci_test_client_secret
+  MAL_REDIRECT_URI: http://127.0.0.1:3000/api/auth/callback/mal
+  TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  SESSION_SECRET: ci_test_session_secret_value_at_least_32_characters_long
+  NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
+
+jobs:
+  verify-and-merge:
+    name: Verify & Auto-Merge Dependabot PR
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema
+        run: npm run db:validate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests & coverage
+        run: npm run test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Approve and merge Dependabot PR ASAP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr review "$PR_URL" --approve || true
+          gh pr merge "$PR_URL" --squash --delete-branch || gh pr merge "$PR_URL" --auto --squash --delete-branch

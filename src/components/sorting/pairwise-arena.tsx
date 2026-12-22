@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   CloudOff,
+  History,
   ListOrdered,
   Loader2,
   RotateCcw,
+  SkipForward,
   Sparkles,
   Swords,
   Trophy,
@@ -18,15 +21,18 @@ import {
 import {
   computeRankings,
   deserializeSessionState,
+  editComparison,
   getCurrentPair,
   getProgress,
   recordChoice,
+  skipCurrentPair,
   undoLastChoice,
   type SortingSessionState,
 } from "@/core/sorting";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import type {
   AnimeCardDTO,
@@ -53,6 +59,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   const [pendingCount, setPendingCount] = useState(0);
   const [resetting, setResetting] = useState(false);
   const [navigating, setNavigating] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const pendingOpsRef = useRef<SortingOperation[]>([]);
@@ -165,6 +173,47 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     enqueueOperation({ type: "undo" });
   }, [enqueueOperation, resetting]);
 
+  const handleSkip = useCallback(() => {
+    if (resetting) {
+      return;
+    }
+    const prev = sessionStateRef.current;
+    if (prev.currentIndex >= prev.pairs.length - 1) {
+      return;
+    }
+    const next = skipCurrentPair(prev);
+    if (next === prev) {
+      return;
+    }
+    sessionStateRef.current = next;
+    setSessionState(next);
+    enqueueOperation({ type: "skip" });
+  }, [enqueueOperation, resetting]);
+
+  const handleEditComparison = useCallback(
+    (historyIndex: number, newWinnerId: string) => {
+      if (resetting) {
+        return;
+      }
+      const prev = sessionStateRef.current;
+      const record = prev.history[historyIndex];
+      if (!record || record.winnerId === newWinnerId) {
+        return;
+      }
+      const timestamp = Date.now();
+      const next = editComparison(prev, historyIndex, newWinnerId, timestamp);
+      sessionStateRef.current = next;
+      setSessionState(next);
+      enqueueOperation({
+        type: "edit",
+        historyIndex,
+        winnerAnimeEntryId: newWinnerId,
+        timestamp,
+      });
+    },
+    [enqueueOperation, resetting]
+  );
+
   const handleReset = useCallback(async () => {
     if (resetting) {
       return;
@@ -267,6 +316,42 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
   const progress = useMemo(() => getProgress(sessionState), [sessionState]);
   const canUndo = sessionState.history.length > 0;
+  const canSkip = !progress.isCompleted && progress.remaining > 1;
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    const items: Array<{
+      historyIndex: number;
+      left: AnimeCardDTO;
+      right: AnimeCardDTO;
+      winnerId: string;
+    }> = [];
+
+    for (let i = sessionState.history.length - 1; i >= 0; i -= 1) {
+      const record = sessionState.history[i]!;
+      const left = animeById.get(record.leftId);
+      const right = animeById.get(record.rightId);
+      if (!left || !right) {
+        continue;
+      }
+      if (
+        q.length > 0 &&
+        !left.titleEn.toLowerCase().includes(q) &&
+        !left.titleJa.toLowerCase().includes(q) &&
+        !right.titleEn.toLowerCase().includes(q) &&
+        !right.titleJa.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      items.push({
+        historyIndex: i,
+        left,
+        right,
+        winnerId: record.winnerId,
+      });
+    }
+    return items;
+  }, [animeById, historySearch, sessionState.history]);
 
   const currentPair = useMemo(() => {
     const pair = getCurrentPair(sessionState);
@@ -318,12 +403,15 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       } else if ((event.key === "z" || event.key === "Z") && canUndo) {
         event.preventDefault();
         handleUndo();
+      } else if ((event.key === "s" || event.key === "S") && canSkip) {
+        event.preventDefault();
+        handleSkip();
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canUndo, currentPair, handleSelectWinner, handleUndo, resetting]);
+  }, [canSkip, canUndo, currentPair, handleSelectWinner, handleSkip, handleUndo, resetting]);
 
   return (
     <div className="space-y-8">
@@ -398,6 +486,19 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           <Button
             variant="secondary"
             size="sm"
+            onClick={handleSkip}
+            disabled={resetting || !canSkip}
+            data-testid="skip-button"
+          >
+            <SkipForward className="h-4 w-4" />
+            Skip
+            <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
+              S
+            </kbd>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={handleUndo}
             disabled={resetting || !canUndo}
             data-testid="undo-button"
@@ -407,6 +508,16 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
             <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
               Z
             </kbd>
+          </Button>
+          <Button
+            variant={showHistory ? "default" : "outline"}
+            size="sm"
+            onClick={() => setShowHistory((prev) => !prev)}
+            disabled={!canUndo}
+            data-testid="edit-history-toggle"
+          >
+            <History className="h-4 w-4" />
+            Edit ({sessionState.history.length})
           </Button>
           <Button
             variant="outline"
@@ -451,6 +562,82 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         </div>
       ) : null}
 
+      {showHistory && sessionState.history.length > 0 ? (
+        <Card className="border-primary/30" data-testid="edit-history-panel">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="h-4 w-4 text-primary" />
+                Edit Past Comparisons ({sessionState.history.length})
+              </CardTitle>
+              <CardDescription>
+                Click either title or Flip Winner to change any past decision. Rankings recalculate
+                automatically.
+              </CardDescription>
+            </div>
+            <Input
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Filter comparisons..."
+              className="h-8 w-56 text-xs"
+            />
+          </CardHeader>
+          <CardContent>
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {filteredHistory.map(({ historyIndex, left, right, winnerId }) => {
+                const flippedWinnerId = winnerId === left.id ? right.id : left.id;
+                return (
+                  <div
+                    key={historyIndex}
+                    data-testid={`history-row-${historyIndex}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-xs"
+                  >
+                    <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        #{historyIndex + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleEditComparison(historyIndex, left.id)}
+                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                          winnerId === left.id
+                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
+                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        }`}
+                      >
+                        {left.titleEn}
+                      </button>
+                      <span className="text-muted-foreground">vs</span>
+                      <button
+                        type="button"
+                        onClick={() => handleEditComparison(historyIndex, right.id)}
+                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                          winnerId === right.id
+                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
+                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        }`}
+                      >
+                        {right.titleEn}
+                      </button>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => handleEditComparison(historyIndex, flippedWinnerId)}
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      Flip
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* Matchup Arena OR Completion View */}
       {currentPair && !progress.isCompleted ? (
         <section className="space-y-6" data-testid="pairwise-arena">
@@ -488,6 +675,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           <p className="text-center text-xs text-muted-foreground">
             Click a card or press <kbd className="rounded border px-1.5 py-0.5 font-mono">←</kbd> /{" "}
             <kbd className="rounded border px-1.5 py-0.5 font-mono">→</kbd> to choose •{" "}
+            <kbd className="rounded border px-1.5 py-0.5 font-mono">S</kbd> to skip to end •{" "}
             <kbd className="rounded border px-1.5 py-0.5 font-mono">Z</kbd> to undo • Auto-saved in
             background
           </p>

@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   BookOpen,
   Calendar,
   Check,
   Copy,
   Film,
+  History,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -26,7 +28,14 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import {
+  computeRankings,
+  deserializeSessionState,
+  editComparison,
+  toCompactSessionState,
+} from "@/core/sorting";
 import type { CollectionDetailDTO } from "@/server/collections/service";
 
 interface RankedListViewProps {
@@ -39,7 +48,108 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
   const [syncing, setSyncing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const sessionState = useMemo(
+    () => deserializeSessionState(collection.compactSession),
+    [collection.compactSession]
+  );
+
+  const animeById = useMemo(
+    () => new Map(collection.items.map((item) => [item.animeEntryId, item.anime])),
+    [collection.items]
+  );
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    const rows: Array<{
+      historyIndex: number;
+      leftTitle: string;
+      rightTitle: string;
+      leftId: string;
+      rightId: string;
+      winnerId: string;
+    }> = [];
+    for (let i = sessionState.history.length - 1; i >= 0; i -= 1) {
+      const record = sessionState.history[i]!;
+      const left = animeById.get(record.leftId);
+      const right = animeById.get(record.rightId);
+      if (!left || !right) continue;
+      if (
+        q.length > 0 &&
+        !left.titleEn.toLowerCase().includes(q) &&
+        !right.titleEn.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      rows.push({
+        historyIndex: i,
+        leftTitle: left.titleEn,
+        rightTitle: right.titleEn,
+        leftId: left.id,
+        rightId: right.id,
+        winnerId: record.winnerId,
+      });
+    }
+    return rows;
+  }, [animeById, historySearch, sessionState.history]);
+
+  async function handleEditHistory(historyIndex: number, newWinnerId: string) {
+    const record = sessionState.history[historyIndex];
+    if (!record || record.winnerId === newWinnerId) {
+      return;
+    }
+    setEditingIndex(historyIndex);
+    setMessage(null);
+    const timestamp = record.timestamp;
+    try {
+      const res = await fetch(`/api/collections/${collection.id}/compare`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
+        }),
+      });
+      if (!res.ok) {
+        setMessage("Could not save edited comparison.");
+        return;
+      }
+      const nextSession = editComparison(sessionState, historyIndex, newWinnerId, timestamp);
+      const nextRankings = computeRankings(nextSession.itemIds, nextSession.history);
+      const rankMap = new Map(nextRankings.map((r) => [r.itemId, r]));
+      const nextItems = collection.items
+        .map((item) => {
+          const stats = rankMap.get(item.animeEntryId);
+          return stats
+            ? {
+                ...item,
+                rankPosition: nextSession.history.length > 0 ? stats.rankPosition : null,
+                rankScore: stats.rankScore,
+                wins: stats.wins,
+                losses: stats.losses,
+                comparisonCount: stats.comparisonCount,
+              }
+            : item;
+        })
+        .sort((a, b) => {
+          const posA = a.rankPosition ?? Number.MAX_SAFE_INTEGER;
+          const posB = b.rankPosition ?? Number.MAX_SAFE_INTEGER;
+          return posA - posB || b.rankScore - a.rankScore;
+        });
+
+      setCollection((prev) => ({
+        ...prev,
+        compactSession: toCompactSessionState(nextSession),
+        items: nextItems,
+      }));
+      setMessage("Comparison updated and rankings recalculated.");
+    } finally {
+      setEditingIndex(null);
+    }
+  }
 
   async function handleCopyMarkdown() {
     const lines = [
@@ -143,6 +253,16 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
               Constellation
             </Link>
           </Button>
+          {sessionState.history.length > 0 ? (
+            <Button
+              variant={showHistory ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowHistory((prev) => !prev)}
+            >
+              <History className="h-4 w-4" />
+              Edit Comparisons ({sessionState.history.length})
+            </Button>
+          ) : null}
           <Button variant="secondary" size="sm" onClick={handleCopyMarkdown}>
             {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
             {copied ? "Copied!" : "Copy Markdown"}
@@ -197,6 +317,83 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground">
           {message}
         </div>
+      ) : null}
+
+      {showHistory && sessionState.history.length > 0 ? (
+        <Card className="border-primary/30">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="h-4 w-4 text-primary" />
+                Edit Past Comparisons ({sessionState.history.length})
+              </CardTitle>
+              <CardDescription>
+                Flip any matchup below to update this collection&apos;s rankings immediately.
+              </CardDescription>
+            </div>
+            <Input
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Filter comparisons..."
+              className="h-8 w-56 text-xs"
+            />
+          </CardHeader>
+          <CardContent>
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {filteredHistory.map((row) => {
+                const flippedWinnerId = row.winnerId === row.leftId ? row.rightId : row.leftId;
+                return (
+                  <div
+                    key={row.historyIndex}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-xs"
+                  >
+                    <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        #{row.historyIndex + 1}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={editingIndex === row.historyIndex}
+                        onClick={() => void handleEditHistory(row.historyIndex, row.leftId)}
+                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                          row.winnerId === row.leftId
+                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
+                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        }`}
+                      >
+                        {row.leftTitle}
+                      </button>
+                      <span className="text-muted-foreground">vs</span>
+                      <button
+                        type="button"
+                        disabled={editingIndex === row.historyIndex}
+                        onClick={() => void handleEditHistory(row.historyIndex, row.rightId)}
+                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                          row.winnerId === row.rightId
+                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
+                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        }`}
+                      >
+                        {row.rightTitle}
+                      </button>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      disabled={editingIndex === row.historyIndex}
+                      onClick={() => void handleEditHistory(row.historyIndex, flippedWinnerId)}
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      Flip
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
       ) : null}
 
       {/* Ranked Table / Cards */}

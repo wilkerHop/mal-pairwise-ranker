@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeRankings,
   countTotalPairs,
   createSortingSession,
+  editComparison,
   getCurrentPair,
   getProgress,
   isSessionComplete,
@@ -9,6 +11,7 @@ import {
   reconcileSessionItems,
   recordChoice,
   resetSession,
+  skipCurrentPair,
   undoLastChoice,
 } from "./index";
 
@@ -183,5 +186,50 @@ describe("reconcileSessionItems", () => {
       expect(record.leftId).not.toBe("d");
       expect(record.rightId).not.toBe("d");
     }
+  });
+});
+
+describe("skipCurrentPair and editComparison", () => {
+  it("bumps the current pair to the end of the queue without changing progress or history", () => {
+    const initial = createSortingSession(["a", "b", "c"], 10);
+    const firstPair = getCurrentPair(initial)!;
+    const secondPair = initial.pairs[1]!;
+
+    const skipped = skipCurrentPair(initial);
+    expect(skipped.currentIndex).toBe(0);
+    expect(skipped.history).toHaveLength(0);
+    expect(getCurrentPair(skipped)).toEqual(secondPair);
+    expect(skipped.pairs[skipped.pairs.length - 1]).toEqual(firstPair);
+
+    // Skipping when only 1 pair remains is a no-op
+    let nearEnd = recordChoice(skipped, getCurrentPair(skipped)!.leftId, 1);
+    nearEnd = recordChoice(nearEnd, getCurrentPair(nearEnd)!.leftId, 2);
+    expect(skipCurrentPair(nearEnd)).toBe(nearEnd);
+  });
+
+  it("edits a past comparison winner losslessly and updates rankings", () => {
+    let state = createSortingSession(["a", "b", "c"], 15);
+    const pair0 = getCurrentPair(state)!;
+    state = recordChoice(state, pair0.leftId, 100);
+
+    // No-op when choosing the same winner
+    expect(editComparison(state, 0, pair0.leftId, 200)).toBe(state);
+
+    // Flip winner to rightId
+    const edited = editComparison(state, 0, pair0.rightId, 200);
+    expect(edited.history[0]?.winnerId).toBe(pair0.rightId);
+    expect(edited.history[0]?.loserId).toBe(pair0.leftId);
+    expect(edited.history[0]?.timestamp).toBe(200);
+
+    const rankings = computeRankings(edited.itemIds, edited.history);
+    const winnerRank = rankings.find((r) => r.itemId === pair0.rightId)!;
+    const loserRank = rankings.find((r) => r.itemId === pair0.leftId)!;
+    expect(winnerRank.wins).toBe(1);
+    expect(loserRank.losses).toBe(1);
+
+    // Rejects invalid index or winnerId
+    expect(() => editComparison(state, -1, pair0.leftId)).toThrow(RangeError);
+    expect(() => editComparison(state, 5, pair0.leftId)).toThrow(RangeError);
+    expect(() => editComparison(state, 0, "not-in-pair")).toThrow(/Invalid winnerId/);
   });
 });

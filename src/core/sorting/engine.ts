@@ -213,6 +213,62 @@ export function undoLastChoice(state: SortingSessionState): SortingSessionState 
   };
 }
 
+export function skipCurrentPair(state: SortingSessionState): SortingSessionState {
+  if (isSessionComplete(state) || state.currentIndex >= state.pairs.length - 1) {
+    return state;
+  }
+
+  const currentPair = state.pairs[state.currentIndex]!;
+  const nextPairs: PairMatchup[] = [
+    ...state.pairs.slice(0, state.currentIndex),
+    ...state.pairs.slice(state.currentIndex + 1),
+    currentPair,
+  ];
+
+  return {
+    ...state,
+    pairs: nextPairs,
+  };
+}
+
+export function editComparison(
+  state: SortingSessionState,
+  historyIndex: number,
+  newWinnerId: string,
+  timestamp: number = Date.now()
+): SortingSessionState {
+  if (!Number.isInteger(historyIndex) || historyIndex < 0 || historyIndex >= state.history.length) {
+    throw new RangeError(`Invalid historyIndex ${historyIndex}`);
+  }
+
+  const existing = state.history[historyIndex]!;
+  if (newWinnerId !== existing.leftId && newWinnerId !== existing.rightId) {
+    throw new Error(
+      `Invalid winnerId "${newWinnerId}": expected "${existing.leftId}" or "${existing.rightId}"`
+    );
+  }
+
+  if (existing.winnerId === newWinnerId) {
+    return state;
+  }
+
+  const nextLoserId = newWinnerId === existing.leftId ? existing.rightId : existing.leftId;
+  const updatedRecord: ComparisonRecord = {
+    ...existing,
+    winnerId: newWinnerId,
+    loserId: nextLoserId,
+    timestamp,
+  };
+
+  const nextHistory = state.history.slice();
+  nextHistory[historyIndex] = updatedRecord;
+
+  return {
+    ...state,
+    history: nextHistory,
+  };
+}
+
 export function resetSession(
   state: SortingSessionState,
   newSeed: number = state.seed + 1,

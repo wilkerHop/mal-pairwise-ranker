@@ -47,14 +47,14 @@ export const sortingSessionStateSchema = z
   .superRefine((data, ctx) => {
     if (data.currentIndex !== data.history.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "currentIndex must equal history.length",
         path: ["currentIndex"],
       });
     }
     if (data.currentIndex > data.pairs.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "currentIndex cannot exceed pairs.length",
         path: ["currentIndex"],
       });
@@ -81,7 +81,7 @@ export const compactSortingSessionStateSchema = z
     const itemCount = data.itemIds.length;
     if (data.currentIndex !== data.history.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "currentIndex must equal history.length",
         path: ["currentIndex"],
       });
@@ -89,7 +89,7 @@ export const compactSortingSessionStateSchema = z
 
     if (data.customPairs && data.customPairs.length % 2 !== 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "customPairs must contain an even number of indices",
         path: ["customPairs"],
       });
@@ -103,7 +103,7 @@ export const compactSortingSessionStateSchema = z
 
     if (data.currentIndex > totalPairs) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "currentIndex cannot exceed total pairs",
         path: ["currentIndex"],
       });
@@ -113,7 +113,7 @@ export const compactSortingSessionStateSchema = z
       const tuple = data.history[i]!;
       if (tuple[0] >= itemCount || tuple[1] >= itemCount || tuple[0] === tuple[1]) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "History item indices must be valid and distinct",
           path: ["history", i],
         });
@@ -127,7 +127,7 @@ export const compactSortingSessionStateSchema = z
         const right = data.customPairs[i + 1]!;
         if (left >= itemCount || right >= itemCount || left === right) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             message: "customPairs item indices must be valid and distinct",
             path: ["customPairs", i],
           });

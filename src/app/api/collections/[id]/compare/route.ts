@@ -16,6 +16,15 @@ const sortingOperationSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("undo"),
   }),
+  z.object({
+    type: z.literal("skip"),
+  }),
+  z.object({
+    type: z.literal("edit"),
+    historyIndex: z.number().int().nonnegative(),
+    winnerAnimeEntryId: z.string().min(1),
+    timestamp: z.number().finite().optional(),
+  }),
 ]);
 
 const compareBodySchema = z.union([

@@ -1,0 +1,143 @@
+name: Security Vulnerability Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Run every day at 06:00 UTC to catch newly disclosed advisories
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  npm-audit:
+    name: Source 1 — npm Audit (GHSA & npm Registry)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Run npm audit (moderate+)
+        run: npm audit --audit-level=moderate
+
+  osv-scanner:
+    name: Source 2 — Google OSV-Scanner (OSV / NVD / GHSA)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OSV-Scanner on lockfile
+        uses: google/osv-scanner-action/osv-scanner-action@v2
+        with:
+          scan-args: |-
+            --lockfile=package-lock.json
+
+  trivy-scan:
+    name: Source 3 — Aqua Trivy (Deps, Secrets & Misconfigs)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem vulnerability & secret scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret,misconfig"
+          severity: "CRITICAL,HIGH,MEDIUM"
+          exit-code: "1"
+          ignore-unfixed: true
+
+  codeql:
+    name: Source 4 — GitHub CodeQL Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+  auto-remediate:
+    name: Auto-Remediate Vulnerabilities
+    needs: [npm-audit, osv-scanner, trivy-scan]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && (needs.npm-audit.result == 'failure' || needs.osv-scanner.result == 'failure' || needs.trivy-scan.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
+      MAL_CLIENT_ID: ci_test_client_id
+      MAL_CLIENT_SECRET: ci_test_client_secret
+      MAL_REDIRECT_URI: http://127.0.0.1:3000/api/auth/callback/mal
+      TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      SESSION_SECRET: ci_test_session_secret_value_at_least_32_characters_long
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Attempt automated npm audit remediation
+        run: npm audit fix || true
+
+      - name: Check for remediation changes
+        id: diff
+        run: |
+          if git diff --quiet package.json package-lock.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify lint, typecheck, tests, and build
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          npm run db:validate
+          npm run lint
+          npm run typecheck
+          npm run test
+          npm run build
+
+      - name: Open auto-remediation PR
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="chore/security-auto-remediate-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add package.json package-lock.json
+          git commit -m "fix(security): remediate dependency vulnerabilities"
+          git push origin "$BRANCH"
+          PR_URL=$(gh pr create --title "fix(security): remediate dependency vulnerabilities" --body "Automated security remediation triggered by multi-source vulnerability pipeline (npm audit / OSV-Scanner / Trivy). All lint, typecheck, unit tests, and build checks passed." --base main --head "$BRANCH")
+          gh pr merge "$PR_URL" --auto --squash --delete-branch || true

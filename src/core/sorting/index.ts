@@ -2,6 +2,7 @@ export {
   countTotalPairs,
   createSortingSession,
   DEFAULT_SORTING_SEED,
+  editComparison,
   getCurrentPair,
   getProgress,
   isSessionComplete,
@@ -9,6 +10,7 @@ export {
   reconcileSessionItems,
   recordChoice,
   resetSession,
+  skipCurrentPair,
   undoLastChoice,
 } from "./engine";
 export { createSeededRng, shuffleWithRng } from "./prng";

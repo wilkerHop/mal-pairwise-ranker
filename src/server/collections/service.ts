@@ -5,11 +5,13 @@ import {
   countTotalPairs,
   createSortingSession,
   deserializeSessionState,
+  editComparison,
   getCurrentPair,
   getProgress,
   reconcileSessionItems,
   recordChoice,
   resetSession,
+  skipCurrentPair,
   toCompactSessionState,
   undoLastChoice,
   type CompactSortingSessionState,
@@ -108,6 +110,15 @@ export type SortingOperation =
     }
   | {
       type: "undo";
+    }
+  | {
+      type: "skip";
+    }
+  | {
+      type: "edit";
+      historyIndex: number;
+      winnerAnimeEntryId: string;
+      timestamp?: number;
     };
 
 export interface BatchSyncReceiptDTO {
@@ -535,8 +546,17 @@ export async function applyCollectionOperations(
     for (const op of operations) {
       if (op.type === "pick") {
         nextState = recordChoice(nextState, op.winnerAnimeEntryId, op.timestamp ?? Date.now());
-      } else {
+      } else if (op.type === "undo") {
         nextState = undoLastChoice(nextState);
+      } else if (op.type === "skip") {
+        nextState = skipCurrentPair(nextState);
+      } else {
+        nextState = editComparison(
+          nextState,
+          op.historyIndex,
+          op.winnerAnimeEntryId,
+          op.timestamp ?? Date.now()
+        );
       }
     }
 
