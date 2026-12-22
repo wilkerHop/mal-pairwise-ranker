@@ -8,7 +8,28 @@ updates:
     commit-message:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
-      include: "scope"
+    groups:
+      commitlint:
+        patterns:
+          - "@commitlint/*"
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+          - "vite"
+      prisma:
+        patterns:
+          - "prisma"
+          - "@prisma/*"
+    ignore:
+      # eslint-config-next@16.5.3 requires typescript <6.1.0
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Prisma major upgrades require dedicated migration testing
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "security"

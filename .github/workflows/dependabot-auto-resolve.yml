@@ -1,60 +1,38 @@
 name: Dependabot Auto-Resolve
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
 
 permissions:
   contents: write
   pull-requests: write
 
-env:
-  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
-  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
-  MAL_CLIENT_ID: ci_test_client_id
-  MAL_CLIENT_SECRET: ci_test_client_secret
-  MAL_REDIRECT_URI: http://127.0.0.1:3000/api/auth/callback/mal
-  TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-  SESSION_SECRET: ci_test_session_secret_value_at_least_32_characters_long
-  NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
-
 jobs:
-  verify-and-merge:
-    name: Verify & Auto-Merge Dependabot PR
-    if: github.actor == 'dependabot[bot]'
+  auto-merge-dependabot:
+    name: Approve & Merge Passing Dependabot PR
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout PR
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Validate Prisma schema
-        run: npm run db:validate
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests & coverage
-        run: npm run test
-
-      - name: Production build
-        run: npm run build
-
-      - name: Approve and merge Dependabot PR ASAP
+      - name: Approve and squash-merge Dependabot PR ASAP
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
         run: |
-          gh pr review "$PR_URL" --approve || true
-          gh pr merge "$PR_URL" --squash --delete-branch || gh pr merge "$PR_URL" --auto --squash --delete-branch
+          PR_NUMBER=$(gh api "repos/${REPO}/pulls?state=open&per_page=50" \
+            --jq ".[] | select(.head.sha == \"${HEAD_SHA}\" and .user.login == \"dependabot[bot]\") | .number" | head -n 1)
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No matching open Dependabot PR found for SHA ${HEAD_SHA}."
+            exit 0
+          fi
+
+          echo "Auto-resolving Dependabot PR #${PR_NUMBER}..."
+          gh pr review "$PR_NUMBER" --repo "$REPO" --approve || true
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch \
+            || gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash --delete-branch
