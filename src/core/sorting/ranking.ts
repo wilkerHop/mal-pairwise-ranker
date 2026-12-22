@@ -5,28 +5,27 @@ interface MutableStats {
   wins: number;
   losses: number;
   defeatedOpponents: string[];
+  lostToOpponents: string[];
 }
+
+const STRENGTH_ITERATIONS = 25;
+const PRIOR_WEIGHT = 1.0;
+const BASE_MATCH_WEIGHT = 0.2;
+const OPPONENT_STRENGTH_MULTIPLIER = 1.6;
 
 function roundToTwo(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function computeRankScore(
-  wins: number,
-  comparisonCount: number,
-  sonnebornBerger: number,
-  maxPossibleOpponents: number
-): number {
-  if (comparisonCount === 0 || maxPossibleOpponents <= 0) {
-    return 0;
-  }
-  const winRatio = wins / comparisonCount;
-  const maxPossibleSb = maxPossibleOpponents * maxPossibleOpponents;
-  const sbNormalized = maxPossibleSb > 0 ? Math.min(1, sonnebornBerger / maxPossibleSb) : 0;
-  // Weighted 0..1000 score: 85% direct win ratio + 15% strength of defeated opponents
-  return roundToTwo(winRatio * 850 + sbNormalized * 150);
-}
-
+/**
+ * Computes global iterative opponent-strength rankings across ALL entries from the full
+ * comparison history.
+ *
+ * - Beating a stronger opponent awards significantly more credit than beating a weaker one.
+ * - Losing to a weaker opponent incurs a larger penalty than losing to a stronger one.
+ * - Because strengths are solved iteratively across the entire graph on every choice,
+ *   every entry's score updates automatically whenever its opponents gain or lose strength.
+ */
 export function computeRankings(
   itemIds: readonly string[],
   history: readonly ComparisonRecord[]
@@ -37,18 +36,16 @@ export function computeRankings(
   }
 
   const statsMap = new Map<string, MutableStats>();
+  const headToHeadWins = new Map<string, Map<string, number>>();
+
   for (const id of uniqueIds) {
     statsMap.set(id, {
       itemId: id,
       wins: 0,
       losses: 0,
       defeatedOpponents: [],
+      lostToOpponents: [],
     });
-  }
-
-  // Track head-to-head wins: winnerId -> Set of defeated loserIds
-  const headToHeadWins = new Map<string, Map<string, number>>();
-  for (const id of uniqueIds) {
     headToHeadWins.set(id, new Map<string, number>());
   }
 
@@ -61,12 +58,44 @@ export function computeRankings(
     winnerStats.wins += 1;
     winnerStats.defeatedOpponents.push(record.loserId);
     loserStats.losses += 1;
+    loserStats.lostToOpponents.push(record.winnerId);
 
     const winnerMap = headToHeadWins.get(record.winnerId)!;
     winnerMap.set(record.loserId, (winnerMap.get(record.loserId) ?? 0) + 1);
   }
 
-  const maxOpponents = Math.max(0, uniqueIds.length - 1);
+  // Iterative global strength propagation (bounded in (0, 1), neutral prior = 0.5)
+  let strength = new Map<string, number>();
+  for (const id of uniqueIds) {
+    strength.set(id, 0.5);
+  }
+
+  for (let iter = 0; iter < STRENGTH_ITERATIONS; iter += 1) {
+    const nextStrength = new Map<string, number>();
+    for (const id of uniqueIds) {
+      const entry = statsMap.get(id)!;
+      if (entry.wins === 0 && entry.losses === 0) {
+        nextStrength.set(id, 0.5);
+        continue;
+      }
+
+      let winCredit = 0;
+      for (const oppId of entry.defeatedOpponents) {
+        const oppStrength = strength.get(oppId) ?? 0.5;
+        winCredit += BASE_MATCH_WEIGHT + OPPONENT_STRENGTH_MULTIPLIER * oppStrength;
+      }
+
+      let lossPenalty = 0;
+      for (const oppId of entry.lostToOpponents) {
+        const oppStrength = strength.get(oppId) ?? 0.5;
+        lossPenalty += BASE_MATCH_WEIGHT + OPPONENT_STRENGTH_MULTIPLIER * (1 - oppStrength);
+      }
+
+      const updated = (PRIOR_WEIGHT + winCredit) / (2 * PRIOR_WEIGHT + winCredit + lossPenalty);
+      nextStrength.set(id, updated);
+    }
+    strength = nextStrength;
+  }
 
   const preliminary = uniqueIds.map((id) => {
     const entry = statsMap.get(id)!;
@@ -76,7 +105,8 @@ export function computeRankings(
       const oppStats = statsMap.get(oppId);
       return sum + (oppStats ? oppStats.wins : 0);
     }, 0);
-    const rankScore = computeRankScore(entry.wins, comparisonCount, sonnebornBerger, maxOpponents);
+    const effectiveStrength = strength.get(id) ?? 0.5;
+    const rankScore = comparisonCount > 0 ? roundToTwo(effectiveStrength * 1000) : 0;
 
     return {
       itemId: id,
@@ -85,34 +115,25 @@ export function computeRankings(
       comparisonCount,
       winRate,
       sonnebornBerger,
+      effectiveStrength,
       rankScore,
     };
   });
 
-  // Group by primary tie key (wins, rounded winRate) to apply transitive mini-league tiebreak
+  // Group entries with identical rounded strength to apply direct head-to-head mini-league tiebreak
   const groups = new Map<string, typeof preliminary>();
   for (const item of preliminary) {
-    const key = `${item.wins}|${item.winRate.toFixed(6)}`;
+    const key = item.effectiveStrength.toFixed(6);
     const list = groups.get(key) ?? [];
     list.push(item);
     groups.set(key, list);
   }
 
-  const sortedGroupKeys = Array.from(groups.keys()).sort((keyA, keyB) => {
-    const [winsAStr = "0", rateAStr = "0"] = keyA.split("|");
-    const [winsBStr = "0", rateBStr = "0"] = keyB.split("|");
-    const winsDiff = Number(winsBStr) - Number(winsAStr);
-    if (winsDiff !== 0) {
-      return winsDiff;
-    }
-    return Number(rateBStr) - Number(rateAStr);
-  });
-
+  const sortedGroupKeys = Array.from(groups.keys()).sort((a, b) => Number(b) - Number(a));
   const ordered: typeof preliminary = [];
 
   for (const key of sortedGroupKeys) {
     const group = groups.get(key)!;
-
     if (group.length === 1) {
       ordered.push(group[0]!);
       continue;
@@ -136,6 +157,10 @@ export function computeRankings(
       const miniDiff = (miniLeagueWins.get(b.itemId) ?? 0) - (miniLeagueWins.get(a.itemId) ?? 0);
       if (miniDiff !== 0) {
         return miniDiff;
+      }
+      const winDiff = b.wins - a.wins;
+      if (winDiff !== 0) {
+        return winDiff;
       }
       const sbDiff = b.sonnebornBerger - a.sonnebornBerger;
       if (sbDiff !== 0) {

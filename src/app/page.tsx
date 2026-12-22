@@ -1,7 +1,13 @@
 import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
+import { AppNavbar } from "@/components/layout/app-navbar";
+import { EndlessArena } from "@/components/sorting/endless-arena";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getCurrentUser } from "@/server/auth";
+import { getEndlessSortingData } from "@/server/collections/service";
+
+export const dynamic = "force-dynamic";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   missing_oauth_state: "Your MAL login session expired or was missing. Please try connecting again.",
@@ -18,6 +24,20 @@ interface HomePageProps {
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
+  const user = await getCurrentUser();
+
+  if (user) {
+    const endlessData = await getEndlessSortingData(user.id);
+    return (
+      <div className="min-h-screen">
+        <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
+        <main className="mx-auto max-w-6xl px-6 py-8">
+          <EndlessArena initialData={endlessData} />
+        </main>
+      </div>
+    );
+  }
+
   const params = await searchParams;
   const authErrorMessage = params.authError
     ? (AUTH_ERROR_MESSAGES[params.authError] ?? "Authentication with MyAnimeList failed.")
@@ -114,6 +134,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <footer className="border-t border-border/60 pt-6 text-xs text-muted-foreground">
         Zero-cost full-stack Next.js + Prisma + Supabase application.
       </footer>
-    </main >
+    </main>
   );
 }

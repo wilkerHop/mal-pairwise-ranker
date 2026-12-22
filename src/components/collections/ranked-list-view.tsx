@@ -12,6 +12,7 @@ import {
   Copy,
   Film,
   History,
+  Languages,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -36,6 +37,7 @@ import {
   editComparison,
   toCompactSessionState,
 } from "@/core/sorting";
+import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
 import type { CollectionDetailDTO } from "@/server/collections/service";
 
 interface RankedListViewProps {
@@ -52,6 +54,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
   const [historySearch, setHistorySearch] = useState("");
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
 
   const sessionState = useMemo(
     () => deserializeSessionState(collection.compactSession),
@@ -247,6 +250,10 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
               </Link>
             </Button>
           ) : null}
+          <Button variant="outline" size="sm" onClick={toggleJapaneseTitleMode}>
+            <Languages className="h-4 w-4" />
+            {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
+          </Button>
           <Button asChild variant="secondary" size="sm">
             <Link href={`/collections/${collection.id}/constellation`}>
               <Sparkles className="h-4 w-4" />
@@ -465,7 +472,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                       {item.anime.titleEn}
                     </h2>
                     <span className="truncate text-xs text-muted-foreground">
-                      {item.anime.titleJa}
+                      {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">

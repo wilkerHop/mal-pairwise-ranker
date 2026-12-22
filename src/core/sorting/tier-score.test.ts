@@ -13,14 +13,18 @@ describe("computeTierDecimalScore", () => {
     expect(formatTierDecimalScore(computeTierDecimalScore(8, 1, 1))).toBe("8.999");
   });
 
-  it("extends Rated 10 monotonically from 10.000 (last) to 10.999 (first) above Rated 9", () => {
+  it("maps Rated 10 from 10.000 (last) up to 100.000 (first) above Rated 9", () => {
     const topNine = computeTierDecimalScore(9, 1, 5);
     const bottomTen = computeTierDecimalScore(10, 5, 5);
+    const midTen = computeTierDecimalScore(10, 3, 5);
     const topTen = computeTierDecimalScore(10, 1, 5);
+    const soloTen = computeTierDecimalScore(10, 1, 1);
 
     expect(formatTierDecimalScore(topNine)).toBe("9.999");
     expect(formatTierDecimalScore(bottomTen)).toBe("10.000");
-    expect(formatTierDecimalScore(topTen)).toBe("10.999");
+    expect(formatTierDecimalScore(midTen)).toBe("55.000");
+    expect(formatTierDecimalScore(topTen)).toBe("100.000");
+    expect(formatTierDecimalScore(soloTen)).toBe("100.000");
     expect(bottomTen).toBeGreaterThan(topNine);
     expect(topTen).toBeGreaterThan(bottomTen);
   });

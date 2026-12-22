@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Crown,
   Film,
+  Languages,
   ListOrdered,
   Sparkles,
   Star,
@@ -27,6 +28,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import {
+  getJapaneseSubtitle,
+  useJapaneseTitleMode,
+  type JapaneseTitleMode,
+} from "@/hooks/use-japanese-title-mode";
 import type { GlobalRankedItemDTO, GlobalRatingTierDTO } from "@/server/collections/service";
 
 interface GlobalRankingsViewProps {
@@ -42,10 +48,12 @@ function RankedEntryRow({
   item,
   tierScore,
   globalIndex,
+  japaneseTitleMode,
 }: {
   item: GlobalRankedItemDTO;
   tierScore: number;
   globalIndex: number;
+  japaneseTitleMode: JapaneseTitleMode;
 }) {
   const seasonLabel = formatReleasedSeason(item.anime.season, item.anime.seasonYear);
   const isMasterpiece = tierScore === 10;
@@ -101,7 +109,9 @@ function RankedEntryRow({
           <h3 className="truncate text-sm font-bold text-foreground sm:text-base">
             {item.anime.titleEn}
           </h3>
-          <span className="truncate text-xs text-muted-foreground">{item.anime.titleJa}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
@@ -141,6 +151,7 @@ function RankedEntryRow({
 
 export function GlobalRankingsView({ username, tiers }: GlobalRankingsViewProps) {
   const [revealedByScore, setRevealedByScore] = useState<Record<number, number>>({});
+  const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
 
   const totalEntries = tiers.reduce((sum, t) => sum + t.items.length, 0);
 
@@ -191,18 +202,21 @@ export function GlobalRankingsView({ username, tiers }: GlobalRankingsViewProps)
             rating tier. Tiers <strong>1–9</strong> span{" "}
             <code className="rounded bg-secondary px-1 py-0.5 font-mono text-xs">S.000</code>–
             <code className="rounded bg-secondary px-1 py-0.5 font-mono text-xs">S.999</code>, and{" "}
-            <strong>Rated 10</strong> extends seamlessly from{" "}
+            <strong>Rated 10</strong> spans{" "}
             <code className="rounded bg-amber-400/15 px-1 py-0.5 font-mono text-xs text-amber-200">
               10.000
             </code>{" "}
             to{" "}
             <code className="rounded bg-amber-400/15 px-1 py-0.5 font-mono text-xs text-amber-200">
-              10.999
+              100.000
             </code>{" "}
-            so every masterpiece ranks strictly above{" "}
-            <code className="rounded bg-secondary px-1 py-0.5 font-mono text-xs">9.999</code>.
+            for your all-time favorites.
           </p>
         </div>
+        <Button variant="outline" size="sm" onClick={toggleJapaneseTitleMode}>
+          <Languages className="h-4 w-4" />
+          {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
+        </Button>
       </header>
 
       {tiers.length === 0 ? (
@@ -314,7 +328,9 @@ export function GlobalRankingsView({ username, tiers }: GlobalRankingsViewProps)
                               {tier.collectionName}
                             </CardTitle>
                             <Badge variant="outline" className="font-mono text-xs">
-                              {tier.score}.000 – {tier.score}.999
+                              {tier.score === 10
+                                ? "10.000 – 100.000"
+                                : `${tier.score}.000 – ${tier.score}.999`}
                             </Badge>
                             <Badge variant="secondary" className="text-xs">
                               {total} {total === 1 ? "entry" : "entries"}
@@ -328,7 +344,7 @@ export function GlobalRankingsView({ username, tiers }: GlobalRankingsViewProps)
                           </div>
                           {tier.score === 10 ? (
                             <CardDescription className="text-xs">
-                              Masterpiece tier: ranked from 10.000 (floor) up to 10.999 (#1
+                              Masterpiece tier: ranked from 10.000 (floor) up to 100.000 (#1
                               all-time).
                             </CardDescription>
                           ) : null}
@@ -373,6 +389,7 @@ export function GlobalRankingsView({ username, tiers }: GlobalRankingsViewProps)
                           item={item}
                           tierScore={tier.score}
                           globalIndex={offset + item.tierRank}
+                          japaneseTitleMode={japaneseTitleMode}
                         />
                       ))}
 
@@ -424,6 +441,7 @@ export function GlobalRankingsView({ username, tiers }: GlobalRankingsViewProps)
                           item={item}
                           tierScore={tier.score}
                           globalIndex={offset + item.tierRank}
+                          japaneseTitleMode={japaneseTitleMode}
                         />
                       ))}
                     </CardContent>

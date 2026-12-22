@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Swords, Trophy } from "lucide-react";
 import { CollectionsWorkspace } from "@/components/dashboard/collections-workspace";
 import { SyncActions } from "@/components/dashboard/sync-actions";
+import { AppNavbar } from "@/components/layout/app-navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +24,9 @@ export default async function DashboardPage() {
   ]);
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
+    <div className="min-h-screen">
+      <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
+      <main className="mx-auto max-w-6xl px-6 py-10">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20 text-primary ring-1 ring-primary/40">
@@ -96,6 +99,7 @@ export default async function DashboardPage() {
           facets={facets}
         />
       </section>
-    </main>
+      </main>
+    </div>
   );
 }

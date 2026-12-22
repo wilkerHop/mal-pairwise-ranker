@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
     }
 
     const sessionToken = createSessionToken(userId, env.SESSION_SECRET);
-    const response = NextResponse.redirect(new URL("/dashboard", env.NEXT_PUBLIC_APP_URL), {
+    const response = NextResponse.redirect(new URL("/", env.NEXT_PUBLIC_APP_URL), {
       status: 302,
     });
 

@@ -5,11 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   BookOpen,
   Calendar,
   Eye,
   EyeOff,
   Film,
+  Languages,
   ListOrdered,
   RotateCcw,
   Search,
@@ -30,7 +32,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { computeRankings, deserializeSessionState } from "@/core/sorting";
+import {
+  computeRankings,
+  deserializeSessionState,
+  editComparison,
+  type SortingSessionState,
+} from "@/core/sorting";
+import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
 import type { AnimeCardDTO, CollectionDetailDTO } from "@/server/collections/service";
 
 interface ConstellationViewProps {
@@ -54,14 +62,23 @@ interface StarNode {
 
 interface DirectedEdge {
   key: string;
+  historyIndex: number;
   winnerId: string;
   loserId: string;
+  timestamp: number;
+}
+
+interface OpponentMatchup {
+  historyIndex: number;
+  opponentId: string;
   timestamp: number;
 }
 
 const VIEWBOX_SIZE = 920;
 const CENTER = VIEWBOX_SIZE / 2;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const LAYOUT_ITERATIONS = 45;
+const NEIGHBOR_TARGET_DIST = 68;
 
 function deterministicNoise(index: number, salt: number): number {
   const x = Math.sin((index + 1) * 12.9898 + salt * 78.233) * 43758.5453;
@@ -81,11 +98,16 @@ const BACKGROUND_STARS = Array.from({ length: 110 }, (_, idx) => ({
 }));
 
 export function ConstellationView({ collection }: ConstellationViewProps) {
+  const [sessionState, setSessionState] = useState<SortingSessionState>(() =>
+    deserializeSessionState(collection.compactSession)
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showUncompared, setShowUncompared] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [editingHistoryIndex, setEditingHistoryIndex] = useState<number | null>(null);
+  const [editMessage, setEditMessage] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragOrigin, setDragOrigin] = useState<{
@@ -95,31 +117,43 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
     panY: number;
   } | null>(null);
 
+  const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
+
   const { nodes, edges, nodesById, winsByNode, lossesByNode, comparedCount } = useMemo(() => {
-    const session = deserializeSessionState(collection.compactSession);
-    const rankings = computeRankings(session.itemIds, session.history);
+    const rankings = computeRankings(sessionState.itemIds, sessionState.history);
     const rankMap = new Map(rankings.map((r) => [r.itemId, r]));
     const animeMap = new Map<string, AnimeCardDTO>(
       collection.items.map((item) => [item.animeEntryId, item.anime])
     );
 
-    const directedEdges: DirectedEdge[] = session.history.map((record, idx) => ({
+    const directedEdges: DirectedEdge[] = sessionState.history.map((record, idx) => ({
       key: `${record.winnerId}->${record.loserId}-${idx}`,
+      historyIndex: idx,
       winnerId: record.winnerId,
       loserId: record.loserId,
       timestamp: record.timestamp,
     }));
 
-    const winsMap = new Map<string, string[]>();
-    const lossesMap = new Map<string, string[]>();
+    const winsMap = new Map<string, OpponentMatchup[]>();
+    const lossesMap = new Map<string, OpponentMatchup[]>();
     for (const edge of directedEdges) {
       const wList = winsMap.get(edge.winnerId);
-      if (wList) wList.push(edge.loserId);
-      else winsMap.set(edge.winnerId, [edge.loserId]);
+      const winEntry: OpponentMatchup = {
+        historyIndex: edge.historyIndex,
+        opponentId: edge.loserId,
+        timestamp: edge.timestamp,
+      };
+      if (wList) wList.push(winEntry);
+      else winsMap.set(edge.winnerId, [winEntry]);
 
       const lList = lossesMap.get(edge.loserId);
-      if (lList) lList.push(edge.winnerId);
-      else lossesMap.set(edge.loserId, [edge.winnerId]);
+      const lossEntry: OpponentMatchup = {
+        historyIndex: edge.historyIndex,
+        opponentId: edge.winnerId,
+        timestamp: edge.timestamp,
+      };
+      if (lList) lList.push(lossEntry);
+      else lossesMap.set(edge.loserId, [lossEntry]);
     }
 
     const comparedItems: Array<{ id: string; anime: AnimeCardDTO; rankIdx: number }> = [];
@@ -139,12 +173,14 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
 
     const starNodes: StarNode[] = [];
     const maxCompared = Math.max(1, comparedItems.length);
+    const preferredRadiusById = new Map<string, number>();
 
     for (const item of comparedItems) {
       const stats = rankMap.get(item.id)!;
       const normalized = comparedItems.length === 1 ? 0 : item.rankIdx / (maxCompared - 1);
-      // Top ranked stars orbit near the luminous core; lower ranks expand outward
-      const ringRadius = comparedItems.length === 1 ? 0 : 42 + Math.sqrt(normalized) * 290;
+      const ringRadius = comparedItems.length === 1 ? 0 : 48 + Math.sqrt(normalized) * 265;
+      preferredRadiusById.set(item.id, ringRadius);
+
       const angle = item.rankIdx * GOLDEN_ANGLE - Math.PI / 2;
       const x = CENTER + Math.cos(angle) * ringRadius;
       const y = CENTER + Math.sin(angle) * ringRadius;
@@ -166,11 +202,105 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
       });
     }
 
+    const comparedLookup = new Map<string, StarNode>(starNodes.map((n) => [n.id, n]));
+
+    // Neighbor-attraction force-directed layout:
+    // Entries that lost to X are pulled tightly into X's local neighborhood while
+    // preserving collision-free spacing and keeping top winners anchored near the core.
+    const comparedSlice = starNodes;
+    if (comparedSlice.length > 1) {
+      for (let iter = 0; iter < LAYOUT_ITERATIONS; iter += 1) {
+        const damping = 0.22 * (1 - iter / (LAYOUT_ITERATIONS + 10));
+        const fx = new Map<string, number>();
+        const fy = new Map<string, number>();
+        for (const node of comparedSlice) {
+          fx.set(node.id, 0);
+          fy.set(node.id, 0);
+        }
+
+        // 1. Asymmetric neighbor attraction: losers pull strongly toward the winner they lost to
+        for (const edge of directedEdges) {
+          const winner = comparedLookup.get(edge.winnerId);
+          const loser = comparedLookup.get(edge.loserId);
+          if (!winner || !loser) {
+            continue;
+          }
+          const dx = winner.x - loser.x;
+          const dy = winner.y - loser.y;
+          const dist = Math.hypot(dx, dy) || 0.001;
+          const delta = dist - NEIGHBOR_TARGET_DIST;
+          const pull = delta * 0.14;
+          const ux = dx / dist;
+          const uy = dy / dist;
+
+          // Loser moves 85% toward its winner; winner shifts only 15% so top hubs anchor clusters
+          fx.set(loser.id, (fx.get(loser.id) ?? 0) + ux * pull * 0.85);
+          fy.set(loser.id, (fy.get(loser.id) ?? 0) + uy * pull * 0.85);
+          fx.set(winner.id, (fx.get(winner.id) ?? 0) - ux * pull * 0.15);
+          fy.set(winner.id, (fy.get(winner.id) ?? 0) - uy * pull * 0.15);
+        }
+
+        // 2. Pairwise repulsion & minimum collision spacing so stars never overlap
+        for (let i = 0; i < comparedSlice.length; i += 1) {
+          const a = comparedSlice[i]!;
+          for (let j = i + 1; j < comparedSlice.length; j += 1) {
+            const b = comparedSlice[j]!;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distSq = dx * dx + dy * dy + 0.01;
+            const dist = Math.sqrt(distSq);
+            const minDist = a.radius + b.radius + 26;
+
+            let repulse = 650 / distSq;
+            if (dist < minDist) {
+              repulse += (minDist - dist) * 0.9;
+            }
+            const ux = dx / dist;
+            const uy = dy / dist;
+
+            fx.set(a.id, (fx.get(a.id) ?? 0) - ux * repulse);
+            fy.set(a.id, (fy.get(a.id) ?? 0) - uy * repulse);
+            fx.set(b.id, (fx.get(b.id) ?? 0) + ux * repulse);
+            fy.set(b.id, (fy.get(b.id) ?? 0) + uy * repulse);
+          }
+        }
+
+        // 3. Gentle radial tier anchor so higher ranks stay nearer the luminous center
+        for (const node of comparedSlice) {
+          const dx = node.x - CENTER;
+          const dy = node.y - CENTER;
+          const dist = Math.hypot(dx, dy) || 0.001;
+          const targetR = preferredRadiusById.get(node.id) ?? 180;
+          const radialForce = (targetR - dist) * 0.035;
+          fx.set(node.id, (fx.get(node.id) ?? 0) + (dx / dist) * radialForce);
+          fy.set(node.id, (fy.get(node.id) ?? 0) + (dy / dist) * radialForce);
+        }
+
+        // 4. Integrate with clamping inside viewport
+        const maxOrbit = 330;
+        for (const node of comparedSlice) {
+          const stepX = Math.max(-28, Math.min(28, (fx.get(node.id) ?? 0) * damping));
+          const stepY = Math.max(-28, Math.min(28, (fy.get(node.id) ?? 0) * damping));
+          node.x += stepX;
+          node.y += stepY;
+
+          const fromCenterX = node.x - CENTER;
+          const fromCenterY = node.y - CENTER;
+          const distFromCenter = Math.hypot(fromCenterX, fromCenterY);
+          if (distFromCenter > maxOrbit) {
+            node.x = CENTER + (fromCenterX / distFromCenter) * maxOrbit;
+            node.y = CENTER + (fromCenterY / distFromCenter) * maxOrbit;
+          }
+        }
+      }
+    }
+
+    // Place uncompared stars on an outer halo ring
     const uncomparedTotal = Math.max(1, uncomparedItems.length);
     for (let i = 0; i < uncomparedItems.length; i += 1) {
       const item = uncomparedItems[i]!;
       const ringLayer = i % 2;
-      const ringRadius = 365 + ringLayer * 34;
+      const ringRadius = 370 + ringLayer * 34;
       const angle = (i / uncomparedTotal) * Math.PI * 2 - Math.PI / 2;
       starNodes.push({
         id: item.id,
@@ -186,30 +316,6 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
         winRate: 0,
         compared: false,
       });
-    }
-
-    // Light repulsion pass on compared stars to guarantee crisp visual spacing
-    const comparedSlice = starNodes.filter((n) => n.compared);
-    for (let iter = 0; iter < 8; iter += 1) {
-      for (let i = 0; i < comparedSlice.length; i += 1) {
-        const a = comparedSlice[i]!;
-        for (let j = i + 1; j < comparedSlice.length; j += 1) {
-          const b = comparedSlice[j]!;
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dist = Math.hypot(dx, dy) || 0.001;
-          const minDist = a.radius + b.radius + 16;
-          if (dist < minDist) {
-            const push = (minDist - dist) * 0.35;
-            const ux = dx / dist;
-            const uy = dy / dist;
-            a.x -= ux * push;
-            a.y -= uy * push;
-            b.x += ux * push;
-            b.y += uy * push;
-          }
-        }
-      }
     }
 
     for (const node of starNodes) {
@@ -228,10 +334,11 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
       lossesByNode: lossesMap,
       comparedCount: comparedItems.length,
     };
-  }, [collection.compactSession, collection.items]);
+  }, [collection.items, sessionState]);
 
-  const activeId = hoveredId ?? selectedId;
+  const activeId = selectedId ?? hoveredId;
   const activeNode = activeId ? nodesById.get(activeId) ?? null : null;
+  const highlightId = hoveredId ?? selectedId;
 
   const visibleNodes = useMemo(
     () => (showUncompared ? nodes : nodes.filter((n) => n.compared)),
@@ -258,20 +365,53 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
   const activeWins = activeNode ? (winsByNode.get(activeNode.id) ?? []) : [];
   const activeLosses = activeNode ? (lossesByNode.get(activeNode.id) ?? []) : [];
   const connectedIds = useMemo(() => {
-    if (!activeId) {
+    if (!highlightId) {
       return null;
     }
-    const set = new Set<string>([activeId]);
-    for (const id of winsByNode.get(activeId) ?? []) {
-      set.add(id);
+    const set = new Set<string>([highlightId]);
+    for (const item of winsByNode.get(highlightId) ?? []) {
+      set.add(item.opponentId);
     }
-    for (const id of lossesByNode.get(activeId) ?? []) {
-      set.add(id);
+    for (const item of lossesByNode.get(highlightId) ?? []) {
+      set.add(item.opponentId);
     }
     return set;
-  }, [activeId, lossesByNode, winsByNode]);
+  }, [highlightId, lossesByNode, winsByNode]);
 
-  const defaultEdgeOpacity = edges.length > 300 ? 0.14 : edges.length > 100 ? 0.24 : 0.4;
+  const defaultEdgeOpacity = edges.length > 300 ? 0.14 : edges.length > 100 ? 0.24 : 0.42;
+
+  async function handleFlipComparison(historyIndex: number, newWinnerId: string) {
+    const existing = sessionState.history[historyIndex];
+    if (!existing || existing.winnerId === newWinnerId) {
+      return;
+    }
+
+    setEditingHistoryIndex(historyIndex);
+    setEditMessage(null);
+    const nextState = editComparison(sessionState, historyIndex, newWinnerId, existing.timestamp);
+    setSessionState(nextState);
+
+    try {
+      const res = await fetch(`/api/collections/${collection.id}/compare`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
+        }),
+      });
+      if (!res.ok) {
+        setSessionState(sessionState);
+        setEditMessage("Failed to save edited comparison.");
+        return;
+      }
+      setEditMessage("Comparison flipped — constellation and rankings updated.");
+    } catch {
+      setSessionState(sessionState);
+      setEditMessage("Network error while saving edited comparison.");
+    } finally {
+      setEditingHistoryIndex(null);
+    }
+  }
 
   function focusNode(nodeId: string) {
     const target = nodesById.get(nodeId);
@@ -283,8 +423,8 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
       setShowUncompared(true);
     }
     setPan({
-      x: (CENTER - target.x) * zoom,
-      y: (CENTER - target.y) * zoom,
+      x: roundCoord((CENTER - target.x) * zoom),
+      y: roundCoord((CENTER - target.y) * zoom),
     });
   }
 
@@ -367,12 +507,16 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Every directed star-line represents a head-to-head matchup (winner → defeated). Click or
-            hover any star to inspect its dominance web.
+            Neighbor-clustered star map: entries that lost to a star orbit closer to it. Click any
+            star to inspect or flip its comparisons directly.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={toggleJapaneseTitleMode}>
+            <Languages className="h-4 w-4" />
+            {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
+          </Button>
           {!collection.progress.isCompleted ? (
             <Button asChild size="sm">
               <Link href={`/collections/${collection.id}/sort`}>
@@ -471,7 +615,8 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
             {edges.length === 0 ? (
               <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-4">
                 <div className="rounded-full border border-indigo-400/30 bg-black/60 px-4 py-1.5 text-xs text-indigo-200 backdrop-blur-sm">
-                  No pairwise comparisons recorded yet — complete matchups to illuminate constellation lines.
+                  No pairwise comparisons recorded yet — complete matchups to illuminate
+                  constellation lines.
                 </div>
               </div>
             ) : null}
@@ -572,11 +717,10 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                       return null;
                     }
 
-                    const isWinEdge = activeId != null && edge.winnerId === activeId;
-                    const isLossEdge = activeId != null && edge.loserId === activeId;
+                    const isWinEdge = highlightId != null && edge.winnerId === highlightId;
+                    const isLossEdge = highlightId != null && edge.loserId === highlightId;
                     const isHighlighted = isWinEdge || isLossEdge;
 
-                    // Subtle curve so dense constellations read organically
                     const mx = (source.x + target.x) / 2;
                     const my = (source.y + target.y) / 2;
                     const dx = target.x - source.x;
@@ -589,7 +733,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                       : isLossEdge
                         ? "#fb7185"
                         : "#a5b4fc";
-                    const strokeOpacity = activeId
+                    const strokeOpacity = highlightId
                       ? isHighlighted
                         ? 0.92
                         : 0.06
@@ -638,7 +782,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                       (isSelected ||
                         isHovered ||
                         (connectedIds != null && isConnected && connectedIds.size <= 16) ||
-                        (activeId == null &&
+                        (highlightId == null &&
                           node.compared &&
                           (visibleNodes.length <= 25 || (node.rankPosition ?? 999) <= 10)));
 
@@ -736,7 +880,13 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
             </CardContent>
           </Card>
 
-          {/* Selected / Hovered Star Details */}
+          {editMessage ? (
+            <div className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground">
+              {editMessage}
+            </div>
+          ) : null}
+
+          {/* Selected / Hovered Star Details + Inline Comparison Editing */}
           {activeNode ? (
             <Card className="border-primary/30" data-testid="constellation-inspector">
               <CardHeader className="pb-3">
@@ -782,7 +932,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                       {activeNode.anime.titleEn}
                     </CardTitle>
                     <CardDescription className="line-clamp-1 text-xs">
-                      {activeNode.anime.titleJa}
+                      {getJapaneseSubtitle(activeNode.anime, japaneseTitleMode)}
                     </CardDescription>
                   </div>
                 </div>
@@ -820,7 +970,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground">Score</p>
+                    <p className="text-[11px] text-muted-foreground">Strength</p>
                     <p className="font-mono font-semibold text-primary">
                       {activeNode.rankScore.toFixed(1)}
                     </p>
@@ -832,19 +982,36 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                     Defeated ({activeWins.length})
                   </p>
                   {activeWins.length > 0 ? (
-                    <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-                      {activeWins.map((oppId, idx) => {
-                        const opp = nodesById.get(oppId);
+                    <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                      {activeWins.map((match) => {
+                        const opp = nodesById.get(match.opponentId);
                         if (!opp) return null;
                         return (
-                          <button
-                            key={`${oppId}-${idx}`}
-                            type="button"
-                            onClick={() => focusNode(oppId)}
-                            className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                          <div
+                            key={`${match.historyIndex}-${match.opponentId}`}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1"
                           >
-                            {opp.anime.titleEn}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => focusNode(match.opponentId)}
+                              className="truncate text-left text-[11px] font-medium text-emerald-100 hover:underline cursor-pointer"
+                            >
+                              {opp.anime.titleEn}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={editingHistoryIndex === match.historyIndex}
+                              onClick={() =>
+                                void handleFlipComparison(match.historyIndex, match.opponentId)
+                              }
+                              title={`Flip result so ${opp.anime.titleEn} wins`}
+                              data-testid={`flip-constellation-${match.historyIndex}`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-primary hover:text-primary-foreground cursor-pointer disabled:opacity-50"
+                            >
+                              <ArrowLeftRight className="h-3 w-3" />
+                              Flip
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -856,19 +1023,36 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                 <div className="space-y-1.5">
                   <p className="font-semibold text-rose-300">Lost To ({activeLosses.length})</p>
                   {activeLosses.length > 0 ? (
-                    <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-                      {activeLosses.map((oppId, idx) => {
-                        const opp = nodesById.get(oppId);
+                    <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                      {activeLosses.map((match) => {
+                        const opp = nodesById.get(match.opponentId);
                         if (!opp) return null;
                         return (
-                          <button
-                            key={`${oppId}-${idx}`}
-                            type="button"
-                            onClick={() => focusNode(oppId)}
-                            className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[11px] text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+                          <div
+                            key={`${match.historyIndex}-${match.opponentId}`}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1"
                           >
-                            {opp.anime.titleEn}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => focusNode(match.opponentId)}
+                              className="truncate text-left text-[11px] font-medium text-rose-100 hover:underline cursor-pointer"
+                            >
+                              {opp.anime.titleEn}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={editingHistoryIndex === match.historyIndex}
+                              onClick={() =>
+                                void handleFlipComparison(match.historyIndex, activeNode.id)
+                              }
+                              title={`Flip result so ${activeNode.anime.titleEn} wins`}
+                              data-testid={`flip-constellation-${match.historyIndex}`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-primary hover:text-primary-foreground cursor-pointer disabled:opacity-50"
+                            >
+                              <ArrowLeftRight className="h-3 w-3" />
+                              Flip
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -883,8 +1067,8 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
               <CardHeader>
                 <CardTitle className="text-base">Select a Star</CardTitle>
                 <CardDescription>
-                  Click or hover any star in the constellation to inspect its MAL details, current
-                  rank, and every head-to-head win and loss recorded so far.
+                  Click any star in the constellation to lock it in the inspector, see its wins and
+                  losses, and flip any comparison directly.
                 </CardDescription>
               </CardHeader>
             </Card>

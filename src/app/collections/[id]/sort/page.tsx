@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { AppNavbar } from "@/components/layout/app-navbar";
 import { PairwiseArena } from "@/components/sorting/pairwise-arena";
-import { getSessionUserId } from "@/server/auth";
+import { getCurrentUser } from "@/server/auth";
 import {
   CollectionNotFoundError,
   getCollectionWithDetails,
@@ -13,8 +14,8 @@ interface SortCollectionPageProps {
 }
 
 export default async function SortCollectionPage({ params }: SortCollectionPageProps) {
-  const userId = await getSessionUserId();
-  if (!userId) {
+  const user = await getCurrentUser();
+  if (!user) {
     redirect("/");
   }
 
@@ -22,7 +23,7 @@ export default async function SortCollectionPage({ params }: SortCollectionPageP
 
   let collection;
   try {
-    collection = await getCollectionWithDetails(userId, id);
+    collection = await getCollectionWithDetails(user.id, id);
   } catch (error) {
     if (error instanceof CollectionNotFoundError) {
       notFound();
@@ -31,8 +32,11 @@ export default async function SortCollectionPage({ params }: SortCollectionPageP
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
-      <PairwiseArena initialCollection={collection} />
-    </main>
+    <div className="min-h-screen">
+      <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        <PairwiseArena initialCollection={collection} />
+      </main>
+    </div>
   );
 }

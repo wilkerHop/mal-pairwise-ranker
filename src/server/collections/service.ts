@@ -150,6 +150,20 @@ export interface GlobalRatingTierDTO {
   items: GlobalRankedItemDTO[];
 }
 
+export interface EndlessCollectionDTO {
+  id: string;
+  name: string;
+  score: number | null;
+  isBasicRating: boolean;
+  filterBadges: string[];
+  compactSession: CompactSortingSessionState;
+}
+
+export interface EndlessSortingDataDTO {
+  animeEntries: AnimeCardDTO[];
+  collections: EndlessCollectionDTO[];
+}
+
 export class CollectionNotFoundError extends Error {
   constructor(collectionId: string) {
     super(`Collection "${collectionId}" not found`);
@@ -868,6 +882,29 @@ export async function deleteCollection(userId: string, collectionId: string): Pr
   return deleted.count > 0;
 }
 
+/**
+ * Clears all user sorting sessions, rankings, and collections while preserving the user account,
+ * MAL OAuth tokens, and all synced AnimeEntry metadata, then recreates fresh basic Rated N lists.
+ */
+export async function clearUserSortingData(userId: string): Promise<{
+  deletedCollections: number;
+  recreatedCollections: number;
+  preservedEntries: number;
+}> {
+  const [deleted, preservedEntries] = await Promise.all([
+    db.collection.deleteMany({ where: { userId } }),
+    db.animeEntry.count({ where: { userId } }),
+  ]);
+
+  const { createdCount } = await ensureBasicRatingCollections(userId);
+
+  return {
+    deletedCollections: deleted.count,
+    recreatedCollections: createdCount,
+    preservedEntries,
+  };
+}
+
 export async function getGlobalTierRankings(userId: string): Promise<GlobalRatingTierDTO[]> {
   const collections = await db.collection.findMany({
     where: { userId },
@@ -954,4 +991,71 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
   }
 
   return Array.from(tiersByScore.values()).sort((a, b) => b.score - a.score);
+}
+
+export async function getEndlessSortingData(userId: string): Promise<EndlessSortingDataDTO> {
+  const [animeEntries, collections] = await Promise.all([
+    db.animeEntry.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        malAnimeId: true,
+        titleMain: true,
+        titleEn: true,
+        titleJa: true,
+        posterUrl: true,
+        season: true,
+        seasonYear: true,
+        studios: true,
+        genres: true,
+        malScore: true,
+        meanScore: true,
+        mediaType: true,
+        source: true,
+        rating: true,
+      },
+    }),
+    db.collection.findMany({
+      where: { userId },
+      include: {
+        sortingSession: true,
+        items: { select: { animeEntryId: true } },
+      },
+    }),
+  ]);
+
+  const mapped: EndlessCollectionDTO[] = collections.map((collection) => {
+    const filters = parseCollectionFilters(collection.filtersJson);
+    const score = filters.scores[0] ?? null;
+    const isBasic = score != null && isBasicRatingCollection(filters, score);
+    const itemIds = collection.items.map((item) => item.animeEntryId);
+    const sessionState = collection.sortingSession
+      ? deserializeSessionState(collection.sortingSession.stateJson)
+      : createSortingSession(itemIds, deriveSeedFromString(collection.id));
+
+    return {
+      id: collection.id,
+      name: collection.name,
+      score,
+      isBasicRating: isBasic,
+      filterBadges: formatFilterBadges(filters),
+      compactSession: toCompactSessionState(sessionState),
+    };
+  });
+
+  mapped.sort((a, b) => {
+    if (a.isBasicRating !== b.isBasicRating) {
+      return a.isBasicRating ? -1 : 1;
+    }
+    const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
+    if (scoreDiff !== 0) {
+      return scoreDiff;
+    }
+    return a.name.localeCompare(b.name);
+  });
+
+  return {
+    animeEntries,
+    collections: mapped,
+  };
 }

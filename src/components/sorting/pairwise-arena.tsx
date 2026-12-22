@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   CloudOff,
   History,
+  Languages,
   ListOrdered,
   Loader2,
   RotateCcw,
@@ -34,12 +35,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { getJapaneseSubtitle } from "@/hooks/use-japanese-title-mode";
+import { useUserPreferences } from "@/hooks/use-user-preferences";
 import type {
   AnimeCardDTO,
   CollectionDetailDTO,
   SortingOperation,
 } from "@/server/collections/service";
-import { AnimeComparisonCard } from "./anime-comparison-card";
+import {
+  AnimeComparisonCard,
+  computeStrengthComparisonTiers,
+} from "./anime-comparison-card";
 
 interface PairwiseArenaProps {
   initialCollection: CollectionDetailDTO;
@@ -62,6 +68,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   const [showHistory, setShowHistory] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { preferences, toggleJapaneseTitleMode } = useUserPreferences();
+  const japaneseTitleMode = preferences.japaneseTitleMode;
 
   const pendingOpsRef = useRef<SortingOperation[]>([]);
   const inFlightPromiseRef = useRef<Promise<boolean> | null>(null);
@@ -363,6 +371,21 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     return left && right ? { left, right } : null;
   }, [animeById, sessionState]);
 
+  const strengthTiers = useMemo(() => {
+    if (!preferences.showStrengthBorder || !currentPair) {
+      return { left: "none" as const, right: "none" as const };
+    }
+    const rankings = computeRankings(sessionState.itemIds, sessionState.history);
+    const leftRank = rankings.find((r) => r.itemId === currentPair.left.id);
+    const rightRank = rankings.find((r) => r.itemId === currentPair.right.id);
+    return computeStrengthComparisonTiers(
+      leftRank?.rankScore ?? 0,
+      rightRank?.rankScore ?? 0,
+      leftRank?.comparisonCount ?? 0,
+      rightRank?.comparisonCount ?? 0
+    );
+  }, [currentPair, preferences.showStrengthBorder, sessionState.history, sessionState.itemIds]);
+
   const topThree = useMemo(() => {
     if (!progress.isCompleted) {
       return [];
@@ -483,6 +506,16 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
             </Button>
           ) : null}
 
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={toggleJapaneseTitleMode}
+            title="Switch between Japanese Kanji and Romanised Japanese title"
+            data-testid="toggle-jp-title-mode"
+          >
+            <Languages className="h-4 w-4" />
+            {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -654,6 +687,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               anime={currentPair.left}
               side="left"
               disabled={resetting}
+              japaneseTitleMode={japaneseTitleMode}
+              displayFields={preferences.cardFields}
+              strengthTier={strengthTiers.left}
               onSelect={handleSelectWinner}
             />
 
@@ -668,6 +704,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               anime={currentPair.right}
               side="right"
               disabled={resetting}
+              japaneseTitleMode={japaneseTitleMode}
+              displayFields={preferences.cardFields}
+              strengthTier={strengthTiers.right}
               onSelect={handleSelectWinner}
             />
           </div>
@@ -713,7 +752,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                         </span>
                         <div>
                           <p className="text-sm font-semibold text-foreground">{anime.titleEn}</p>
-                          <p className="text-xs text-muted-foreground">{anime.titleJa}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {getJapaneseSubtitle(anime, japaneseTitleMode)}
+                          </p>
                         </div>
                       </div>
                       <Badge variant="secondary">

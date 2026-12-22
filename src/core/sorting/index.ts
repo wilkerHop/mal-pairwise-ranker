@@ -13,6 +13,7 @@ export {
   skipCurrentPair,
   undoLastChoice,
 } from "./engine";
+export { pickNextEndlessCollection, type EndlessCollectionCandidate } from "./endless";
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
 export { computeItemSimilarity } from "./similarity";
