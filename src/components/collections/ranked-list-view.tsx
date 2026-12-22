@@ -41,7 +41,9 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
       ...collection.items.map((item, idx) => {
         const rank = item.rankPosition ?? idx + 1;
         const season = formatReleasedSeason(item.anime.season, item.anime.seasonYear);
-        return `${rank}. **${item.anime.titleEn}** (${item.anime.titleJa}) — ${season} | Score: ${item.rankScore} (${item.wins}W-${item.losses}L) | MAL ${item.anime.malScore}`;
+        const malScoreLabel =
+          item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A";
+        return `${rank}. **${item.anime.titleEn}** (${item.anime.titleJa}) — ${season} | Score: ${item.rankScore} (${item.wins}W-${item.losses}L) | MAL ${malScoreLabel}`;
       }),
     ];
     await navigator.clipboard.writeText(lines.join("\n"));
@@ -263,7 +265,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                     </span>
                     <span className="inline-flex items-center gap-1 text-amber-300">
                       <Star className="h-3.5 w-3.5 fill-amber-300" />
-                      MAL {item.anime.malScore}
+                      MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
                     </span>
                     {item.anime.studios.length > 0 ? (
                       <span>{item.anime.studios.join(", ")}</span>

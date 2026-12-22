@@ -73,6 +73,7 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   };
 
   await pickStep(true, 1);
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync-state", "saved");
 
   // Reload page mid-session and confirm progress persists cleanly
   await page.reload();
@@ -82,7 +83,7 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   await pickStep(true, 3);
 
   await expect(page.getByTestId("sorting-complete")).toBeVisible();
-  await page.getByRole("link", { name: /View Full Ranked List/i }).click();
+  await page.getByRole("button", { name: /View Full Ranked List/i }).click();
   await expect(page).toHaveURL(new RegExp(`/collections/${colA.id}$`));
 
   // Assert Steins;Gate is #1 in Collection A with 2W – 0L
@@ -102,7 +103,7 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   await pickStep(false, 3);
 
   await expect(page.getByTestId("sorting-complete")).toBeVisible();
-  await page.getByRole("link", { name: /View Full Ranked List/i }).click();
+  await page.getByRole("button", { name: /View Full Ranked List/i }).click();
 
   // Assert Steins;Gate is #3 in Collection B with 0W – 2L
   await expect(page.getByTestId("ranked-item-3")).toHaveAttribute(

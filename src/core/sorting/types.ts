@@ -20,6 +20,22 @@ export interface SortingSessionState {
   readonly history: readonly ComparisonRecord[];
 }
 
+export type CompactHistoryTuple = readonly [
+  leftIdx: number,
+  rightIdx: number,
+  winnerSide: 0 | 1,
+  timestamp: number,
+];
+
+export interface CompactSortingSessionState {
+  readonly version: 2;
+  readonly seed: number;
+  readonly itemIds: readonly string[];
+  readonly currentIndex: number;
+  readonly history: readonly CompactHistoryTuple[];
+  readonly customPairs?: readonly number[];
+}
+
 export interface SortingProgress {
   readonly completed: number;
   readonly total: number;

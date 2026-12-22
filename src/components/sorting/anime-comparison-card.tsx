@@ -33,6 +33,7 @@ export function AnimeComparisonCard({
 }: AnimeComparisonCardProps) {
   const keyHint = side === "left" ? "←" : "→";
   const seasonLabel = formatReleasedSeason(anime.season, anime.seasonYear);
+  const malCommunityScore = anime.meanScore != null ? anime.meanScore.toFixed(2) : "N/A";
 
   return (
     <button
@@ -50,19 +51,24 @@ export function AnimeComparisonCard({
         <span>Pick {side === "left" ? "Left" : "Right"}</span>
       </div>
 
-      {/* MAL Score badge */}
-      <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-amber-400/30 bg-black/70 px-2.5 py-1 text-xs font-semibold text-amber-300 backdrop-blur-sm">
+      {/* MAL Community Score badge */}
+      <div
+        className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-amber-400/30 bg-black/70 px-2.5 py-1 text-xs font-semibold text-amber-300 backdrop-blur-sm"
+        data-testid={`card-${side}-mal-score`}
+      >
         <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-        <span>MAL {anime.malScore}</span>
+        <span>MAL {malCommunityScore}</span>
       </div>
 
       {/* Poster */}
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900">
         {anime.posterUrl ? (
           <Image
+            key={anime.posterUrl}
             src={anime.posterUrl}
             alt={anime.titleEn}
             fill
+            unoptimized
             sizes="(max-width: 768px) 100vw, 420px"
             className="object-cover transition-transform duration-300 group-hover:scale-105"
             priority

@@ -10,7 +10,9 @@ import {
   reconcileSessionItems,
   recordChoice,
   resetSession,
+  toCompactSessionState,
   undoLastChoice,
+  type CompactSortingSessionState,
   type SortingProgress,
   type SortingSessionState,
 } from "@/core/sorting";
@@ -53,6 +55,7 @@ export interface AnimeCardDTO {
   studios: string[];
   genres: string[];
   malScore: number;
+  meanScore: number | null;
 }
 
 export interface RankedCollectionItemDTO {
@@ -85,11 +88,27 @@ export interface CollectionDetailDTO {
   filterBadges: string[];
   progress: SortingProgress;
   canUndo: boolean;
+  compactSession: CompactSortingSessionState;
   currentPair: {
     left: AnimeCardDTO;
     right: AnimeCardDTO;
   } | null;
   items: RankedCollectionItemDTO[];
+}
+
+export type SortingOperation =
+  | {
+      type: "pick";
+      winnerAnimeEntryId: string;
+      timestamp?: number;
+    }
+  | {
+      type: "undo";
+    };
+
+export interface BatchSyncReceiptDTO {
+  progress: SortingProgress;
+  canUndo: boolean;
 }
 
 export class CollectionNotFoundError extends Error {
@@ -109,7 +128,7 @@ function toPrismaJson(value: unknown): Prisma.InputJsonValue {
 }
 
 function sessionStateToPrismaJson(state: SortingSessionState): Prisma.InputJsonValue {
-  return state as unknown as Prisma.InputJsonValue;
+  return toCompactSessionState(state) as unknown as Prisma.InputJsonValue;
 }
 
 function deriveSeedFromString(input: string): number {
@@ -188,6 +207,7 @@ export async function previewMatchingAnime(userId: string, filters: CollectionFi
         studios: true,
         genres: true,
         malScore: true,
+        meanScore: true,
       },
     }),
   ]);
@@ -390,6 +410,7 @@ export async function getCollectionWithDetails(
               studios: true,
               genres: true,
               malScore: true,
+              meanScore: true,
             },
           },
         },
@@ -429,6 +450,7 @@ export async function getCollectionWithDetails(
     filterBadges: formatFilterBadges(filters),
     progress: getProgress(sessionState),
     canUndo: sessionState.history.length > 0,
+    compactSession: toCompactSessionState(sessionState),
     currentPair: leftAnime && rightAnime ? { left: leftAnime, right: rightAnime } : null,
     items: collection.items.map((item) => ({
       collectionItemId: item.id,
@@ -441,6 +463,37 @@ export async function getCollectionWithDetails(
       anime: item.animeEntry,
     })),
   };
+}
+
+export async function applyCollectionOperations(
+  userId: string,
+  collectionId: string,
+  operations: readonly SortingOperation[]
+): Promise<BatchSyncReceiptDTO> {
+  return db.$transaction(async (tx) => {
+    const collection = await tx.collection.findFirst({
+      where: { id: collectionId, userId },
+      include: { sortingSession: true },
+    });
+    if (!collection || !collection.sortingSession) {
+      throw new CollectionNotFoundError(collectionId);
+    }
+
+    let nextState = deserializeSessionState(collection.sortingSession.stateJson);
+    for (const op of operations) {
+      if (op.type === "pick") {
+        nextState = recordChoice(nextState, op.winnerAnimeEntryId, op.timestamp ?? Date.now());
+      } else {
+        nextState = undoLastChoice(nextState);
+      }
+    }
+
+    await persistRankingsForCollection(tx, collectionId, nextState);
+    return {
+      progress: getProgress(nextState),
+      canUndo: nextState.history.length > 0,
+    };
+  }, TRANSACTION_OPTIONS);
 }
 
 export async function recordCollectionComparison(

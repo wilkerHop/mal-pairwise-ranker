@@ -14,11 +14,15 @@ export {
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
 export {
+  compactSortingSessionStateSchema,
   deserializeSessionState,
   serializeSessionState,
   sortingSessionStateSchema,
+  toCompactSessionState,
 } from "./serialization";
 export type {
+  CompactHistoryTuple,
+  CompactSortingSessionState,
   ComparisonRecord,
   PairMatchup,
   RankedItem,

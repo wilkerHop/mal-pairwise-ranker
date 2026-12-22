@@ -3,8 +3,10 @@ import {
   createSortingSession,
   deserializeSessionState,
   getCurrentPair,
+  reconcileSessionItems,
   recordChoice,
   serializeSessionState,
+  toCompactSessionState,
 } from "./index";
 
 describe("sorting session serialization", () => {
@@ -67,5 +69,114 @@ describe("sorting session serialization", () => {
         history: [{ leftId: "a", rightId: "b", winnerId: "c", loserId: "b", timestamp: 1 }],
       })
     ).toThrow();
+  });
+
+  it("compacts deterministic sessions without storing pairs and round-trips losslessly", () => {
+    let state = createSortingSession(["a", "b", "c", "d"], 42);
+    const pair1 = getCurrentPair(state)!;
+    state = recordChoice(state, pair1.leftId, 100);
+    const pair2 = getCurrentPair(state)!;
+    state = recordChoice(state, pair2.rightId, 200);
+
+    const compact = toCompactSessionState(state);
+    expect(compact.version).toBe(2);
+    expect(compact.customPairs).toBeUndefined();
+    expect(compact.history).toHaveLength(2);
+
+    const restored = deserializeSessionState(compact);
+    expect(restored).toEqual(state);
+
+    const restoredFromString = deserializeSessionState(JSON.stringify(compact));
+    expect(restoredFromString).toEqual(state);
+  });
+
+  it("compacts reconciled sessions with customPairs and round-trips losslessly", () => {
+    let state = createSortingSession(["a", "b", "c"], 10);
+    const pair1 = getCurrentPair(state)!;
+    state = recordChoice(state, pair1.leftId, 100);
+
+    const reconciled = reconcileSessionItems(state, ["a", "b", "c", "d"], 99);
+    const compact = toCompactSessionState(reconciled);
+    expect(compact.version).toBe(2);
+    expect(compact.customPairs).toBeDefined();
+    expect(compact.customPairs?.length).toBe(reconciled.pairs.length * 2);
+
+    const restored = deserializeSessionState(compact);
+    expect(restored).toEqual(reconciled);
+  });
+
+  it("rejects invalid compact v2 states and unknown item references", () => {
+    // Mismatched currentIndex
+    expect(() =>
+      deserializeSessionState({
+        version: 2,
+        seed: 1,
+        itemIds: ["a", "b"],
+        currentIndex: 1,
+        history: [],
+      })
+    ).toThrow();
+
+    // Odd customPairs length
+    expect(() =>
+      deserializeSessionState({
+        version: 2,
+        seed: 1,
+        itemIds: ["a", "b"],
+        currentIndex: 0,
+        history: [],
+        customPairs: [0],
+      })
+    ).toThrow();
+
+    // currentIndex exceeds total pairs
+    expect(() =>
+      deserializeSessionState({
+        version: 2,
+        seed: 1,
+        itemIds: ["a"],
+        currentIndex: 1,
+        history: [[0, 0, 0, 1]],
+      })
+    ).toThrow();
+
+    // Out-of-bounds or identical history indices
+    expect(() =>
+      deserializeSessionState({
+        version: 2,
+        seed: 1,
+        itemIds: ["a", "b"],
+        currentIndex: 1,
+        history: [[0, 5, 0, 1]],
+      })
+    ).toThrow();
+
+    // Invalid customPairs indices
+    expect(() =>
+      deserializeSessionState({
+        version: 2,
+        seed: 1,
+        itemIds: ["a", "b"],
+        currentIndex: 0,
+        history: [],
+        customPairs: [0, 0],
+      })
+    ).toThrow();
+
+    // toCompactSessionState with unknown history/pair IDs
+    const base = createSortingSession(["a", "b"], 1);
+    expect(() =>
+      toCompactSessionState({
+        ...base,
+        currentIndex: 1,
+        history: [{ leftId: "a", rightId: "missing", winnerId: "a", loserId: "missing", timestamp: 1 }],
+      })
+    ).toThrow(/unknown itemId/);
+    expect(() =>
+      toCompactSessionState({
+        ...base,
+        pairs: [{ leftId: "a", rightId: "missing" }],
+      })
+    ).toThrow(/unknown itemId/);
   });
 });
