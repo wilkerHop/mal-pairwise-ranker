@@ -35,3 +35,17 @@ A zero-cost, full-stack web application that lets MyAnimeList (MAL) users manual
 - `npm run typecheck` — TypeScript strict check
 - `npm run test` — Vitest unit/integration tests + coverage on `src/core/`
 - `npm run test:e2e` — Playwright end-to-end tests
+
+## Deploying to Vercel (Zero-Cost Production)
+1. **Database (Supabase PostgreSQL):**
+   - Push your schema once against the production database: `npm run db:push`.
+   - In Vercel Project Settings → Environment Variables, set:
+     - `DATABASE_URL` — Supabase **Transaction Pooler** connection string (`port 6543` with `?pgbouncer=true`)
+     - `DIRECT_URL` — Supabase **Direct** connection string (`port 5432`)
+2. **MyAnimeList OAuth2 App:**
+   - At https://myanimelist.net/apiconfig, add your production callback URL: `https://<your-domain>/api/auth/callback/mal`.
+   - Set `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI="https://<your-domain>/api/auth/callback/mal"`, and `NEXT_PUBLIC_APP_URL="https://<your-domain>"` in Vercel.
+3. **Security Secrets:**
+   - Generate fresh production secrets with `openssl rand -hex 32` for `TOKEN_ENCRYPTION_KEY` and `SESSION_SECRET`.
+   - Never set `ENABLE_TEST_AUTH` in production (the test seed endpoint is also automatically disabled on Vercel/HTTPS).
+4. **Health Check:** Verify `GET https://<your-domain>/api/health` returns `{"status":"ok",...}` after deployment.

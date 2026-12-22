@@ -3,6 +3,8 @@ import { MalApiError } from "@/lib/mal/client";
 import { getSessionUserId } from "@/server/auth";
 import { syncUserAnimeList } from "@/server/mal/sync";
 
+export const maxDuration = 60;
+
 export async function POST() {
   const userId = await getSessionUserId();
   if (!userId) {

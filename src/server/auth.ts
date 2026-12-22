@@ -5,7 +5,7 @@ import { db } from "./db";
 
 export function isSecureCookieEnv(): boolean {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-  return appUrl.startsWith("https://");
+  return appUrl.startsWith("https://") || process.env.VERCEL === "1";
 }
 
 export async function getSessionUserId(): Promise<string | null> {

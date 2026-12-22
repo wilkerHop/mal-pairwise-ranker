@@ -115,7 +115,15 @@ const SAMPLE_ANIME = [
 ] as const;
 
 export async function POST(request: NextRequest) {
-  if (process.env.ENABLE_TEST_AUTH !== "true" || Boolean(process.env.VERCEL)) {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const isCloudOrHttps =
+    Boolean(process.env.VERCEL) ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
+    Boolean(process.env.RENDER) ||
+    Boolean(process.env.FLY_APP_NAME) ||
+    appUrl.startsWith("https://");
+
+  if (process.env.ENABLE_TEST_AUTH !== "true" || isCloudOrHttps) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });
   }
 

@@ -7,6 +7,8 @@ import {
   listUserCollections,
 } from "@/server/collections/service";
 
+export const maxDuration = 60;
+
 export async function GET() {
   const userId = await getSessionUserId();
   if (!userId) {

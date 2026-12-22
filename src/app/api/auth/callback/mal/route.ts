@@ -11,6 +11,8 @@ import { exchangeCodeForTokens, fetchMalUserProfile } from "@/lib/mal/client";
 import { isSecureCookieEnv } from "@/server/auth";
 import { syncUserAnimeList, upsertMalUserAndTokens } from "@/server/mal/sync";
 
+export const maxDuration = 60;
+
 function redirectWithError(baseUrl: string, errorCode: string): NextResponse {
   const url = new URL("/", baseUrl);
   url.searchParams.set("authError", errorCode);
