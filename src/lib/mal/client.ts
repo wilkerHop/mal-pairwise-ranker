@@ -11,7 +11,7 @@ import {
 
 const MAL_API_BASE = "https://api.myanimelist.net/v2";
 const ANIME_LIST_FIELDS =
-  "list_status{score,status,updated_at},alternative_titles,start_season,studios,genres,mean,media_type,num_episodes";
+  "list_status{score,status,updated_at},alternative_titles,start_season,studios,genres,mean,media_type,source,rating,num_episodes";
 
 export type FetchLike = typeof fetch;
 

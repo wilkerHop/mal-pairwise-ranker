@@ -10,6 +10,7 @@ import {
   ListOrdered,
   Loader2,
   RotateCcw,
+  Sparkles,
   Swords,
   Trophy,
   Undo2,
@@ -406,6 +407,15 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
             <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
               Z
             </kbd>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleNavigate(`/collections/${collectionId}/constellation`)}
+            disabled={navigating}
+          >
+            <Sparkles className="h-4 w-4" />
+            Constellation
           </Button>
           <Button
             variant="outline"

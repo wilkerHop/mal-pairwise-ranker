@@ -13,6 +13,7 @@ export {
 } from "./engine";
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
+export { computeItemSimilarity } from "./similarity";
 export {
   compactSortingSessionStateSchema,
   deserializeSessionState,
@@ -26,6 +27,7 @@ export type {
   ComparisonRecord,
   PairMatchup,
   RankedItem,
+  SortingItemMetadata,
   SortingProgress,
   SortingSessionState,
 } from "./types";

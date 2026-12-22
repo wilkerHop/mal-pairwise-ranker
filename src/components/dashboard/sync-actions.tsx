@@ -24,13 +24,18 @@ export function SyncActions({ initialSyncedAt }: SyncActionsProps) {
       const data = (await response.json()) as {
         syncedCount?: number;
         removedCount?: number;
+        collectionsCreated?: number;
         error?: string;
       };
       if (!response.ok) {
         setStatusMessage(data.error ?? "Sync failed");
         return;
       }
-      setStatusMessage(`Synced ${data.syncedCount ?? 0} scored anime from MAL`);
+      const createdSuffix =
+        data.collectionsCreated && data.collectionsCreated > 0
+          ? ` • ${data.collectionsCreated} rating collections created`
+          : "";
+      setStatusMessage(`Synced ${data.syncedCount ?? 0} scored anime from MAL${createdSuffix}`);
       router.refresh();
     } catch {
       setStatusMessage("Network error while syncing from MAL");

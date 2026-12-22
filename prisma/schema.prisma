@@ -51,6 +51,8 @@ model AnimeEntry {
   meanScore   Float?
   numEpisodes Int?
   mediaType   String?
+  source      String?
+  rating      String?
   syncedAt    DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

@@ -5,17 +5,24 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
+  BookOpen,
   Calendar,
   Check,
   Copy,
   Film,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Star,
   Swords,
   Trophy,
+  Tv,
 } from "lucide-react";
-import { formatReleasedSeason } from "@/components/sorting/anime-comparison-card";
+import {
+  formatMediaType,
+  formatReleasedSeason,
+  formatSource,
+} from "@/components/sorting/anime-comparison-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -130,6 +137,12 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
               </Link>
             </Button>
           ) : null}
+          <Button asChild variant="secondary" size="sm">
+            <Link href={`/collections/${collection.id}/constellation`}>
+              <Sparkles className="h-4 w-4" />
+              Constellation
+            </Link>
+          </Button>
           <Button variant="secondary" size="sm" onClick={handleCopyMarkdown}>
             {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
             {copied ? "Copied!" : "Copy Markdown"}
@@ -266,6 +279,14 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                     <span className="inline-flex items-center gap-1 text-amber-300">
                       <Star className="h-3.5 w-3.5 fill-amber-300" />
                       MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Tv className="h-3.5 w-3.5 text-primary/80" />
+                      {formatMediaType(item.anime.mediaType)}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <BookOpen className="h-3.5 w-3.5 text-primary/80" />
+                      {formatSource(item.anime.source)}
                     </span>
                     {item.anime.studios.length > 0 ? (
                       <span>{item.anime.studios.join(", ")}</span>

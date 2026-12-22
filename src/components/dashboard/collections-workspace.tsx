@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Layers, ListOrdered, Plus, Swords, Trash2 } from "lucide-react";
+import { CheckCircle2, Layers, ListOrdered, Plus, Sparkles, Swords, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -166,6 +166,12 @@ export function CollectionsWorkspace({ initialCollections, facets }: Collections
                     <Link href={`/collections/${collection.id}`}>
                       <ListOrdered className="h-4 w-4" />
                       View Rankings
+                    </Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/collections/${collection.id}/constellation`}>
+                      <Sparkles className="h-4 w-4" />
+                      Constellation
                     </Link>
                   </Button>
                 </div>

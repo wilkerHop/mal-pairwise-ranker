@@ -52,6 +52,8 @@ const malAnimeNodeSchema = z.object({
   mean: z.number().optional().nullable(),
   num_episodes: z.number().int().optional().nullable(),
   media_type: z.string().optional().nullable(),
+  source: z.string().optional().nullable(),
+  rating: z.string().optional().nullable(),
 });
 
 const malListStatusSchema = z.object({
@@ -93,6 +95,8 @@ export interface NormalizedAnimeEntry {
   meanScore: number | null;
   numEpisodes: number | null;
   mediaType: string | null;
+  source: string | null;
+  rating: string | null;
 }
 
 const SEASON_MAP: Record<"winter" | "spring" | "summer" | "fall", AnimeSeason> = {
@@ -137,6 +141,8 @@ export function normalizeScoredMalEntries(
       meanScore: node.mean ?? null,
       numEpisodes: node.num_episodes ?? null,
       mediaType: node.media_type ?? null,
+      source: node.source ?? null,
+      rating: node.rating ?? null,
     });
   }
 

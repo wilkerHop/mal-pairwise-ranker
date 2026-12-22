@@ -13,6 +13,7 @@ import {
   toCompactSessionState,
   undoLastChoice,
   type CompactSortingSessionState,
+  type SortingItemMetadata,
   type SortingProgress,
   type SortingSessionState,
 } from "@/core/sorting";
@@ -56,6 +57,9 @@ export interface AnimeCardDTO {
   genres: string[];
   malScore: number;
   meanScore: number | null;
+  mediaType: string | null;
+  source: string | null;
+  rating: string | null;
 }
 
 export interface RankedCollectionItemDTO {
@@ -140,6 +144,47 @@ function deriveSeedFromString(input: string): number {
   return hash >>> 0;
 }
 
+function buildMetadataById(
+  entries: ReadonlyArray<{
+    id: string;
+    studios: readonly string[];
+    genres: readonly string[];
+    season: string | null;
+    seasonYear: number | null;
+    mediaType: string | null;
+    source: string | null;
+    rating: string | null;
+    meanScore: number | null;
+  }>
+): Record<string, SortingItemMetadata> {
+  const map: Record<string, SortingItemMetadata> = {};
+  for (const entry of entries) {
+    map[entry.id] = {
+      studios: entry.studios,
+      genres: entry.genres,
+      season: entry.season,
+      seasonYear: entry.seasonYear,
+      mediaType: entry.mediaType,
+      source: entry.source,
+      rating: entry.rating,
+      meanScore: entry.meanScore,
+    };
+  }
+  return map;
+}
+
+const ANIME_METADATA_SELECT = {
+  id: true,
+  studios: true,
+  genres: true,
+  season: true,
+  seasonYear: true,
+  mediaType: true,
+  source: true,
+  rating: true,
+  meanScore: true,
+} as const;
+
 export async function getUserFilterFacets(userId: string): Promise<UserFilterFacets> {
   const entries = await db.animeEntry.findMany({
     where: { userId },
@@ -208,6 +253,9 @@ export async function previewMatchingAnime(userId: string, filters: CollectionFi
         genres: true,
         malScore: true,
         meanScore: true,
+        mediaType: true,
+        source: true,
+        rating: true,
       },
     }),
   ]);
@@ -342,13 +390,14 @@ export async function createCollection(
   const matchingEntries = await db.animeEntry.findMany({
     where,
     orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
-    select: { id: true },
+    select: ANIME_METADATA_SELECT,
   });
 
   const name = generateCollectionName(input.filters);
   const entryIds = matchingEntries.map((entry) => entry.id);
+  const metadataById = buildMetadataById(matchingEntries);
   const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}:${Date.now()}`);
-  const initialState = createSortingSession(entryIds, seed);
+  const initialState = createSortingSession(entryIds, seed, metadataById);
   const progress = getProgress(initialState);
 
   const created = await db.collection.create({
@@ -411,6 +460,9 @@ export async function getCollectionWithDetails(
               genres: true,
               malScore: true,
               meanScore: true,
+              mediaType: true,
+              source: true,
+              rating: true,
             },
           },
         },
@@ -546,14 +598,22 @@ export async function resetCollectionSorting(
   await db.$transaction(async (tx) => {
     const collection = await tx.collection.findFirst({
       where: { id: collectionId, userId },
-      include: { sortingSession: true },
+      include: {
+        sortingSession: true,
+        items: {
+          select: {
+            animeEntry: { select: ANIME_METADATA_SELECT },
+          },
+        },
+      },
     });
     if (!collection || !collection.sortingSession) {
       throw new CollectionNotFoundError(collectionId);
     }
 
+    const metadataById = buildMetadataById(collection.items.map((item) => item.animeEntry));
     const currentState = deserializeSessionState(collection.sortingSession.stateJson);
-    const nextState = resetSession(currentState, currentState.seed + 1);
+    const nextState = resetSession(currentState, currentState.seed + 1, metadataById);
     await persistRankingsForCollection(tx, collectionId, nextState);
   }, TRANSACTION_OPTIONS);
 
@@ -580,10 +640,11 @@ export async function refreshCollectionMembership(
     const matching = await tx.animeEntry.findMany({
       where: buildAnimeEntryWhereClause(userId, filters),
       orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
-      select: { id: true },
+      select: ANIME_METADATA_SELECT,
     });
 
     const nextIds = matching.map((m) => m.id);
+    const metadataById = buildMetadataById(matching);
     const nextIdSet = new Set(nextIds);
     const existingIdSet = new Set(collection.items.map((i) => i.animeEntryId));
 
@@ -617,13 +678,143 @@ export async function refreshCollectionMembership(
 
     const currentState = collection.sortingSession
       ? deserializeSessionState(collection.sortingSession.stateJson)
-      : createSortingSession(nextIds, deriveSeedFromString(collectionId));
+      : createSortingSession(nextIds, deriveSeedFromString(collectionId), metadataById);
 
-    const reconciled = reconcileSessionItems(currentState, nextIds, currentState.seed + 1);
+    const reconciled = reconcileSessionItems(
+      currentState,
+      nextIds,
+      currentState.seed + 1,
+      metadataById
+    );
     await persistRankingsForCollection(tx, collectionId, reconciled);
   }, TRANSACTION_OPTIONS);
 
   return getCollectionWithDetails(userId, collectionId);
+}
+
+function isBasicRatingCollection(filters: CollectionFilters, score: number): boolean {
+  return (
+    filters.scores.length === 1 &&
+    filters.scores[0] === score &&
+    filters.studios.length === 0 &&
+    filters.genres.length === 0 &&
+    filters.seasons.length === 0 &&
+    filters.yearMin == null &&
+    filters.yearMax == null &&
+    filters.search.length === 0
+  );
+}
+
+/**
+ * Automatically creates (or updates membership of) basic single-score collections
+ * ("Rated 10", "Rated 9", ...) for every MAL rating present in the user's synced list.
+ */
+export async function ensureBasicRatingCollections(
+  userId: string
+): Promise<{ createdCount: number; refreshedCount: number }> {
+  const [entries, existingCollections] = await Promise.all([
+    db.animeEntry.findMany({
+      where: { userId },
+      orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
+      select: {
+        ...ANIME_METADATA_SELECT,
+        malScore: true,
+      },
+    }),
+    db.collection.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        filtersJson: true,
+        items: { select: { animeEntryId: true } },
+      },
+    }),
+  ]);
+
+  const entriesByScore = new Map<number, typeof entries>();
+  for (const entry of entries) {
+    const bucket = entriesByScore.get(entry.malScore);
+    if (bucket) {
+      bucket.push(entry);
+    } else {
+      entriesByScore.set(entry.malScore, [entry]);
+    }
+  }
+
+  const basicByScore = new Map<number, { id: string; itemIds: Set<string> }>();
+  for (const col of existingCollections) {
+    const parsed = parseCollectionFilters(col.filtersJson);
+    const score = parsed.scores[0];
+    if (score != null && isBasicRatingCollection(parsed, score) && !basicByScore.has(score)) {
+      basicByScore.set(score, {
+        id: col.id,
+        itemIds: new Set(col.items.map((i) => i.animeEntryId)),
+      });
+    }
+  }
+
+  let createdCount = 0;
+  let refreshedCount = 0;
+  const sortedScores = Array.from(entriesByScore.keys()).sort((a, b) => b - a);
+
+  for (const score of sortedScores) {
+    const bucket = entriesByScore.get(score);
+    if (!bucket || bucket.length === 0) {
+      continue;
+    }
+
+    const existing = basicByScore.get(score);
+    if (!existing) {
+      const filters = parseCollectionFilters({ scores: [score] });
+      const name = generateCollectionName(filters);
+      const entryIds = bucket.map((e) => e.id);
+      const metadataById = buildMetadataById(bucket);
+      const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}`);
+      const initialState = createSortingSession(entryIds, seed, metadataById);
+      const progress = getProgress(initialState);
+
+      await db.collection.create({
+        data: {
+          userId,
+          name,
+          description: null,
+          filtersJson: toPrismaJson(filters),
+          items: {
+            createMany: {
+              data: entryIds.map((animeEntryId) => ({
+                animeEntryId,
+                rankScore: 0,
+                rankPosition: null,
+                wins: 0,
+                losses: 0,
+                comparisonCount: 0,
+              })),
+            },
+          },
+          sortingSession: {
+            create: {
+              stateJson: sessionStateToPrismaJson(initialState),
+              totalPairs: progress.total,
+              completedPairs: progress.completed,
+              isCompleted: progress.isCompleted,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      createdCount += 1;
+    } else {
+      const needsRefresh =
+        existing.itemIds.size !== bucket.length ||
+        bucket.some((entry) => !existing.itemIds.has(entry.id));
+      if (needsRefresh) {
+        await refreshCollectionMembership(userId, existing.id);
+        refreshedCount += 1;
+      }
+    }
+  }
+
+  return { createdCount, refreshedCount };
 }
 
 export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {

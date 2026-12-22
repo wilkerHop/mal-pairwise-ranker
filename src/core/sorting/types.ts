@@ -11,6 +11,17 @@ export interface ComparisonRecord {
   readonly timestamp: number;
 }
 
+export interface SortingItemMetadata {
+  readonly studios?: readonly string[];
+  readonly genres?: readonly string[];
+  readonly season?: string | null;
+  readonly seasonYear?: number | null;
+  readonly mediaType?: string | null;
+  readonly source?: string | null;
+  readonly rating?: string | null;
+  readonly meanScore?: number | null;
+}
+
 export interface SortingSessionState {
   readonly version: 1;
   readonly seed: number;

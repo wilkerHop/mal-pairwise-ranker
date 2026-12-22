@@ -31,6 +31,8 @@ const SAMPLE_ANIME = [
     meanScore: 9.07,
     numEpisodes: 24,
     mediaType: "tv",
+    source: "visual_novel",
+    rating: "pg_13",
   },
   {
     malAnimeId: 1,
@@ -47,6 +49,8 @@ const SAMPLE_ANIME = [
     meanScore: 8.75,
     numEpisodes: 26,
     mediaType: "tv",
+    source: "original",
+    rating: "r",
   },
   {
     malAnimeId: 13601,
@@ -63,6 +67,8 @@ const SAMPLE_ANIME = [
     meanScore: 8.33,
     numEpisodes: 22,
     mediaType: "tv",
+    source: "original",
+    rating: "r",
   },
   {
     malAnimeId: 1535,
@@ -79,6 +85,8 @@ const SAMPLE_ANIME = [
     meanScore: 8.62,
     numEpisodes: 37,
     mediaType: "tv",
+    source: "manga",
+    rating: "r",
   },
   {
     malAnimeId: 30276,
@@ -95,6 +103,8 @@ const SAMPLE_ANIME = [
     meanScore: 8.5,
     numEpisodes: 12,
     mediaType: "tv",
+    source: "web_manga",
+    rating: "r",
   },
   {
     malAnimeId: 52991,
@@ -111,6 +121,8 @@ const SAMPLE_ANIME = [
     meanScore: 9.3,
     numEpisodes: 28,
     mediaType: "tv",
+    source: "manga",
+    rating: "pg_13",
   },
 ] as const;
 
@@ -192,6 +204,8 @@ export async function POST(request: NextRequest) {
         meanScore: anime.meanScore,
         numEpisodes: anime.numEpisodes,
         mediaType: anime.mediaType,
+        source: anime.source,
+        rating: anime.rating,
         syncedAt: now,
       },
       update: {
@@ -203,6 +217,10 @@ export async function POST(request: NextRequest) {
         studios: [...anime.studios],
         genres: [...anime.genres],
         malScore: anime.malScore,
+        meanScore: anime.meanScore,
+        mediaType: anime.mediaType,
+        source: anime.source,
+        rating: anime.rating,
         syncedAt: now,
       },
     });

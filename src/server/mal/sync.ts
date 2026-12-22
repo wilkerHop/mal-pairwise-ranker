@@ -10,6 +10,7 @@ import type {
   MalUserProfile,
   NormalizedAnimeEntry,
 } from "@/lib/mal/schemas";
+import { ensureBasicRatingCollections } from "@/server/collections/service";
 import { db } from "@/server/db";
 
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
@@ -33,6 +34,8 @@ interface ExistingAnimeSnapshot {
   meanScore: number | null;
   numEpisodes: number | null;
   mediaType: string | null;
+  source: string | null;
+  rating: string | null;
 }
 
 function stringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -63,6 +66,8 @@ function hasAnimeEntryChanged(
     existing.meanScore !== incoming.meanScore ||
     existing.numEpisodes !== incoming.numEpisodes ||
     existing.mediaType !== incoming.mediaType ||
+    existing.source !== incoming.source ||
+    existing.rating !== incoming.rating ||
     !stringArraysEqual(existing.studios, incoming.studios) ||
     !stringArraysEqual(existing.genres, incoming.genres)
   );
@@ -160,6 +165,8 @@ export async function getValidMalAccessToken(
 export interface SyncAnimeResult {
   syncedCount: number;
   removedCount: number;
+  collectionsCreated: number;
+  collectionsRefreshed: number;
   lastSyncedAt: string;
 }
 
@@ -190,6 +197,8 @@ export async function syncUserAnimeList(
       meanScore: true,
       numEpisodes: true,
       mediaType: true,
+      source: true,
+      rating: true,
     },
   });
 
@@ -230,6 +239,8 @@ export async function syncUserAnimeList(
         meanScore: entry.meanScore,
         numEpisodes: entry.numEpisodes,
         mediaType: entry.mediaType,
+        source: entry.source,
+        rating: entry.rating,
         syncedAt,
       })),
       skipDuplicates: true,
@@ -255,6 +266,8 @@ export async function syncUserAnimeList(
             meanScore: entry.meanScore,
             numEpisodes: entry.numEpisodes,
             mediaType: entry.mediaType,
+            source: entry.source,
+            rating: entry.rating,
             syncedAt,
           },
         })
@@ -281,9 +294,13 @@ export async function syncUserAnimeList(
     data: { lastSyncedAt: syncedAt },
   });
 
+  const { createdCount, refreshedCount } = await ensureBasicRatingCollections(userId);
+
   return {
     syncedCount: scoredEntries.length,
     removedCount: deleted.count,
+    collectionsCreated: createdCount,
+    collectionsRefreshed: refreshedCount,
     lastSyncedAt: syncedAt.toISOString(),
   };
 }

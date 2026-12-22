@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Calendar, Film, Star } from "lucide-react";
+import { BookOpen, Calendar, Film, Star, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { AnimeCardDTO } from "@/server/collections/service";
 
@@ -25,6 +25,63 @@ export function formatReleasedSeason(season: string | null, year: number | null)
   return "Season TBA";
 }
 
+const MEDIA_TYPE_LABELS: Record<string, string> = {
+  tv: "TV",
+  movie: "Movie",
+  ova: "OVA",
+  ona: "ONA",
+  special: "Special",
+  tv_special: "TV Special",
+  music: "Music",
+  cm: "CM",
+  pv: "PV",
+  unknown: "Unknown",
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  original: "Original",
+  manga: "Manga",
+  "4_koma_manga": "4-koma Manga",
+  web_manga: "Web Manga",
+  digital_manga: "Digital Manga",
+  novel: "Novel",
+  light_novel: "Light Novel",
+  web_novel: "Web Novel",
+  visual_novel: "Visual Novel",
+  game: "Game",
+  card_game: "Card Game",
+  book: "Book",
+  picture_book: "Picture Book",
+  radio: "Radio",
+  music: "Music",
+  mixed_media: "Mixed Media",
+  other: "Other",
+};
+
+function toTitleCase(raw: string): string {
+  return raw
+    .split(/[_\s-]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export function formatMediaType(mediaType: string | null): string {
+  if (!mediaType) {
+    return "Unknown";
+  }
+  const normalized = mediaType.trim().toLowerCase();
+  return MEDIA_TYPE_LABELS[normalized] ?? toTitleCase(normalized);
+}
+
+export function formatSource(source: string | null): string {
+  if (!source) {
+    return "Unknown";
+  }
+  const normalized = source.trim().toLowerCase();
+  return SOURCE_LABELS[normalized] ?? toTitleCase(normalized);
+}
+
 export function AnimeComparisonCard({
   anime,
   side,
@@ -33,6 +90,8 @@ export function AnimeComparisonCard({
 }: AnimeComparisonCardProps) {
   const keyHint = side === "left" ? "←" : "→";
   const seasonLabel = formatReleasedSeason(anime.season, anime.seasonYear);
+  const mediaTypeLabel = formatMediaType(anime.mediaType);
+  const sourceLabel = formatSource(anime.source);
   const malCommunityScore = anime.meanScore != null ? anime.meanScore.toFixed(2) : "N/A";
 
   return (
@@ -101,12 +160,28 @@ export function AnimeComparisonCard({
         </div>
 
         <div className="space-y-3 border-t border-border/60 pt-3">
-          <div
-            className="flex items-center gap-2 text-sm font-medium text-secondary-foreground"
-            data-testid={`card-${side}-season`}
-          >
-            <Calendar className="h-4 w-4 text-primary" />
-            <span>{seasonLabel}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm font-medium text-secondary-foreground">
+            <span
+              className="inline-flex items-center gap-1.5"
+              data-testid={`card-${side}-season`}
+            >
+              <Calendar className="h-4 w-4 text-primary" />
+              <span>{seasonLabel}</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              data-testid={`card-${side}-media-type`}
+            >
+              <Tv className="h-3.5 w-3.5 text-primary/80" />
+              <span>{mediaTypeLabel}</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              data-testid={`card-${side}-source`}
+            >
+              <BookOpen className="h-3.5 w-3.5 text-primary/80" />
+              <span>{sourceLabel}</span>
+            </span>
           </div>
 
           <div className="flex flex-wrap gap-1.5">

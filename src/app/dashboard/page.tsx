@@ -78,7 +78,11 @@ export default async function DashboardPage() {
       </section>
 
       <section className="mt-10">
-        <CollectionsWorkspace initialCollections={collections} facets={facets} />
+        <CollectionsWorkspace
+          key={collections.map((c) => `${c.id}:${c.itemCount}:${c.progress.completed}`).join("|")}
+          initialCollections={collections}
+          facets={facets}
+        />
       </section>
     </main>
   );
