@@ -372,8 +372,11 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   }, [animeById, sessionState]);
 
   const strengthTiers = useMemo(() => {
-    if (!preferences.showStrengthBorder || !currentPair) {
-      return { left: "none" as const, right: "none" as const };
+    if (!currentPair) {
+      return { left: "prism-left" as const, right: "prism-right" as const };
+    }
+    if (!preferences.showStrengthBorder) {
+      return computeStrengthComparisonTiers(0, 0, 0, 0, false);
     }
     const rankings = computeRankings(sessionState.itemIds, sessionState.history);
     const leftRank = rankings.find((r) => r.itemId === currentPair.left.id);
@@ -382,7 +385,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       leftRank?.rankScore ?? 0,
       rightRank?.rankScore ?? 0,
       leftRank?.comparisonCount ?? 0,
-      rightRank?.comparisonCount ?? 0
+      rightRank?.comparisonCount ?? 0,
+      true
     );
   }, [currentPair, preferences.showStrengthBorder, sessionState.history, sessionState.itemIds]);
 

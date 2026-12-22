@@ -33,6 +33,7 @@ export async function getCurrentUser() {
       malUserId: true,
       malUsername: true,
       avatarUrl: true,
+      excludeHentai: true,
       lastSyncedAt: true,
       _count: {
         select: {

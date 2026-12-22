@@ -51,6 +51,7 @@ const malAnimeNodeSchema = z.object({
   genres: z.array(malNamedEntitySchema).optional(),
   mean: z.number().optional().nullable(),
   num_episodes: z.number().int().optional().nullable(),
+  average_episode_duration: z.number().int().nonnegative().optional().nullable(),
   media_type: z.string().optional().nullable(),
   source: z.string().optional().nullable(),
   rating: z.string().optional().nullable(),
@@ -94,6 +95,7 @@ export interface NormalizedAnimeEntry {
   malStatus: string | null;
   meanScore: number | null;
   numEpisodes: number | null;
+  averageEpisodeDuration: number | null;
   mediaType: string | null;
   source: string | null;
   rating: string | null;
@@ -140,6 +142,7 @@ export function normalizeScoredMalEntries(
       malStatus: list_status.status ?? null,
       meanScore: node.mean ?? null,
       numEpisodes: node.num_episodes ?? null,
+      averageEpisodeDuration: node.average_episode_duration ?? null,
       mediaType: node.media_type ?? null,
       source: node.source ?? null,
       rating: node.rating ?? null,

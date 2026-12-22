@@ -9,10 +9,13 @@ import {
   BookOpen,
   Calendar,
   Check,
+  Clock,
   Copy,
+  Eye,
   Film,
   History,
   Languages,
+  Layers,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -20,11 +23,15 @@ import {
   Swords,
   Trophy,
   Tv,
+  Users,
+  X,
 } from "lucide-react";
 import {
+  formatEpisodeCount,
   formatMediaType,
   formatReleasedSeason,
   formatSource,
+  formatTotalRuntime,
 } from "@/components/sorting/anime-comparison-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,6 +59,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
   const [resetting, setResetting] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
+  const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
@@ -65,6 +73,58 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
     () => new Map(collection.items.map((item) => [item.animeEntryId, item.anime])),
     [collection.items]
   );
+
+  const comparedEntriesCount = useMemo(
+    () => collection.items.filter((item) => item.comparisonCount > 0).length,
+    [collection.items]
+  );
+  const comparedEntriesPercent =
+    collection.items.length === 0
+      ? 0
+      : Math.round((comparedEntriesCount / collection.items.length) * 100);
+
+  const matchupsByEntryId = useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{
+        historyIndex: number;
+        opponentId: string;
+        opponentTitle: string;
+        opponentMeanScore: number | null;
+        outcome: "win" | "loss";
+      }>
+    >();
+
+    for (let i = sessionState.history.length - 1; i >= 0; i -= 1) {
+      const record = sessionState.history[i]!;
+      const winner = animeById.get(record.winnerId);
+      const loser = animeById.get(record.loserId);
+      if (!winner || !loser) continue;
+
+      const winItem = {
+        historyIndex: i,
+        opponentId: loser.id,
+        opponentTitle: loser.titleEn,
+        opponentMeanScore: loser.meanScore,
+        outcome: "win" as const,
+      };
+      const wList = map.get(record.winnerId);
+      if (wList) wList.push(winItem);
+      else map.set(record.winnerId, [winItem]);
+
+      const lossItem = {
+        historyIndex: i,
+        opponentId: winner.id,
+        opponentTitle: winner.titleEn,
+        opponentMeanScore: winner.meanScore,
+        outcome: "loss" as const,
+      };
+      const lList = map.get(record.loserId);
+      if (lList) lList.push(lossItem);
+      else map.set(record.loserId, [lossItem]);
+    }
+    return map;
+  }, [animeById, sessionState.history]);
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
@@ -308,15 +368,28 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
 
       {/* Progress Banner */}
       <Card>
-        <CardContent className="pt-6 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="font-medium text-foreground">
-              {collection.items.length} anime • {progress.completed} / {progress.total} pairwise
-              comparisons completed
-            </span>
-            <span className="text-muted-foreground">{progress.percent}%</span>
+        <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                <Users className="h-3.5 w-3.5 text-cyan-300" />
+                Unique entries compared
+              </span>
+              <span className="font-mono text-cyan-200">
+                {comparedEntriesCount} / {collection.items.length} ({comparedEntriesPercent}%)
+              </span>
+            </div>
+            <Progress value={comparedEntriesPercent} />
           </div>
-          <Progress value={progress.percent} />
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-foreground">Pairwise matchups completed</span>
+              <span className="font-mono text-muted-foreground">
+                {progress.completed} / {progress.total} ({progress.percent}%)
+              </span>
+            </div>
+            <Progress value={progress.percent} />
+          </div>
         </CardContent>
       </Card>
 
@@ -427,95 +500,231 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                     ? "border-orange-400/40 bg-orange-400/15 text-orange-300"
                     : "border-border bg-secondary/60 text-muted-foreground";
 
+            const entryMatchups = matchupsByEntryId.get(item.animeEntryId) ?? [];
+            const isExpanded = expandedEntryId === item.animeEntryId;
+            const entryWins = entryMatchups.filter((m) => m.outcome === "win");
+            const entryLosses = entryMatchups.filter((m) => m.outcome === "loss");
+
             return (
               <div
                 key={item.collectionItemId}
                 data-testid={`ranked-item-${idx + 1}`}
                 data-anime-title={item.anime.titleEn}
-                className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/40 sm:flex-row sm:items-center"
+                className={`rounded-2xl border bg-card shadow-sm transition-colors ${
+                  isExpanded ? "border-primary/60" : "border-border hover:border-primary/40"
+                }`}
               >
-                {/* Rank Position */}
-                <div className="flex items-center gap-4">
-                  <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold ${medalStyle}`}
-                    data-testid={`ranked-position-${idx + 1}`}
-                  >
-                    {item.rankPosition === 1 ? (
-                      <Trophy className="h-5 w-5" />
-                    ) : (
-                      <span>#{displayRank}</span>
-                    )}
+                <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                  {/* Rank Position */}
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold ${medalStyle}`}
+                      data-testid={`ranked-position-${idx + 1}`}
+                    >
+                      {item.rankPosition === 1 ? (
+                        <Trophy className="h-5 w-5" />
+                      ) : (
+                        <span>#{displayRank}</span>
+                      )}
+                    </div>
+
+                    {/* Poster thumbnail */}
+                    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
+                      {item.anime.posterUrl ? (
+                        <Image
+                          src={item.anime.posterUrl}
+                          alt={item.anime.titleEn}
+                          fill
+                          sizes="56px"
+                          className="object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <Film className="h-5 w-5 text-muted-foreground" />
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Poster thumbnail */}
-                  <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
-                    {item.anime.posterUrl ? (
-                      <Image
-                        src={item.anime.posterUrl}
-                        alt={item.anime.titleEn}
-                        fill
-                        sizes="56px"
-                        className="object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <Film className="h-5 w-5 text-muted-foreground" />
-                      </div>
-                    )}
+                  {/* Titles & Metadata */}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h2 className="truncate text-base font-bold text-foreground">
+                        {item.anime.titleEn}
+                      </h2>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                        {seasonLabel}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-amber-300">
+                        <Star className="h-3.5 w-3.5 fill-amber-300" />
+                        MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Tv className="h-3.5 w-3.5 text-primary/80" />
+                        {formatMediaType(item.anime.mediaType)}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <BookOpen className="h-3.5 w-3.5 text-primary/80" />
+                        {formatSource(item.anime.source)}
+                      </span>
+                      {formatEpisodeCount(item.anime.numEpisodes) ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Layers className="h-3.5 w-3.5 text-primary/80" />
+                          {formatEpisodeCount(item.anime.numEpisodes)}
+                        </span>
+                      ) : null}
+                      {formatTotalRuntime(
+                        item.anime.averageEpisodeDuration,
+                        item.anime.numEpisodes
+                      ) ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 text-primary/80" />
+                          {formatTotalRuntime(
+                            item.anime.averageEpisodeDuration,
+                            item.anime.numEpisodes
+                          )}
+                        </span>
+                      ) : null}
+                      {item.anime.studios.length > 0 ? (
+                        <span>{item.anime.studios.join(", ")}</span>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
 
-                {/* Titles & Metadata */}
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <h2 className="truncate text-base font-bold text-foreground">
-                      {item.anime.titleEn}
-                    </h2>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5 text-primary" />
-                      {seasonLabel}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-amber-300">
-                      <Star className="h-3.5 w-3.5 fill-amber-300" />
-                      MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Tv className="h-3.5 w-3.5 text-primary/80" />
-                      {formatMediaType(item.anime.mediaType)}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <BookOpen className="h-3.5 w-3.5 text-primary/80" />
-                      {formatSource(item.anime.source)}
-                    </span>
-                    {item.anime.studios.length > 0 ? (
-                      <span>{item.anime.studios.join(", ")}</span>
+                  {/* Isolated Collection Stats + Inspect */}
+                  <div className="flex shrink-0 items-center gap-4 border-t border-border/60 pt-3 sm:border-t-0 sm:pt-0">
+                    <div className="text-right">
+                      <p className="text-xs text-muted-foreground">Record</p>
+                      <p
+                        className="text-sm font-semibold text-foreground"
+                        data-testid={`ranked-record-${idx + 1}`}
+                      >
+                        {item.wins}W – {item.losses}L
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-muted-foreground">Rank Score</p>
+                      <p className="font-mono text-sm font-bold text-primary">
+                        {item.rankScore.toFixed(1)}
+                      </p>
+                    </div>
+                    {entryMatchups.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isExpanded ? "default" : "outline"}
+                        onClick={() =>
+                          setExpandedEntryId((prev) =>
+                            prev === item.animeEntryId ? null : item.animeEntryId
+                          )
+                        }
+                        className="h-8 gap-1.5 px-2.5 text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        {isExpanded ? "Close" : `Inspect (${entryMatchups.length})`}
+                      </Button>
                     ) : null}
                   </div>
                 </div>
 
-                {/* Isolated Collection Stats */}
-                <div className="flex shrink-0 items-center gap-4 border-t border-border/60 pt-3 sm:border-t-0 sm:pt-0">
-                  <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Record</p>
-                    <p
-                      className="text-sm font-semibold text-foreground"
-                      data-testid={`ranked-record-${idx + 1}`}
-                    >
-                      {item.wins}W – {item.losses}L
-                    </p>
+                {isExpanded ? (
+                  <div className="border-t border-border/70 bg-background/60 px-4 py-3.5 text-xs">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-muted-foreground">
+                        Comparisons for{" "}
+                        <span className="font-semibold text-foreground">{item.anime.titleEn}</span>{" "}
+                        — inspect freely and click Flip only if you want to edit a result.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => setExpandedEntryId(null)}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Close
+                      </Button>
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="space-y-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5">
+                        <p className="font-semibold text-emerald-300">
+                          Defeated ({entryWins.length})
+                        </p>
+                        {entryWins.length > 0 ? (
+                          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                            {entryWins.map((m) => (
+                              <div
+                                key={m.historyIndex}
+                                className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/25 bg-background/70 px-2.5 py-1.5"
+                              >
+                                <span className="truncate font-medium text-foreground">
+                                  {m.opponentTitle}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                                  disabled={editingIndex === m.historyIndex}
+                                  onClick={() =>
+                                    void handleEditHistory(m.historyIndex, m.opponentId)
+                                  }
+                                >
+                                  <ArrowLeftRight className="h-3 w-3" />
+                                  Flip
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground">No wins yet.</p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 rounded-lg border border-rose-500/20 bg-rose-500/5 p-2.5">
+                        <p className="font-semibold text-rose-300">
+                          Lost To ({entryLosses.length})
+                        </p>
+                        {entryLosses.length > 0 ? (
+                          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                            {entryLosses.map((m) => (
+                              <div
+                                key={m.historyIndex}
+                                className="flex items-center justify-between gap-2 rounded-md border border-rose-500/25 bg-background/70 px-2.5 py-1.5"
+                              >
+                                <span className="truncate font-medium text-foreground">
+                                  {m.opponentTitle}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                                  disabled={editingIndex === m.historyIndex}
+                                  onClick={() =>
+                                    void handleEditHistory(m.historyIndex, item.animeEntryId)
+                                  }
+                                >
+                                  <ArrowLeftRight className="h-3 w-3" />
+                                  Flip
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground">Undefeated so far.</p>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Rank Score</p>
-                    <p className="font-mono text-sm font-bold text-primary">
-                      {item.rankScore.toFixed(1)}
-                    </p>
-                  </div>
-                </div>
+                ) : null}
               </div>
             );
           })}

@@ -3,7 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Infinity as InfinityIcon, Layers, Settings, Swords, Trophy, User } from "lucide-react";
+import {
+  BarChart3,
+  Infinity as InfinityIcon,
+  Layers,
+  Settings,
+  Swords,
+  Trophy,
+  User,
+} from "lucide-react";
 
 export interface NavbarUser {
   malUsername: string;
@@ -18,6 +26,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Endless", icon: InfinityIcon },
   { href: "/rankings", label: "Rankings", icon: Trophy },
   { href: "/dashboard", label: "Collections", icon: Layers },
+  { href: "/profile", label: "Profile", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -62,9 +71,9 @@ export function AppNavbar({ user }: AppNavbarProps) {
 
         {/* Discrete MAL user profile avatar */}
         <Link
-          href="/settings"
-          title={`Signed in as ${user.malUsername} — Settings`}
-          aria-label={`Account settings for ${user.malUsername}`}
+          href="/profile"
+          title={`Signed in as ${user.malUsername} — Profile & Stats`}
+          aria-label={`Profile and stats for ${user.malUsername}`}
           data-testid="navbar-user-avatar"
           className="group flex items-center rounded-full p-0.5 opacity-85 transition-opacity hover:opacity-100"
         >

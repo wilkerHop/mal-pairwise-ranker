@@ -14,6 +14,18 @@ export {
   undoLastChoice,
 } from "./engine";
 export { pickNextEndlessCollection, type EndlessCollectionCandidate } from "./endless";
+export {
+  computeProfileStats,
+  type CategoryStat,
+  type GiantSlayerUpset,
+  type ProfileAnimeInput,
+  type ProfileComparisonInput,
+  type ProfileStatsSummary,
+  type ProfileTierInput,
+  type ProfileTierStat,
+  type TastePersona,
+  type TopChosenCardStat,
+} from "./profile-stats";
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
 export { computeItemSimilarity } from "./similarity";

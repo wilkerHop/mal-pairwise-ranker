@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Check,
+  EyeOff,
   Languages,
   LogOut,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   AnimeComparisonCard,
+  STRENGTH_TIER_META,
   type StrengthComparisonTier,
 } from "@/components/sorting/anime-comparison-card";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +37,7 @@ interface SettingsViewProps {
   syncedAnimeCount: number;
   collectionCount: number;
   initialSyncedAt: string | null;
+  initialExcludeHentai: boolean;
 }
 
 const SAMPLE_PREVIEW_ANIME: AnimeCardDTO = {
@@ -50,6 +53,8 @@ const SAMPLE_PREVIEW_ANIME: AnimeCardDTO = {
   genres: ["Adventure", "Drama", "Fantasy"],
   malScore: 10,
   meanScore: 9.3,
+  numEpisodes: 28,
+  averageEpisodeDuration: 1440,
   mediaType: "tv",
   source: "manga",
   rating: "pg_13",
@@ -86,6 +91,16 @@ const CARD_PROPERTY_TOGGLES: ReadonlyArray<{
     description: "Show original source material (Manga, Light Novel, Original, etc.)",
   },
   {
+    key: "showEpisodes",
+    label: "Episode Count (> 1 ep)",
+    description: "Show total episodes for multi-episode series (hidden on 1-episode entries)",
+  },
+  {
+    key: "showRuntime",
+    label: "Total Runtime",
+    description: "Show total watch duration (episode duration × episodes for multi-episode entries)",
+  },
+  {
     key: "showStudios",
     label: "Studios",
     description: "Show animation studio pills",
@@ -97,12 +112,21 @@ const CARD_PROPERTY_TOGGLES: ReadonlyArray<{
   },
 ];
 
+const STRENGTH_TIERS_SHOWCASE: readonly StrengthComparisonTier[] = [
+  "sovereign",
+  "ascendant",
+  "contender",
+  "eclipse",
+  "underdog",
+];
+
 export function SettingsView({
   username,
   avatarUrl,
   syncedAnimeCount,
   collectionCount,
   initialSyncedAt,
+  initialExcludeHentai,
 }: SettingsViewProps) {
   const router = useRouter();
   const {
@@ -113,6 +137,11 @@ export function SettingsView({
     resetPreferences,
   } = useUserPreferences();
 
+  const [excludeHentai, setExcludeHentai] = useState(initialExcludeHentai);
+  const [savingFilter, setSavingFilter] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string | null>(null);
+  const [previewTier, setPreviewTier] = useState<StrengthComparisonTier>("sovereign");
+
   const [syncing, setSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string | null>(
     initialSyncedAt ? `Last synced ${new Date(initialSyncedAt).toLocaleString()}` : null
@@ -120,6 +149,41 @@ export function SettingsView({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearStatus, setClearStatus] = useState<string | null>(null);
+
+  async function handleToggleExcludeHentai() {
+    const nextValue = !excludeHentai;
+    setSavingFilter(true);
+    setFilterStatus(null);
+    setExcludeHentai(nextValue);
+    try {
+      const res = await fetch("/api/user/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ excludeHentai: nextValue }),
+      });
+      const data = (await res.json()) as {
+        excludeHentai?: boolean;
+        refreshedCollections?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setExcludeHentai(!nextValue);
+        setFilterStatus(data.error ?? "Could not update Hentai filter preference.");
+        return;
+      }
+      setFilterStatus(
+        nextValue
+          ? `Hentai (Rx) entries excluded across ${data.refreshedCollections ?? 0} collections. Non-Hentai comparisons were preserved.`
+          : `Hentai (Rx) entries restored across ${data.refreshedCollections ?? 0} collections.`
+      );
+      router.refresh();
+    } catch {
+      setExcludeHentai(!nextValue);
+      setFilterStatus("Network error while updating content filter.");
+    } finally {
+      setSavingFilter(false);
+    }
+  }
 
   async function handleSyncFromMal() {
     setSyncing(true);
@@ -180,9 +244,9 @@ export function SettingsView({
     router.refresh();
   }
 
-  const previewTier: StrengthComparisonTier = preferences.showStrengthBorder
-    ? "strong-favorite"
-    : "none";
+  const effectivePreviewTier: StrengthComparisonTier = preferences.showStrengthBorder
+    ? previewTier
+    : "prism-left";
 
   return (
     <div className="space-y-8">
@@ -192,8 +256,8 @@ export function SettingsView({
           Settings
         </h1>
         <p className="text-sm text-muted-foreground">
-          Customize card visibility, Japanese title style, strength border hints, MAL sync, and
-          data resets.
+          Customize card visibility, content filters, Japanese title style, fancy border frames,
+          MAL sync, and data resets.
         </p>
       </header>
 
@@ -250,8 +314,50 @@ export function SettingsView({
         ) : null}
       </Card>
 
-      {/* Japanese Title & Strength Border Toggles */}
+      {/* Content Filter (Exclude Hentai) + Japanese Title Format */}
       <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <EyeOff className="h-4 w-4 text-primary" />
+              Content Filter
+            </CardTitle>
+            <CardDescription>
+              Hide Hentai (Rx / Hentai genre) entries from sorting queues, Endless Mode,
+              collections, and Global Rankings.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={excludeHentai}
+              disabled={savingFilter}
+              data-testid="settings-exclude-hentai-toggle"
+              onClick={() => void handleToggleExcludeHentai()}
+              className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium transition-colors cursor-pointer disabled:opacity-60 ${
+                excludeHentai
+                  ? "border-primary bg-primary/15 text-foreground"
+                  : "border-border bg-secondary/30 text-muted-foreground hover:bg-secondary/60"
+              }`}
+            >
+              <span>{savingFilter ? "Updating collections..." : "Exclude Hentai (Rx) entries"}</span>
+              <Badge variant={excludeHentai ? "default" : "outline"}>
+                {excludeHentai ? "ON" : "OFF"}
+              </Badge>
+            </button>
+            {filterStatus ? (
+              <p className="text-xs text-emerald-300" data-testid="settings-exclude-hentai-status">
+                {filterStatus}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Synced MAL metadata stays intact — you can toggle this back off at any time.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -291,52 +397,74 @@ export function SettingsView({
             </button>
           </CardContent>
         </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="h-4 w-4 text-primary" />
-              Strength Distinction Border
-            </CardTitle>
-            <CardDescription>
-              Visually hint the current relative strength between the two cards using border styles.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={preferences.showStrengthBorder}
-              data-testid="settings-strength-border-toggle"
-              onClick={() => setShowStrengthBorder(!preferences.showStrengthBorder)}
-              className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium transition-colors cursor-pointer ${
-                preferences.showStrengthBorder
-                  ? "border-primary bg-primary/15 text-foreground"
-                  : "border-border bg-secondary/30 text-muted-foreground hover:bg-secondary/60"
-              }`}
-            >
-              <span>Display strength distinction on card borders</span>
-              <Badge variant={preferences.showStrengthBorder ? "default" : "outline"}>
-                {preferences.showStrengthBorder ? "ON" : "OFF"}
-              </Badge>
-            </button>
-            <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-              <span className="rounded border-2 border-amber-400/90 px-2 py-0.5 text-amber-200">
-                Strong Favorite
-              </span>
-              <span className="rounded border-2 border-emerald-400/75 px-2 py-0.5 text-emerald-200">
-                Slight Favorite
-              </span>
-              <span className="rounded border-2 border-dashed border-indigo-400/60 px-2 py-0.5 text-indigo-200">
-                Even Match
-              </span>
-              <span className="rounded border border-rose-400/45 px-2 py-0.5 text-rose-200">
-                Underdog
-              </span>
-            </div>
-          </CardContent>
-        </Card>
       </div>
+
+      {/* Fancy Strength Distinction Borders */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Sparkles className="h-4 w-4 text-primary" />
+            Fancy Card Border Distinction
+          </CardTitle>
+          <CardDescription>
+            Every comparison pair always displays two distinct ornate card frames. When Strength
+            Distinction is ON, the frame style encodes relative strength; when OFF, neutral Cobalt
+            Horizon & Jade Mirage frames keep each side distinct without spoiling rank.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.showStrengthBorder}
+            data-testid="settings-strength-border-toggle"
+            onClick={() => setShowStrengthBorder(!preferences.showStrengthBorder)}
+            className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium transition-colors cursor-pointer ${
+              preferences.showStrengthBorder
+                ? "border-primary bg-primary/15 text-foreground"
+                : "border-border bg-secondary/30 text-muted-foreground hover:bg-secondary/60"
+            }`}
+          >
+            <span>Encode relative card strength with unique fancy borders</span>
+            <Badge variant={preferences.showStrengthBorder ? "default" : "outline"}>
+              {preferences.showStrengthBorder ? "ON" : "OFF"}
+            </Badge>
+          </button>
+
+          {/* Clickable Border Showcase Swatches */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Click a frame style to preview it on the live card below:
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              {STRENGTH_TIERS_SHOWCASE.map((tier) => {
+                const meta = STRENGTH_TIER_META[tier];
+                const isSelected = effectivePreviewTier === tier;
+                return (
+                  <button
+                    key={tier}
+                    type="button"
+                    onClick={() => {
+                      if (!preferences.showStrengthBorder) {
+                        setShowStrengthBorder(true);
+                      }
+                      setPreviewTier(tier);
+                    }}
+                    className={`${meta.frameClass} rounded-xl p-[2.5px] text-left transition-transform hover:-translate-y-0.5 cursor-pointer ${
+                      isSelected ? "ring-2 ring-white/80" : "opacity-85 hover:opacity-100"
+                    }`}
+                  >
+                    <div className="rounded-[10px] bg-card px-2.5 py-2">
+                      <p className="truncate text-xs font-bold text-foreground">{meta.label}</p>
+                      <p className="truncate text-[10px] text-muted-foreground">{meta.subtitle}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Card Properties Selector + Live Preview */}
       <Card>
@@ -388,17 +516,22 @@ export function SettingsView({
           </div>
 
           <div className="lg:col-span-5">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Live Card Preview
-            </p>
-            <div className="pointer-events-none max-w-[290px]">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Live Card Preview
+              </p>
+              <Badge variant="outline" className="text-[11px]">
+                {STRENGTH_TIER_META[effectivePreviewTier].label}
+              </Badge>
+            </div>
+            <div className="pointer-events-none max-w-[300px]">
               <AnimeComparisonCard
                 anime={SAMPLE_PREVIEW_ANIME}
                 side="left"
                 disabled={false}
                 japaneseTitleMode={preferences.japaneseTitleMode}
                 displayFields={preferences.cardFields}
-                strengthTier={previewTier}
+                strengthTier={effectivePreviewTier}
                 onSelect={() => {}}
               />
             </div>

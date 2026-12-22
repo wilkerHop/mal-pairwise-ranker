@@ -108,6 +108,7 @@ describe("MAL API v2 client", () => {
             ],
             mean: 9.07,
             num_episodes: 24,
+            average_episode_duration: 1460,
             media_type: "tv",
           },
           list_status: { score: 9, status: "completed" },
@@ -163,6 +164,8 @@ describe("MAL API v2 client", () => {
     expect(sg.posterUrl).toBe("https://cdn.myanimelist.net/large.jpg");
     expect(sg.season).toBe("Spring");
     expect(sg.seasonYear).toBe(2011);
+    expect(sg.numEpisodes).toBe(24);
+    expect(sg.averageEpisodeDuration).toBe(1460);
     expect(sg.genres).toEqual(["Drama", "Sci-Fi"]);
 
     const frieren = entries.find((e) => e.malAnimeId === 52991)!;
