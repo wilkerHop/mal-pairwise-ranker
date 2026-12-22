@@ -41,7 +41,7 @@
     "@commitlint/config-conventional": "^19.8.1",
     "@playwright/test": "^1.56.1",
     "@tailwindcss/postcss": "^4.1.11",
-    "@types/node": "^22.15.32",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitest/coverage-v8": "^5.1.2",
