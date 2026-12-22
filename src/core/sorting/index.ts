@@ -1,9 +1,27 @@
-export function countTotalPairs(itemCount: number): number {
-  if (!Number.isInteger(itemCount) || itemCount < 0) {
-    throw new RangeError("itemCount must be a non-negative integer");
-  }
-  if (itemCount < 2) {
-    return 0;
-  }
-  return (itemCount * (itemCount - 1)) / 2;
-}
+export {
+  countTotalPairs,
+  createSortingSession,
+  DEFAULT_SORTING_SEED,
+  getCurrentPair,
+  getProgress,
+  isSessionComplete,
+  makePairKey,
+  reconcileSessionItems,
+  recordChoice,
+  resetSession,
+  undoLastChoice,
+} from "./engine";
+export { createSeededRng, shuffleWithRng } from "./prng";
+export { computeRankings } from "./ranking";
+export {
+  deserializeSessionState,
+  serializeSessionState,
+  sortingSessionStateSchema,
+} from "./serialization";
+export type {
+  ComparisonRecord,
+  PairMatchup,
+  RankedItem,
+  SortingProgress,
+  SortingSessionState,
+} from "./types";
