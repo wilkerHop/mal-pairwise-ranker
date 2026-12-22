@@ -48,10 +48,11 @@ Build a zero-cost, full-stack web application that lets a MyAnimeList (MAL) user
 ---
 
 ## 4. Agent Skills
-Before implementing domain features, load and follow the corresponding skill file in `.agent/skills/`:
-- `.agent/skills/mal-api-oauth/SKILL.md` — MAL OAuth2 PKCE & data sync rules
-- `.agent/skills/pairwise-sorting/SKILL.md` — Exhaustive pairwise engine & state serialization
-- `.agent/skills/collections-prisma/SKILL.md` — Prisma schema, isolated rankings, & filter builder
+Before implementing domain features, load and follow the corresponding skill file in `.agents/skills/`:
+- `.agents/skills/mal-api-oauth/SKILL.md` — MAL OAuth2 PKCE & data sync rules
+- `.agents/skills/pairwise-sorting/SKILL.md` — Exhaustive pairwise engine & state serialization
+- `.agents/skills/collections-prisma/SKILL.md` — Prisma schema, isolated rankings, & filter builder
+- `.agents/skills/ship-and-verify/SKILL.md` — Conventional commits, PR creation, and CI monitoring
 
 ---
 
