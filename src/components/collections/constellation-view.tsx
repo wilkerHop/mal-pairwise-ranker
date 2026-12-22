@@ -68,12 +68,16 @@ function deterministicNoise(index: number, salt: number): number {
   return x - Math.floor(x);
 }
 
+function roundCoord(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
 const BACKGROUND_STARS = Array.from({ length: 110 }, (_, idx) => ({
   id: idx,
-  cx: deterministicNoise(idx, 1) * VIEWBOX_SIZE,
-  cy: deterministicNoise(idx, 2) * VIEWBOX_SIZE,
-  r: 0.6 + deterministicNoise(idx, 3) * 1.4,
-  opacity: 0.12 + deterministicNoise(idx, 4) * 0.45,
+  cx: roundCoord(deterministicNoise(idx, 1) * VIEWBOX_SIZE),
+  cy: roundCoord(deterministicNoise(idx, 2) * VIEWBOX_SIZE),
+  r: roundCoord(0.6 + deterministicNoise(idx, 3) * 1.4),
+  opacity: roundCoord(0.12 + deterministicNoise(idx, 4) * 0.45),
 }));
 
 export function ConstellationView({ collection }: ConstellationViewProps) {
@@ -206,6 +210,12 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
           }
         }
       }
+    }
+
+    for (const node of starNodes) {
+      node.x = roundCoord(node.x);
+      node.y = roundCoord(node.y);
+      node.radius = roundCoord(node.radius);
     }
 
     const nodeLookup = new Map<string, StarNode>(starNodes.map((n) => [n.id, n]));
@@ -571,8 +581,8 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                     const my = (source.y + target.y) / 2;
                     const dx = target.x - source.x;
                     const dy = target.y - source.y;
-                    const cx = mx - dy * 0.08;
-                    const cy = my + dx * 0.08;
+                    const cx = roundCoord(mx - dy * 0.08);
+                    const cy = roundCoord(my + dx * 0.08);
 
                     const stroke = isWinEdge
                       ? "#34d399"
