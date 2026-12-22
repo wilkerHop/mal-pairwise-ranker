@@ -1,199 +1,180 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: #0b1020;
-  --color-foreground: #f1f5f9;
-  --color-card: #121931;
-  --color-card-foreground: #f8fafc;
-  --color-primary: #3b82f6;
-  --color-primary-foreground: #ffffff;
-  --color-secondary: #1e2947;
-  --color-secondary-foreground: #e2e8f0;
-  --color-muted: #18223d;
-  --color-muted-foreground: #94a3b8;
-  --color-accent: #223057;
-  --color-accent-foreground: #f8fafc;
-  --color-destructive: #ef4444;
-  --color-destructive-foreground: #ffffff;
-  --color-border: #263356;
-  --color-ring: #60a5fa;
-  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-background: #F4F0EA;
+  --color-foreground: #000000;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #000000;
+  --color-primary: #FFE600;
+  --color-primary-foreground: #000000;
+  --color-secondary: #00F0FF;
+  --color-secondary-foreground: #000000;
+  --color-muted: #E9E3D8;
+  --color-muted-foreground: #3F3F46;
+  --color-accent: #A3E635;
+  --color-accent-foreground: #000000;
+  --color-destructive: #FF2E93;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #000000;
+  --color-ring: #000000;
+
+  --font-display: var(--font-display), "Archivo Black", Impact, sans-serif;
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), "Space Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 * {
-  border-color: var(--color-border);
+  border-color: #000000;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 body {
-  background: radial-gradient(circle at top, #152145 0%, #0b1020 55%, #070b16 100%);
-  color: var(--color-foreground);
-  min-height: 100vh;
+  background-color: #F4F0EA;
+  background-image: radial-gradient(#00000022 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: #000000;
+  min-height: 100dvh;
 }
 
-/* Fancy Comparison Card Border Frames */
-@property --card-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
+.font-display {
+  font-family: var(--font-display), "Archivo Black", Impact, sans-serif;
 }
 
-@keyframes card-border-spin {
-  to {
-    --card-angle: 360deg;
-  }
+/* Tactile Neo-Brutalist interactive helpers */
+.zine-press {
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
 }
 
-@keyframes card-gradient-flow {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
+.zine-press:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
 }
 
-@keyframes card-ember-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 22px -4px rgba(244, 63, 94, 0.5),
-      0 0 10px -2px rgba(251, 146, 60, 0.35);
-    filter: brightness(1);
-  }
-  50% {
-    box-shadow:
-      0 0 32px -2px rgba(244, 63, 94, 0.72),
-      0 0 16px -1px rgba(251, 146, 60, 0.52);
-    filter: brightness(1.08);
-  }
+.zine-press:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: none !important;
 }
 
-/* 1. Sovereign — Molten Royal Gold rotating conic bezel */
+/* Manga Zine Halftone Pattern Accent */
+.zine-halftone {
+  background-image: radial-gradient(#00000033 1.25px, transparent 1.25px);
+  background-size: 6px 6px;
+}
+
+/* ============================================================================
+   Neo-Brutalist / Manga Zine Distinct Comparison Card Borders
+   Each tier has a distinct graphic frame, pattern, and hard offset shadow.
+   ============================================================================ */
+
+/* 1. Sovereign — Acid Yellow & Gold Diagonal Manga Sunburst Frame */
 .card-frame-sovereign {
-  background: conic-gradient(
-    from var(--card-angle),
-    #f59e0b 0deg,
-    #fef08a 55deg,
-    #b45309 115deg,
-    #fbbf24 185deg,
-    #fffbeb 240deg,
-    #d97706 300deg,
-    #f59e0b 360deg
-  );
-  animation: card-border-spin 4.5s linear infinite;
-  box-shadow:
-    0 0 30px -4px rgba(251, 191, 36, 0.62),
-    0 0 14px -2px rgba(254, 240, 138, 0.45),
-    0 14px 28px -10px rgba(0, 0, 0, 0.7);
-}
-
-/* 2. Ascendant — Flowing Aurora Emerald-Cyan Prism bezel */
-.card-frame-ascendant {
-  background: linear-gradient(
-    130deg,
-    #10b981 0%,
-    #22d3ee 28%,
-    #a7f3d0 50%,
-    #06b6d4 75%,
-    #34d399 100%
-  );
-  background-size: 260% 260%;
-  animation: card-gradient-flow 4s ease infinite;
-  box-shadow:
-    0 0 26px -4px rgba(16, 185, 129, 0.55),
-    0 0 12px -2px rgba(34, 211, 238, 0.42),
-    0 14px 26px -10px rgba(0, 0, 0, 0.65);
-}
-
-/* 3. Contender — Celestial Amethyst-Fuchsia Nebula bezel */
-.card-frame-contender {
-  background: linear-gradient(
-    145deg,
-    #a855f7 0%,
-    #f472b6 32%,
-    #e9d5ff 52%,
-    #6366f1 78%,
-    #c084fc 100%
-  );
-  background-size: 250% 250%;
-  animation: card-gradient-flow 5s ease-in-out infinite;
-  box-shadow:
-    0 0 26px -4px rgba(192, 132, 252, 0.55),
-    0 0 12px -2px rgba(244, 114, 182, 0.36),
-    0 14px 26px -10px rgba(0, 0, 0, 0.65);
-}
-
-/* 4. Eclipse — Crystalline Sapphire Frosted Diagonal Prism bezel */
-.card-frame-eclipse {
   background: repeating-linear-gradient(
     -45deg,
-    #0284c7 0px,
-    #38bdf8 10px,
-    #e0f2fe 16px,
-    #1d4ed8 26px,
-    #0284c7 36px
+    #FFE600 0px,
+    #FFE600 10px,
+    #000000 10px,
+    #000000 13px,
+    #FFF7B2 13px,
+    #FFF7B2 20px
   );
-  background-size: 220% 220%;
-  animation: card-gradient-flow 7s linear infinite;
-  box-shadow:
-    0 0 24px -4px rgba(56, 189, 248, 0.54),
-    0 0 12px -2px rgba(186, 230, 253, 0.35),
-    0 14px 26px -10px rgba(0, 0, 0, 0.65);
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-sovereign:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
 }
 
-/* 5. Underdog — Forged Crimson-Rose-Ember pulsing bezel */
+/* 2. Ascendant — Acid Lime & Electric Cyan Comic Speed-Stripe Frame */
+.card-frame-ascendant {
+  background: linear-gradient(
+    135deg,
+    #A3E635 0%,
+    #A3E635 45%,
+    #00F0FF 45%,
+    #00F0FF 55%,
+    #A3E635 55%,
+    #00F0FF 100%
+  );
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-ascendant:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
+}
+
+/* 3. Contender — Hot Magenta & Electric Cyan Zine Duotone Frame */
+.card-frame-contender {
+  background: repeating-linear-gradient(
+    45deg,
+    #FF2E93 0px,
+    #FF2E93 14px,
+    #00F0FF 14px,
+    #00F0FF 28px
+  );
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-contender:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
+}
+
+/* 4. Eclipse — Electric Cyan Halftone Blueprint Frame */
+.card-frame-eclipse {
+  background-color: #00F0FF;
+  background-image: radial-gradient(#000000 1.4px, transparent 1.4px);
+  background-size: 7px 7px;
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-eclipse:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
+}
+
+/* 5. Underdog — Hot Magenta & Acid Yellow Hazard Stripe Frame */
 .card-frame-underdog {
-  background: linear-gradient(
-    125deg,
-    #e11d48 0%,
-    #fb7185 28%,
-    #f97316 55%,
-    #9f1239 80%,
-    #f43f5e 100%
+  background: repeating-linear-gradient(
+    -55deg,
+    #FF2E93 0px,
+    #FF2E93 8px,
+    #000000 8px,
+    #000000 11px,
+    #FFE600 11px,
+    #FFE600 19px
   );
-  background-size: 240% 240%;
-  animation:
-    card-gradient-flow 5.5s ease infinite,
-    card-ember-pulse 2.8s ease-in-out infinite;
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-underdog:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
 }
 
-/* 6. Prism Left (Neutral distinct left card) — Cobalt Horizon bezel */
+/* 6. Prism Left (Neutral distinct left card) — Bold Acid Yellow Zine Frame */
 .card-frame-prism-left {
-  background: linear-gradient(
-    135deg,
-    #3b82f6 0%,
-    #60a5fa 35%,
-    #818cf8 70%,
-    #1d4ed8 100%
-  );
-  background-size: 200% 200%;
-  animation: card-gradient-flow 6.5s ease infinite;
-  box-shadow:
-    0 0 22px -5px rgba(59, 130, 246, 0.48),
-    0 12px 24px -10px rgba(0, 0, 0, 0.65);
+  background-color: #FFE600;
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-prism-left:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
 }
 
-/* 7. Prism Right (Neutral distinct right card) — Jade-Amber Mirage bezel */
+/* 7. Prism Right (Neutral distinct right card) — Bold Electric Cyan Zine Frame */
 .card-frame-prism-right {
-  background: linear-gradient(
-    135deg,
-    #14b8a6 0%,
-    #2dd4bf 35%,
-    #f59e0b 72%,
-    #0f766e 100%
-  );
-  background-size: 200% 200%;
-  animation: card-gradient-flow 6.5s ease infinite;
-  box-shadow:
-    0 0 22px -5px rgba(20, 184, 166, 0.48),
-    0 12px 24px -10px rgba(0, 0, 0, 0.65);
+  background-color: #00F0FF;
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
+}
+.card-frame-prism-right:hover:not(:disabled) {
+  box-shadow: 8px 8px 0px #000000;
 }
 
-/* Subtle fallback */
+/* Standard fallback */
 .card-frame-none {
-  background: #263356;
+  background-color: #000000;
+  border: 3px solid #000000;
+  box-shadow: 6px 6px 0px #000000;
 }

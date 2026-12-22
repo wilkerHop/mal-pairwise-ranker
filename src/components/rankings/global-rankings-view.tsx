@@ -98,8 +98,15 @@ function RankedEntryRow({
     item.anime.averageEpisodeDuration,
     item.anime.numEpisodes
   );
-  const isMasterpiece = tierScore === 10;
-  const isTopThree = item.tierRank <= 3;
+
+  const scorePillStyle =
+    item.tierRank === 1
+      ? "bg-[#FFE600] text-black"
+      : item.tierRank === 2
+        ? "bg-[#00F0FF] text-black"
+        : item.tierRank === 3
+          ? "bg-[#FF2E93] text-white"
+          : "bg-[#F4F0EA] text-black";
 
   const wins = matchups.filter((m) => m.outcome === "win");
   const losses = matchups.filter((m) => m.outcome === "loss");
@@ -107,88 +114,78 @@ function RankedEntryRow({
   return (
     <div
       data-testid={`tier-${tierScore}-item-${item.tierRank}`}
-      className={`rounded-xl border transition-colors ${
-        isExpanded
-          ? "border-primary/60 bg-card shadow-md"
-          : "border-border/70 bg-card/80 hover:border-primary/40"
-      }`}
+      className="rounded-[2px] border-2 border-black bg-white shadow-[4px_4px_0px_#000000] transition-transform duration-100 hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[5px_5px_0px_#000000]"
     >
-      <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-3.5">
         <div className="flex items-center gap-3">
           {/* Decimal Tier Score Pill */}
           <div
-            className={`flex min-w-[82px] flex-col items-center justify-center rounded-xl border px-2.5 py-1.5 text-center ${
-              isMasterpiece
-                ? "border-amber-400/50 bg-amber-400/15 text-amber-200"
-                : isTopThree
-                  ? "border-primary/50 bg-primary/15 text-primary"
-                  : "border-border bg-secondary/50 text-foreground"
-            }`}
+            className={`flex min-w-[88px] flex-col items-center justify-center rounded-[2px] border-2 border-black px-2 py-1.5 text-center shadow-[2px_2px_0px_#000000] ${scorePillStyle}`}
             data-testid={`tier-${tierScore}-score-${item.tierRank}`}
           >
-            <span className="font-mono text-base font-bold leading-tight">
+            <span className="font-display text-sm leading-tight">
               {item.decimalScoreFormatted}
             </span>
-            <span className="text-[10px] text-muted-foreground">
-              #{item.tierRank} • All #{globalIndex}
+            <span className="font-mono text-[10px] font-bold opacity-85">
+              #{String(item.tierRank).padStart(2, "0")} • #{globalIndex}
             </span>
           </div>
 
-          {/* Poster */}
-          <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
+          {/* 2:3 Poster */}
+          <div className="relative aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA]">
             {item.anime.posterUrl ? (
               <Image
                 src={item.anime.posterUrl}
                 alt={item.anime.titleEn}
                 fill
                 unoptimized
-                sizes="48px"
+                sizes="44px"
                 className="object-cover"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
-                <Film className="h-4 w-4 text-muted-foreground" />
+                <Film className="h-4 w-4 text-black" />
               </div>
             )}
           </div>
         </div>
 
         {/* Metadata */}
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-baseline gap-2">
-            <h3 className="truncate text-sm font-bold text-foreground sm:text-base">
+            <h3 className="truncate font-sans text-sm font-extrabold text-black sm:text-base">
               {item.anime.titleEn}
             </h3>
-            <span className="truncate text-xs text-muted-foreground">
+            <span className="truncate text-xs font-medium text-[#3F3F46]">
               {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-primary" />
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] font-bold sm:text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+              <Calendar className="h-3 w-3" />
               {seasonLabel}
             </span>
-            <span className="inline-flex items-center gap-1 text-amber-300">
-              <Star className="h-3.5 w-3.5 fill-amber-300" />
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+              <Star className="h-3 w-3 fill-black" />
               MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <Tv className="h-3.5 w-3.5 text-primary/80" />
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5 text-black">
+              <Tv className="h-3 w-3" />
               {formatMediaType(item.anime.mediaType)}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <BookOpen className="h-3.5 w-3.5 text-primary/80" />
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+              <BookOpen className="h-3 w-3" />
               {formatSource(item.anime.source)}
             </span>
             {episodeLabel ? (
-              <span className="inline-flex items-center gap-1">
-                <Layers className="h-3.5 w-3.5 text-primary/80" />
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                <Layers className="h-3 w-3" />
                 {episodeLabel}
               </span>
             ) : null}
             {runtimeLabel ? (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-primary/80" />
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5 text-black">
+                <Clock className="h-3 w-3" />
                 {runtimeLabel}
               </span>
             ) : null}
@@ -196,10 +193,10 @@ function RankedEntryRow({
         </div>
 
         {/* W-L Record + Inspect/Edit Trigger */}
-        <div className="flex shrink-0 items-center gap-2 border-t border-border/50 pt-2 sm:border-t-0 sm:pt-0">
+        <div className="flex shrink-0 items-center gap-2 border-t-2 border-black pt-2 sm:border-t-0 sm:pt-0">
           {item.comparisonCount > 0 ? (
             <>
-              <Badge variant="secondary" className="font-mono text-xs">
+              <Badge variant="outline" className="font-mono text-xs">
                 {item.wins}W – {item.losses}L
               </Badge>
               <Button
@@ -208,39 +205,36 @@ function RankedEntryRow({
                 variant={isExpanded ? "default" : "outline"}
                 onClick={onToggleInspect}
                 data-testid={`inspect-entry-${item.animeEntryId}`}
-                className="h-7 gap-1.5 px-2.5 text-xs"
+                className="h-8 gap-1.5 px-2.5 text-xs"
               >
                 <Eye className="h-3.5 w-3.5" />
                 {isExpanded ? "Close" : `Inspect (${item.comparisonCount})`}
               </Button>
             </>
           ) : (
-            <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
+            <Badge variant="outline" className="bg-[#F4F0EA] text-[10px] text-[#3F3F46]">
               Uncompared
             </Badge>
           )}
         </div>
       </div>
 
-      {/* Expandable Per-Entry Comparison Inspector & Optional Flip Editor */}
+      {/* Expandable Per-Entry Comparison Inspector */}
       {isExpanded ? (
         <div
-          className="border-t border-border/70 bg-background/60 px-4 py-3.5 text-xs"
+          className="border-t-2 border-black bg-[#F4F0EA] px-4 py-3.5 text-xs"
           data-testid={`inspector-panel-${item.animeEntryId}`}
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              Inspecting{" "}
-              <span className="font-semibold text-foreground">{item.anime.titleEn}</span> (
-              {matchups.length} recorded comparison{matchups.length === 1 ? "" : "s"}). Review
-              results freely — click <span className="font-medium text-foreground">Flip</span> only
-              if you want to change a decision.
+            <p className="font-mono text-xs font-bold text-black">
+              Inspecting {item.anime.titleEn} ({matchups.length} comparison
+              {matchups.length === 1 ? "" : "s"}). Click Flip only to change a decision.
             </p>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
-              className="h-6 px-2 text-xs"
+              className="h-7 px-2 text-xs"
               onClick={onToggleInspect}
             >
               <X className="h-3.5 w-3.5" />
@@ -249,9 +243,8 @@ function RankedEntryRow({
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
-            {/* Defeated Column */}
-            <div className="space-y-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5">
-              <p className="font-semibold text-emerald-300">Defeated ({wins.length})</p>
+            <div className="space-y-1.5 rounded-[2px] border-2 border-black bg-[#A3E635]/25 p-2.5">
+              <p className="font-mono font-bold uppercase text-black">Defeated ({wins.length})</p>
               {wins.length > 0 ? (
                 <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                   {wins.map((match) => {
@@ -259,13 +252,11 @@ function RankedEntryRow({
                     return (
                       <div
                         key={match.historyIndex}
-                        className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/25 bg-background/70 px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-white px-2.5 py-1.5"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">
-                            {match.opponent.titleEn}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">
+                          <p className="truncate font-bold text-black">{match.opponent.titleEn}</p>
+                          <p className="font-mono text-[10px] text-[#3F3F46]">
                             Match #{match.historyIndex + 1} • MAL{" "}
                             {match.opponent.meanScore != null
                               ? match.opponent.meanScore.toFixed(2)
@@ -279,7 +270,7 @@ function RankedEntryRow({
                           disabled={editingKey === rowKey}
                           onClick={() => onFlipComparison(match.historyIndex, match.opponent.id)}
                           data-testid={`flip-tier-${tierScore}-match-${match.historyIndex}`}
-                          className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                          className="h-7 shrink-0 gap-1 px-2 text-[11px]"
                         >
                           <ArrowLeftRight className="h-3 w-3" />
                           {editingKey === rowKey ? "Saving..." : "Flip"}
@@ -289,13 +280,12 @@ function RankedEntryRow({
                   })}
                 </div>
               ) : (
-                <p className="text-[11px] text-muted-foreground">No wins recorded yet.</p>
+                <p className="font-mono text-[11px] text-[#3F3F46]">No wins recorded yet.</p>
               )}
             </div>
 
-            {/* Lost To Column */}
-            <div className="space-y-1.5 rounded-lg border border-rose-500/20 bg-rose-500/5 p-2.5">
-              <p className="font-semibold text-rose-300">Lost To ({losses.length})</p>
+            <div className="space-y-1.5 rounded-[2px] border-2 border-black bg-[#FF2E93]/15 p-2.5">
+              <p className="font-mono font-bold uppercase text-black">Lost To ({losses.length})</p>
               {losses.length > 0 ? (
                 <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                   {losses.map((match) => {
@@ -303,13 +293,11 @@ function RankedEntryRow({
                     return (
                       <div
                         key={match.historyIndex}
-                        className="flex items-center justify-between gap-2 rounded-md border border-rose-500/25 bg-background/70 px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-white px-2.5 py-1.5"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">
-                            {match.opponent.titleEn}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">
+                          <p className="truncate font-bold text-black">{match.opponent.titleEn}</p>
+                          <p className="font-mono text-[10px] text-[#3F3F46]">
                             Match #{match.historyIndex + 1} • MAL{" "}
                             {match.opponent.meanScore != null
                               ? match.opponent.meanScore.toFixed(2)
@@ -323,7 +311,7 @@ function RankedEntryRow({
                           disabled={editingKey === rowKey}
                           onClick={() => onFlipComparison(match.historyIndex, item.animeEntryId)}
                           data-testid={`flip-tier-${tierScore}-match-${match.historyIndex}`}
-                          className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                          className="h-7 shrink-0 gap-1 px-2 text-[11px]"
                         >
                           <ArrowLeftRight className="h-3 w-3" />
                           {editingKey === rowKey ? "Saving..." : "Flip"}
@@ -333,7 +321,7 @@ function RankedEntryRow({
                   })}
                 </div>
               ) : (
-                <p className="text-[11px] text-muted-foreground">Undefeated so far.</p>
+                <p className="font-mono text-[11px] text-[#3F3F46]">Undefeated so far.</p>
               )}
             </div>
           </div>
@@ -356,7 +344,6 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
   const overallComparedPercent =
     totalEntries === 0 ? 0 : Math.round((totalComparedEntries / totalEntries) * 100);
 
-  // Precompute deserialized sessions and per-entry matchup index per tier
   const sessionDataByScore = useMemo(() => {
     const map = new Map<
       number,
@@ -406,7 +393,6 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
     return map;
   }, [tiers]);
 
-  // Precompute global #1..N offset for each tier
   const tierStartOffsets = new Map<number, number>();
   let runningOffset = 0;
   for (const tier of tiers) {
@@ -535,7 +521,7 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
       );
       setTierMessage({
         score: tier.score,
-        text: `Comparison flipped — ${tier.collectionName} rankings and decimal scores recalculated.`,
+        text: `Comparison flipped — ${tier.collectionName} rankings recalculated.`,
       });
     } catch {
       setTierMessage({
@@ -550,42 +536,41 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
   return (
     <div className="space-y-8">
       {/* Header */}
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
         <div className="space-y-2">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-[#3F3F46] hover:text-black hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Dashboard
           </Link>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight text-foreground">
-              <Trophy className="h-7 w-7 text-amber-300" />
-              Global Anime Rankings
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="flex items-center gap-2.5 font-display text-2xl uppercase tracking-tight text-black sm:text-3xl">
+              <Trophy className="h-7 w-7 text-black" />
+              Global Rankings
             </h1>
-            <Badge variant="secondary">{totalEntries} ranked entries</Badge>
-            <Badge variant="outline" className="gap-1">
-              <Users className="h-3 w-3 text-primary" />
-              {overallComparedPercent}% unique entries compared ({totalComparedEntries}/
-              {totalEntries})
+            <Badge variant="default">{totalEntries} entries</Badge>
+            <Badge variant="secondary" className="gap-1">
+              <Users className="h-3 w-3" />
+              {overallComparedPercent}% compared ({totalComparedEntries}/{totalEntries})
             </Badge>
             <Badge variant="outline">{username}</Badge>
           </div>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Continuous 3-decimal scores derived from your manual pairwise sorting within each MAL
-            rating tier. Click <strong>Inspect</strong> on any compared entry to review its
+          <p className="max-w-3xl text-sm text-[#3F3F46]">
+            Continuous 3-decimal scores derived from your manual pairwise sorting. Click{" "}
+            <strong className="text-black">Inspect</strong> on any compared entry to review its
             head-to-head matchups and optionally flip any decision.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={toggleJapaneseTitleMode}>
           <Languages className="h-4 w-4" />
-          {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
+          {japaneseTitleMode === "kanji" ? "日本語" : "Romaji"}
         </Button>
       </header>
 
       {tiers.length === 0 ? (
-        <Card className="border-dashed">
+        <Card>
           <CardHeader className="items-center text-center">
             <CardTitle>No rating tiers available yet</CardTitle>
             <CardDescription>
@@ -604,35 +589,35 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
           {/* Sticky Quick-Jump & Direct Sort Bar */}
           <nav
             aria-label="Rating tiers quick jump"
-            className="sticky top-16 z-20 rounded-2xl border border-border/80 bg-background/90 p-3 shadow-lg backdrop-blur-md"
+            className="sticky top-16 z-20 rounded-[2px] border-[3px] border-black bg-white p-3 shadow-[4px_4px_0px_#000000]"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Jump / Sort Tier:
+              <span className="mr-1 font-mono text-[11px] font-bold uppercase text-black">
+                Jump / Sort:
               </span>
               {tiers.map((tier) => (
                 <div
                   key={tier.score}
-                  className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-secondary/40 text-xs"
+                  className="inline-flex items-center overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] font-mono text-xs font-bold shadow-[2px_2px_0px_#000000]"
                 >
                   <a
                     href={`#tier-${tier.score}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-foreground hover:bg-secondary transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-black hover:bg-[#00F0FF]"
                   >
                     {tier.score === 10 ? (
-                      <Crown className="h-3.5 w-3.5 text-amber-300" />
+                      <Crown className="h-3.5 w-3.5" />
                     ) : (
-                      <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
+                      <Star className="h-3 w-3 fill-[#FFE600]" />
                     )}
                     <span>{tier.score}</span>
-                    <span className="text-[11px] font-normal text-muted-foreground">
+                    <span className="text-[10px] text-[#3F3F46]">
                       ({tier.comparedEntryPercent}%)
                     </span>
                   </a>
                   <Link
                     href={`/collections/${tier.collectionId}/sort`}
                     title={`Sort Rated ${tier.score}`}
-                    className="inline-flex items-center gap-1 border-l border-border/70 bg-primary/15 px-2 py-1.5 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+                    className="inline-flex items-center gap-1 border-l-2 border-black bg-[#FFE600] px-2 py-1 text-black hover:bg-[#A3E635]"
                   >
                     <Swords className="h-3 w-3" />
                     <span className="hidden sm:inline">Sort</span>
@@ -674,55 +659,37 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                   data-testid={`ranking-tier-${tier.score}`}
                   className="scroll-mt-32 space-y-3"
                 >
-                  <Card
-                    className={
-                      tier.score === 10
-                        ? "border-amber-400/35 bg-card/95"
-                        : "border-border/80 bg-card/90"
-                    }
-                  >
-                    <CardHeader className="pb-4">
+                  <Card>
+                    <CardHeader
+                      className={`border-b-2 border-black pb-4 ${
+                        tier.score === 10 ? "bg-[#FFE600]" : "bg-[#F4F0EA]"
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <CardTitle className="flex items-center gap-2 text-xl">
                               {tier.score === 10 ? (
-                                <Crown className="h-5 w-5 text-amber-300" />
+                                <Crown className="h-5 w-5" />
                               ) : (
-                                <Star className="h-5 w-5 fill-amber-300 text-amber-300" />
+                                <Star className="h-5 w-5 fill-[#FFE600]" />
                               )}
                               {tier.collectionName}
                             </CardTitle>
-                            <Badge variant="outline" className="font-mono text-xs">
+                            <Badge variant="outline">
                               {tier.score === 10
                                 ? "10.000 – 100.000"
                                 : `${tier.score}.000 – ${tier.score}.999`}
                             </Badge>
-                            <Badge variant="secondary" className="text-xs">
-                              {total} {total === 1 ? "entry" : "entries"}
+                            <Badge variant="secondary" data-testid={`tier-${tier.score}-coverage`}>
+                              <Users className="mr-1 h-3 w-3" />
+                              {tier.comparedEntryPercent}% compared ({tier.comparedEntryCount}/
+                              {total})
                             </Badge>
-                            <Badge
-                              variant="outline"
-                              className="gap-1 border-cyan-400/40 bg-cyan-400/10 text-xs text-cyan-200"
-                              data-testid={`tier-${tier.score}-coverage`}
-                            >
-                              <Users className="h-3 w-3" />
-                              {tier.comparedEntryPercent}% entries compared ({tier.comparedEntryCount}
-                              /{total})
-                            </Badge>
-                            <Badge
-                              variant={tier.progress.isCompleted ? "success" : "outline"}
-                              className="text-xs"
-                            >
-                              {tier.progress.percent}% pairs sorted
+                            <Badge variant={tier.progress.isCompleted ? "success" : "outline"}>
+                              {tier.progress.percent}% pairs
                             </Badge>
                           </div>
-                          {tier.score === 10 ? (
-                            <CardDescription className="text-xs">
-                              Masterpiece tier: ranked from 10.000 (floor) up to 100.000 (#1
-                              all-time).
-                            </CardDescription>
-                          ) : null}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -730,9 +697,9 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                             <Link href={`/collections/${tier.collectionId}/sort`}>
                               <Swords className="h-4 w-4" />
                               {tier.progress.isCompleted
-                                ? `Re-sort Rated ${tier.score}`
+                                ? `Re-sort`
                                 : tier.progress.completed > 0
-                                  ? `Resume Sorting (${tier.progress.percent}%)`
+                                  ? `Resume (${tier.progress.percent}%)`
                                   : `Sort Rated ${tier.score}`}
                             </Link>
                           </Button>
@@ -742,7 +709,7 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                               Constellation
                             </Link>
                           </Button>
-                          <Button asChild variant="ghost" size="sm">
+                          <Button asChild variant="outline" size="sm">
                             <Link href={`/collections/${tier.collectionId}`}>
                               <ListOrdered className="h-4 w-4" />
                               Details
@@ -751,38 +718,42 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                         </div>
                       </div>
 
-                      {/* Dual Progress: Unique Entries Compared + All-Pairs Completion */}
+                      {/* Dual Progress */}
                       <div className="grid gap-3 pt-3 sm:grid-cols-2">
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase text-black">
                             <span>Unique entries compared</span>
-                            <span className="font-mono text-cyan-200">
+                            <span>
                               {tier.comparedEntryCount}/{total} ({tier.comparedEntryPercent}%)
                             </span>
                           </div>
-                          <Progress value={tier.comparedEntryPercent} />
+                          <Progress value={tier.comparedEntryPercent} indicatorClassName="bg-[#00F0FF]" />
                         </div>
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase text-black">
                             <span>Pairwise matchups completed</span>
-                            <span className="font-mono text-foreground">
+                            <span>
                               {tier.progress.completed}/{tier.progress.total} (
                               {tier.progress.percent}%)
                             </span>
                           </div>
-                          <Progress value={tier.progress.percent} />
+                          <Progress
+                            value={tier.progress.percent}
+                            indicatorClassName={
+                              tier.progress.isCompleted ? "bg-[#A3E635]" : "bg-[#FFE600]"
+                            }
+                          />
                         </div>
                       </div>
                     </CardHeader>
 
-                    <CardContent className="space-y-2.5">
+                    <CardContent className="space-y-2.5 pt-4">
                       {tierMessage && tierMessage.score === tier.score ? (
-                        <div className="rounded-lg border border-primary/35 bg-primary/10 px-3 py-2 text-xs text-foreground">
+                        <div className="rounded-[2px] border-2 border-black bg-[#A3E635] px-3 py-2 font-mono text-xs font-bold uppercase text-black">
                           {tierMessage.text}
                         </div>
                       ) : null}
 
-                      {/* Top 5 (+ any uncollapsed batches of 10) */}
                       {topSlice.map((item) => {
                         const entryKey = `${tier.score}:${item.animeEntryId}`;
                         return (
@@ -805,10 +776,9 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                         );
                       })}
 
-                      {/* Uncollapse Middle Batch Control */}
                       {hiddenRemaining > 0 ? (
                         <div className="flex flex-wrap items-center justify-center gap-3 py-2">
-                          <div className="h-px flex-1 bg-border/70" />
+                          <div className="h-[2px] flex-1 bg-black" />
                           <Button
                             type="button"
                             variant="secondary"
@@ -822,7 +792,7 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                           {revealedMiddle > 0 ? (
                             <Button
                               type="button"
-                              variant="ghost"
+                              variant="outline"
                               size="sm"
                               onClick={() => handleCollapse(tier.score)}
                             >
@@ -830,13 +800,13 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                               Collapse
                             </Button>
                           ) : null}
-                          <div className="h-px flex-1 bg-border/70" />
+                          <div className="h-[2px] flex-1 bg-black" />
                         </div>
                       ) : canCollapse && revealedMiddle > 0 ? (
                         <div className="flex justify-center pt-1">
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
                             onClick={() => handleCollapse(tier.score)}
                           >
@@ -846,7 +816,6 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                         </div>
                       ) : null}
 
-                      {/* Bottom 3 entries */}
                       {bottomSlice.map((item) => {
                         const entryKey = `${tier.score}:${item.animeEntryId}`;
                         return (

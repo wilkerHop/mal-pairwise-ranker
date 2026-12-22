@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -15,7 +16,6 @@ import {
   RotateCcw,
   SkipForward,
   Sparkles,
-  Swords,
   Trophy,
   Undo2,
 } from "lucide-react";
@@ -68,6 +68,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   const [showHistory, setShowHistory] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [lastPickToast, setLastPickToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { preferences, toggleJapaneseTitleMode } = useUserPreferences();
   const japaneseTitleMode = preferences.japaneseTitleMode;
 
@@ -158,13 +160,21 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       if (!pair || (winnerAnimeEntryId !== pair.leftId && winnerAnimeEntryId !== pair.rightId)) {
         return;
       }
+      const winnerTitle = animeById.get(winnerAnimeEntryId)?.titleEn ?? "Picked";
       const timestamp = Date.now();
       const next = recordChoice(prev, winnerAnimeEntryId, timestamp);
       sessionStateRef.current = next;
       setSessionState(next);
+
+      setLastPickToast(winnerTitle);
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = setTimeout(() => setLastPickToast(null), 650);
+
       enqueueOperation({ type: "pick", winnerAnimeEntryId, timestamp });
     },
-    [enqueueOperation, resetting]
+    [animeById, enqueueOperation, resetting]
   );
 
   const handleUndo = useCallback(() => {
@@ -178,6 +188,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     const next = undoLastChoice(prev);
     sessionStateRef.current = next;
     setSessionState(next);
+    setLastPickToast(null);
     enqueueOperation({ type: "undo" });
   }, [enqueueOperation, resetting]);
 
@@ -270,7 +281,15 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     [flushQueue, navigating, router]
   );
 
-  // Flush any remaining pending ops via sendBeacon when tab closes or backgrounds
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Flush remaining pending ops via sendBeacon on tab hide/close
   useEffect(() => {
     function flushBeacon() {
       if (pendingOpsRef.current.length === 0) {
@@ -297,10 +316,13 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     };
   }, [collectionId]);
 
-  // Preload upcoming pairs' poster images so swaps are instant with zero flash
+  // Preload upcoming pairs' posters so swaps have zero image flicker
   useEffect(() => {
     const urls = new Set<string>();
-    const end = Math.min(sessionState.pairs.length, sessionState.currentIndex + PRELOAD_AHEAD_PAIRS + 1);
+    const end = Math.min(
+      sessionState.pairs.length,
+      sessionState.currentIndex + PRELOAD_AHEAD_PAIRS + 1
+    );
     for (let i = sessionState.currentIndex; i < end; i += 1) {
       const pair = sessionState.pairs[i];
       if (!pair) {
@@ -308,12 +330,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       }
       const leftUrl = animeById.get(pair.leftId)?.posterUrl;
       const rightUrl = animeById.get(pair.rightId)?.posterUrl;
-      if (leftUrl) {
-        urls.add(leftUrl);
-      }
-      if (rightUrl) {
-        urls.add(rightUrl);
-      }
+      if (leftUrl) urls.add(leftUrl);
+      if (rightUrl) urls.add(rightUrl);
     }
     for (const url of urls) {
       const img = new window.Image();
@@ -440,218 +458,227 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canSkip, canUndo, currentPair, handleSelectWinner, handleSkip, handleUndo, resetting]);
 
+  const isSortingActive = Boolean(currentPair && !progress.isCompleted);
+
   return (
-    <div className="space-y-8">
-      {/* Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <button
-              type="button"
-              onClick={() => void handleNavigate("/dashboard")}
-              disabled={navigating}
-              className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Pause & Dashboard
-            </button>
-            <span>/</span>
-            <button
-              type="button"
-              onClick={() => void handleNavigate(`/collections/${collectionId}`)}
-              disabled={navigating}
-              className="hover:text-foreground transition-colors cursor-pointer"
-            >
-              {initialCollection.name}
-            </button>
+    <div
+      className={
+        isSortingActive
+          ? "grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 md:flex md:h-auto md:flex-col md:gap-6"
+          : "space-y-6 overflow-y-auto py-2"
+      }
+    >
+      {/* Top Header + Progress Bar */}
+      <header className="space-y-2 rounded-[2px] border-[3px] border-black bg-white p-2.5 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="hidden items-center gap-2 font-mono text-[11px] font-bold uppercase text-[#3F3F46] md:flex">
+              <button
+                type="button"
+                onClick={() => void handleNavigate("/dashboard")}
+                disabled={navigating}
+                className="inline-flex items-center gap-1 hover:text-black hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Dashboard
+              </button>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={() => void handleNavigate(`/collections/${collectionId}`)}
+                disabled={navigating}
+                className="hover:text-black hover:underline cursor-pointer"
+              >
+                {initialCollection.name}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate font-display text-sm uppercase tracking-tight text-black md:text-2xl">
+                {initialCollection.name}
+              </h1>
+              <div className="hidden flex-wrap gap-1 md:flex">
+                {initialCollection.filterBadges.map((badge) => (
+                  <Badge key={badge} variant="secondary" className="text-[10px]">
+                    {badge}
+                  </Badge>
+                ))}
+              </div>
+            </div>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            {initialCollection.name}
-          </h1>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {initialCollection.filterBadges.map((badge) => (
-              <Badge key={badge} variant="outline" className="text-xs font-normal">
-                {badge}
-              </Badge>
-            ))}
+
+          <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+            <Badge
+              variant={
+                syncState === "error"
+                  ? "magenta"
+                  : syncState === "saving"
+                    ? "default"
+                    : "success"
+              }
+              className="gap-1 px-1.5 py-0.5 text-[10px] md:px-2 md:text-[11px]"
+              data-testid="sync-status"
+              data-sync-state={syncState}
+            >
+              {syncState === "saving" ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Saving{pendingCount > 0 ? ` (${pendingCount})` : ""}
+                </>
+              ) : syncState === "error" ? (
+                <>
+                  <CloudOff className="h-3 w-3" />
+                  Unsaved ({pendingCount})
+                </>
+              ) : (
+                <>
+                  <Check className="h-3 w-3" />
+                  Saved
+                </>
+              )}
+            </Badge>
+
+            {syncState === "error" ? (
+              <Button variant="destructive" size="sm" onClick={() => void flushQueue()}>
+                Retry
+              </Button>
+            ) : null}
+
+            {/* Desktop utility triggers */}
+            <div className="hidden items-center gap-2 md:flex">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={toggleJapaneseTitleMode}
+                title="Switch between Japanese Kanji and Romanised Japanese title"
+                data-testid="toggle-jp-title-mode"
+              >
+                <Languages className="h-4 w-4" />
+                {japaneseTitleMode === "kanji" ? "日本語" : "Romaji"}
+              </Button>
+              <Button
+                variant={showHistory ? "default" : "outline"}
+                size="sm"
+                onClick={() => setShowHistory((prev) => !prev)}
+                disabled={!canUndo}
+                data-testid="edit-history-toggle"
+              >
+                <History className="h-4 w-4" />
+                Edit ({sessionState.history.length})
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleNavigate(`/collections/${collectionId}/constellation`)}
+                disabled={navigating}
+              >
+                <Sparkles className="h-4 w-4" />
+                Constellation
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleNavigate(`/collections/${collectionId}`)}
+                disabled={navigating}
+              >
+                <ListOrdered className="h-4 w-4" />
+                Rankings
+              </Button>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant="outline"
-            className={`gap-1.5 text-xs font-normal ${
-              syncState === "error" ? "border-destructive/50 bg-destructive/15 text-red-200" : ""
-            }`}
-            data-testid="sync-status"
-            data-sync-state={syncState}
-          >
-            {syncState === "saving" ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Saving{pendingCount > 0 ? ` (${pendingCount})` : "..."}
-              </>
-            ) : syncState === "error" ? (
-              <>
-                <CloudOff className="h-3 w-3" />
-                Unsaved ({pendingCount})
-              </>
-            ) : (
-              <>
-                <Check className="h-3 w-3 text-emerald-400" />
-                Saved
-              </>
-            )}
-          </Badge>
-
-          {syncState === "error" ? (
-            <Button variant="secondary" size="sm" onClick={() => void flushQueue()}>
-              Retry Save
-            </Button>
-          ) : null}
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={toggleJapaneseTitleMode}
-            title="Switch between Japanese Kanji and Romanised Japanese title"
-            data-testid="toggle-jp-title-mode"
-          >
-            <Languages className="h-4 w-4" />
-            {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleSkip}
-            disabled={resetting || !canSkip}
-            data-testid="skip-button"
-          >
-            <SkipForward className="h-4 w-4" />
-            Skip
-            <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-              S
-            </kbd>
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleUndo}
-            disabled={resetting || !canUndo}
-            data-testid="undo-button"
-          >
-            <Undo2 className="h-4 w-4" />
-            Undo
-            <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-              Z
-            </kbd>
-          </Button>
-          <Button
-            variant={showHistory ? "default" : "outline"}
-            size="sm"
-            onClick={() => setShowHistory((prev) => !prev)}
-            disabled={!canUndo}
-            data-testid="edit-history-toggle"
-          >
-            <History className="h-4 w-4" />
-            Edit ({sessionState.history.length})
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleNavigate(`/collections/${collectionId}/constellation`)}
-            disabled={navigating}
-          >
-            <Sparkles className="h-4 w-4" />
-            Constellation
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleNavigate(`/collections/${collectionId}`)}
-            disabled={navigating}
-          >
-            <ListOrdered className="h-4 w-4" />
-            Live Rankings
-          </Button>
-        </div>
+        {/* Chunky Neo-Brutalist Progress Bar */}
+        <section className="space-y-1" aria-label="Sorting progress">
+          <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-bold uppercase text-black md:text-xs">
+            <span data-testid="progress-text">
+              {progress.completed} / {progress.total} pairs completed
+            </span>
+            <div className="flex items-center gap-2">
+              <AnimatePresence>
+                {lastPickToast ? (
+                  <motion.span
+                    key={lastPickToast}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.14 }}
+                    className="hidden items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5 text-[10px] font-bold text-black sm:inline-flex"
+                  >
+                    +1 {lastPickToast.slice(0, 22)}
+                  </motion.span>
+                ) : null}
+              </AnimatePresence>
+              <span data-testid="progress-percent">
+                {progress.percent}% • {progress.remaining} left
+              </span>
+            </div>
+          </div>
+          <Progress value={progress.percent} className="h-3 md:h-4" />
+        </section>
       </header>
-
-      {/* Progress Section */}
-      <section className="space-y-2" aria-label="Sorting progress">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="font-medium text-foreground" data-testid="progress-text">
-            {progress.completed} / {progress.total} pairs completed
-          </span>
-          <span className="text-muted-foreground" data-testid="progress-percent">
-            {progress.percent}% • {progress.remaining} remaining
-          </span>
-        </div>
-        <Progress value={progress.percent} />
-      </section>
 
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200"
+          className="rounded-[2px] border-2 border-black bg-[#FF2E93] px-3 py-2 font-mono text-xs font-bold text-white shadow-[3px_3px_0px_#000000]"
         >
           {error}
         </div>
       ) : null}
 
+      {/* Edit History Drawer (Desktop) */}
       {showHistory && sessionState.history.length > 0 ? (
-        <Card className="border-primary/30" data-testid="edit-history-panel">
+        <Card data-testid="edit-history-panel">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4 text-primary" />
+                <History className="h-4 w-4" />
                 Edit Past Comparisons ({sessionState.history.length})
               </CardTitle>
               <CardDescription>
-                Click either title or Flip Winner to change any past decision. Rankings recalculate
-                automatically.
+                Click either title or Flip Winner to revise any past decision.
               </CardDescription>
             </div>
             <Input
               value={historySearch}
               onChange={(e) => setHistorySearch(e.target.value)}
               placeholder="Filter comparisons..."
-              className="h-8 w-56 text-xs"
+              className="h-9 w-56 text-xs"
             />
           </CardHeader>
           <CardContent>
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
               {filteredHistory.map(({ historyIndex, left, right, winnerId }) => {
                 const flippedWinnerId = winnerId === left.id ? right.id : left.id;
                 return (
                   <div
                     key={historyIndex}
                     data-testid={`history-row-${historyIndex}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-3 py-2 text-xs"
                   >
-                    <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] font-bold text-[#3F3F46]">
                         #{historyIndex + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleEditComparison(historyIndex, left.id)}
-                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold transition-colors cursor-pointer ${
                           winnerId === left.id
-                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            ? "border-black bg-[#A3E635] text-black"
+                            : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
                         }`}
                       >
                         {left.titleEn}
                       </button>
-                      <span className="text-muted-foreground">vs</span>
+                      <span className="font-display text-[11px] text-[#FF2E93]">VS</span>
                       <button
                         type="button"
                         onClick={() => handleEditComparison(historyIndex, right.id)}
-                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold transition-colors cursor-pointer ${
                           winnerId === right.id
-                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            ? "border-black bg-[#A3E635] text-black"
+                            : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
                         }`}
                       >
                         {right.titleEn}
@@ -659,9 +686,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                     </div>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
-                      className="h-7 px-2 text-xs"
+                      className="h-7 px-2 text-[11px]"
                       onClick={() => handleEditComparison(historyIndex, flippedWinnerId)}
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -676,58 +703,132 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       ) : null}
 
       {/* Matchup Arena OR Completion View */}
-      {currentPair && !progress.isCompleted ? (
-        <section className="space-y-6" data-testid="pairwise-arena">
-          <div className="text-center">
-            <p className="text-sm font-medium text-muted-foreground">
-              Which anime do you rank higher in{" "}
-              <span className="text-foreground">{initialCollection.name}</span>?
-            </p>
-          </div>
+      {isSortingActive && currentPair ? (
+        <>
+          <section
+            className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 md:mx-auto md:w-full md:max-w-5xl md:grid-cols-[1fr_auto_1fr] md:grid-rows-1 md:gap-6"
+            data-testid="pairwise-arena"
+          >
+            <div className="min-h-0">
+              <AnimeComparisonCard
+                key={`left-${currentPair.left.id}-${sessionState.currentIndex}`}
+                anime={currentPair.left}
+                side="left"
+                disabled={resetting}
+                japaneseTitleMode={japaneseTitleMode}
+                displayFields={preferences.cardFields}
+                strengthTier={strengthTiers.left}
+                onSelect={handleSelectWinner}
+              />
+            </div>
 
-          <div className="mx-auto grid max-w-4xl grid-cols-1 items-stretch gap-6 md:grid-cols-[1fr_auto_1fr]">
-            <AnimeComparisonCard
-              key={`left-${currentPair.left.id}`}
-              anime={currentPair.left}
-              side="left"
-              disabled={resetting}
-              japaneseTitleMode={japaneseTitleMode}
-              displayFields={preferences.cardFields}
-              strengthTier={strengthTiers.left}
-              onSelect={handleSelectWinner}
-            />
-
-            <div className="flex items-center justify-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-primary/40 bg-primary/15 text-sm font-bold text-primary shadow-md">
-                <Swords className="h-5 w-5" />
+            {/* Bold Rotated Hot Magenta VS Sticker */}
+            <div className="flex items-center justify-center py-0.5 md:py-0">
+              <div
+                aria-hidden="true"
+                className="flex h-9 w-12 -rotate-6 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#FF2E93] font-display text-base uppercase tracking-wider text-white shadow-[4px_4px_0px_#000000] md:h-14 md:w-16 md:text-2xl"
+              >
+                VS
               </div>
             </div>
 
-            <AnimeComparisonCard
-              key={`right-${currentPair.right.id}`}
-              anime={currentPair.right}
-              side="right"
-              disabled={resetting}
-              japaneseTitleMode={japaneseTitleMode}
-              displayFields={preferences.cardFields}
-              strengthTier={strengthTiers.right}
-              onSelect={handleSelectWinner}
-            />
-          </div>
+            <div className="min-h-0">
+              <AnimeComparisonCard
+                key={`right-${currentPair.right.id}-${sessionState.currentIndex}`}
+                anime={currentPair.right}
+                side="right"
+                disabled={resetting}
+                japaneseTitleMode={japaneseTitleMode}
+                displayFields={preferences.cardFields}
+                strengthTier={strengthTiers.right}
+                onSelect={handleSelectWinner}
+              />
+            </div>
+          </section>
 
-          <p className="text-center text-xs text-muted-foreground">
-            Click a card or press <kbd className="rounded border px-1.5 py-0.5 font-mono">←</kbd> /{" "}
-            <kbd className="rounded border px-1.5 py-0.5 font-mono">→</kbd> to choose •{" "}
-            <kbd className="rounded border px-1.5 py-0.5 font-mono">S</kbd> to skip to end •{" "}
-            <kbd className="rounded border px-1.5 py-0.5 font-mono">Z</kbd> to undo • Auto-saved in
-            background
-          </p>
-        </section>
+          {/* Thumb-Friendly Bottom Bar (Mobile >=44px + Desktop Shortcut Bar) */}
+          <footer className="flex items-center justify-between gap-2 rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleNavigate("/dashboard")}
+                disabled={navigating}
+                className="min-h-[44px] px-3 text-xs md:min-h-[40px]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleSkip}
+                disabled={resetting || !canSkip}
+                data-testid="skip-button"
+                className="min-h-[44px] px-3 text-xs md:min-h-[40px]"
+              >
+                <SkipForward className="h-4 w-4" />
+                <span>Skip</span>
+                <kbd className="hidden rounded-[2px] border border-black bg-white px-1 py-0.5 font-mono text-[10px] md:inline">
+                  S
+                </kbd>
+              </Button>
+            </div>
+
+            <p className="hidden font-mono text-xs font-bold uppercase text-[#3F3F46] lg:block">
+              <kbd className="rounded-[2px] border-2 border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+                ←
+              </kbd>{" "}
+              /{" "}
+              <kbd className="rounded-[2px] border-2 border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+                →
+              </kbd>{" "}
+              PICK •{" "}
+              <kbd className="rounded-[2px] border-2 border-black bg-[#FF2E93] px-1.5 py-0.5 text-white">
+                Z
+              </kbd>{" "}
+              UNDO •{" "}
+              <kbd className="rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 text-black">
+                S
+              </kbd>{" "}
+              SKIP
+            </p>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleUndo}
+                disabled={resetting || !canUndo}
+                data-testid="undo-button"
+                className="min-h-[44px] px-3 text-xs md:min-h-[40px]"
+              >
+                <Undo2 className="h-4 w-4" />
+                <span>Undo</span>
+                <kbd className="hidden rounded-[2px] border border-black bg-black px-1 py-0.5 font-mono text-[10px] text-white md:inline">
+                  Z
+                </kbd>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleNavigate(`/collections/${collectionId}`)}
+                disabled={navigating}
+                aria-label="Live Rankings"
+                className="min-h-[44px] px-3 text-xs md:hidden"
+              >
+                <ListOrdered className="h-4 w-4" />
+              </Button>
+            </div>
+          </footer>
+        </>
       ) : (
-        <Card className="mx-auto max-w-2xl border-emerald-500/30" data-testid="sorting-complete">
+        <Card className="mx-auto max-w-2xl bg-white" data-testid="sorting-complete">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">
-              <CheckCircle2 className="h-6 w-6" />
+            <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#A3E635] text-black shadow-[4px_4px_0px_#000000]">
+              <CheckCircle2 className="h-7 w-7" />
             </div>
             <CardTitle className="text-2xl">All Pairwise Matchups Completed!</CardTitle>
             <CardDescription>
@@ -740,28 +841,36 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           <CardContent className="space-y-6">
             {topThree.length > 0 ? (
               <div className="space-y-2">
-                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                <p className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-black">
+                  <Trophy className="h-4 w-4" />
                   Top Ranked in {initialCollection.name}
                 </p>
-                <div className="divide-y divide-border/60 rounded-xl border border-border bg-background/50">
-                  {topThree.map(({ ranked, anime }) => (
+                <div className="divide-y-2 divide-black rounded-[2px] border-2 border-black bg-[#F4F0EA]">
+                  {topThree.map(({ ranked, anime }, idx) => (
                     <div
                       key={ranked.itemId}
                       className="flex items-center justify-between gap-3 px-4 py-3"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
-                          #{ranked.rankPosition}
+                        <span
+                          className={`flex h-8 w-10 items-center justify-center rounded-[2px] border-2 border-black font-display text-xs ${
+                            idx === 0
+                              ? "bg-[#FFE600] text-black"
+                              : idx === 1
+                                ? "bg-[#00F0FF] text-black"
+                                : "bg-[#FF2E93] text-white"
+                          }`}
+                        >
+                          #{String(ranked.rankPosition).padStart(2, "0")}
                         </span>
                         <div>
-                          <p className="text-sm font-semibold text-foreground">{anime.titleEn}</p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-sm font-extrabold text-black">{anime.titleEn}</p>
+                          <p className="text-xs text-[#3F3F46]">
                             {getJapaneseSubtitle(anime, japaneseTitleMode)}
                           </p>
                         </div>
                       </div>
-                      <Badge variant="secondary">
+                      <Badge variant="success">
                         {ranked.wins}W – {ranked.losses}L
                       </Badge>
                     </div>

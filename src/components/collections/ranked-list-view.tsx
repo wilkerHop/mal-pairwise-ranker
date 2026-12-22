@@ -21,7 +21,6 @@ import {
   Sparkles,
   Star,
   Swords,
-  Trophy,
   Tv,
   Users,
   X,
@@ -270,31 +269,31 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
         <div className="space-y-2">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-[#3F3F46] hover:text-black hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Dashboard
           </Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+            <h1 className="font-display text-2xl uppercase tracking-tight text-black sm:text-3xl">
               {collection.name}
             </h1>
             {progress.isCompleted ? (
               <Badge variant="success">Complete</Badge>
             ) : (
-              <Badge variant="secondary">{progress.percent}% sorted</Badge>
+              <Badge variant="default">{progress.percent}% sorted</Badge>
             )}
           </div>
           {collection.description ? (
-            <p className="text-sm text-muted-foreground">{collection.description}</p>
+            <p className="text-sm text-[#3F3F46]">{collection.description}</p>
           ) : null}
           <div className="flex flex-wrap gap-1.5 pt-1">
             {collection.filterBadges.map((badge) => (
-              <Badge key={badge} variant="outline" className="text-xs font-normal">
+              <Badge key={badge} variant="secondary">
                 {badge}
               </Badge>
             ))}
@@ -303,7 +302,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           {!progress.isCompleted ? (
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href={`/collections/${collection.id}/sort`}>
                 <Swords className="h-4 w-4" />
                 {progress.completed > 0 ? "Resume Sorting" : "Start Sorting"}
@@ -312,7 +311,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
           ) : null}
           <Button variant="outline" size="sm" onClick={toggleJapaneseTitleMode}>
             <Languages className="h-4 w-4" />
-            {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
+            {japaneseTitleMode === "kanji" ? "日本語" : "Romaji"}
           </Button>
           <Button asChild variant="secondary" size="sm">
             <Link href={`/collections/${collection.id}/constellation`}>
@@ -327,12 +326,12 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
               onClick={() => setShowHistory((prev) => !prev)}
             >
               <History className="h-4 w-4" />
-              Edit Comparisons ({sessionState.history.length})
+              Edit ({sessionState.history.length})
             </Button>
           ) : null}
-          <Button variant="secondary" size="sm" onClick={handleCopyMarkdown}>
-            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-            {copied ? "Copied!" : "Copy Markdown"}
+          <Button variant="outline" size="sm" onClick={handleCopyMarkdown}>
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            {copied ? "Copied!" : "Markdown"}
           </Button>
           <Button
             variant="outline"
@@ -341,7 +340,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
             disabled={syncing}
           >
             <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-            Refresh Matches
+            Refresh
           </Button>
           {confirmReset ? (
             <div className="flex items-center gap-1.5">
@@ -353,12 +352,12 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
               >
                 Confirm Reset
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>
+              <Button variant="outline" size="sm" onClick={() => setConfirmReset(false)}>
                 Cancel
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setConfirmReset(true)}>
+            <Button variant="destructive" size="sm" onClick={() => setConfirmReset(true)}>
               <RotateCcw className="h-4 w-4" />
               Reset
             </Button>
@@ -366,45 +365,48 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         </div>
       </header>
 
-      {/* Progress Banner */}
+      {/* Dual Progress Banner */}
       <Card>
         <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <Users className="h-3.5 w-3.5 text-cyan-300" />
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs font-bold uppercase text-black">
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5" />
                 Unique entries compared
               </span>
-              <span className="font-mono text-cyan-200">
+              <span>
                 {comparedEntriesCount} / {collection.items.length} ({comparedEntriesPercent}%)
               </span>
             </div>
-            <Progress value={comparedEntriesPercent} />
+            <Progress value={comparedEntriesPercent} indicatorClassName="bg-[#00F0FF]" />
           </div>
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-foreground">Pairwise matchups completed</span>
-              <span className="font-mono text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs font-bold uppercase text-black">
+              <span>Pairwise matchups completed</span>
+              <span>
                 {progress.completed} / {progress.total} ({progress.percent}%)
               </span>
             </div>
-            <Progress value={progress.percent} />
+            <Progress
+              value={progress.percent}
+              indicatorClassName={progress.isCompleted ? "bg-[#A3E635]" : "bg-[#FFE600]"}
+            />
           </div>
         </CardContent>
       </Card>
 
       {message ? (
-        <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground">
+        <div className="rounded-[2px] border-2 border-black bg-[#A3E635] px-4 py-3 font-mono text-xs font-bold uppercase text-black shadow-[4px_4px_0px_#000000]">
           {message}
         </div>
       ) : null}
 
       {showHistory && sessionState.history.length > 0 ? (
-        <Card className="border-primary/30">
+        <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4 text-primary" />
+                <History className="h-4 w-4" />
                 Edit Past Comparisons ({sessionState.history.length})
               </CardTitle>
               <CardDescription>
@@ -415,7 +417,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
               value={historySearch}
               onChange={(e) => setHistorySearch(e.target.value)}
               placeholder="Filter comparisons..."
-              className="h-8 w-56 text-xs"
+              className="h-9 w-56 text-xs"
             />
           </CardHeader>
           <CardContent>
@@ -425,33 +427,33 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                 return (
                   <div
                     key={row.historyIndex}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-3 py-2 text-xs"
                   >
-                    <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] font-bold text-[#3F3F46]">
                         #{row.historyIndex + 1}
                       </span>
                       <button
                         type="button"
                         disabled={editingIndex === row.historyIndex}
                         onClick={() => void handleEditHistory(row.historyIndex, row.leftId)}
-                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
                           row.winnerId === row.leftId
-                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            ? "border-black bg-[#A3E635] text-black"
+                            : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
                         }`}
                       >
                         {row.leftTitle}
                       </button>
-                      <span className="text-muted-foreground">vs</span>
+                      <span className="font-display text-[11px] text-[#FF2E93]">VS</span>
                       <button
                         type="button"
                         disabled={editingIndex === row.historyIndex}
                         onClick={() => void handleEditHistory(row.historyIndex, row.rightId)}
-                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
                           row.winnerId === row.rightId
-                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            ? "border-black bg-[#A3E635] text-black"
+                            : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
                         }`}
                       >
                         {row.rightTitle}
@@ -459,7 +461,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                     </div>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       className="h-7 px-2 text-xs"
                       disabled={editingIndex === row.historyIndex}
@@ -476,13 +478,13 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         </Card>
       ) : null}
 
-      {/* Ranked Table / Cards */}
+      {/* High-Contrast Numbered Leaderboard */}
       {collection.items.length === 0 ? (
-        <Card className="border-dashed">
+        <Card>
           <CardHeader className="items-center text-center">
             <CardTitle>No anime in this collection</CardTitle>
             <CardDescription>
-              Sync your MAL list and click &ldquo;Refresh Matches&rdquo; to populate entries.
+              Sync your MAL list and click &ldquo;Refresh&rdquo; to populate entries.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -490,15 +492,16 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         <div className="space-y-3" data-testid="ranked-list">
           {collection.items.map((item, idx) => {
             const displayRank = item.rankPosition ?? idx + 1;
+            const rankFormatted = `#${String(displayRank).padStart(2, "0")}`;
             const seasonLabel = formatReleasedSeason(item.anime.season, item.anime.seasonYear);
-            const medalStyle =
-              item.rankPosition === 1
-                ? "border-amber-400/50 bg-amber-400/15 text-amber-300"
-                : item.rankPosition === 2
-                  ? "border-slate-300/40 bg-slate-300/15 text-slate-200"
-                  : item.rankPosition === 3
-                    ? "border-orange-400/40 bg-orange-400/15 text-orange-300"
-                    : "border-border bg-secondary/60 text-muted-foreground";
+            const rankBadgeStyle =
+              displayRank === 1
+                ? "bg-[#FFE600] text-black"
+                : displayRank === 2
+                  ? "bg-[#00F0FF] text-black"
+                  : displayRank === 3
+                    ? "bg-[#FF2E93] text-white"
+                    : "bg-white text-black";
 
             const entryMatchups = matchupsByEntryId.get(item.animeEntryId) ?? [];
             const isExpanded = expandedEntryId === item.animeEntryId;
@@ -510,72 +513,66 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                 key={item.collectionItemId}
                 data-testid={`ranked-item-${idx + 1}`}
                 data-anime-title={item.anime.titleEn}
-                className={`rounded-2xl border bg-card shadow-sm transition-colors ${
-                  isExpanded ? "border-primary/60" : "border-border hover:border-primary/40"
-                }`}
+                className="rounded-[2px] border-[3px] border-black bg-white shadow-[5px_5px_0px_#000000] transition-transform duration-100 hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[7px_7px_0px_#000000]"
               >
-                <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                  {/* Rank Position */}
-                  <div className="flex items-center gap-4">
+                <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:p-4">
+                  {/* Rank Badge + 2:3 Poster */}
+                  <div className="flex items-center gap-3">
                     <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold ${medalStyle}`}
+                      className={`flex h-12 w-14 shrink-0 items-center justify-center rounded-[2px] border-2 border-black font-display text-lg shadow-[3px_3px_0px_#000000] ${rankBadgeStyle}`}
                       data-testid={`ranked-position-${idx + 1}`}
                     >
-                      {item.rankPosition === 1 ? (
-                        <Trophy className="h-5 w-5" />
-                      ) : (
-                        <span>#{displayRank}</span>
-                      )}
+                      <span>{rankFormatted}</span>
                     </div>
 
-                    {/* Poster thumbnail */}
-                    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
+                    <div className="relative aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA]">
                       {item.anime.posterUrl ? (
                         <Image
                           src={item.anime.posterUrl}
                           alt={item.anime.titleEn}
                           fill
-                          sizes="56px"
+                          unoptimized
+                          sizes="48px"
                           className="object-cover"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center">
-                          <Film className="h-5 w-5 text-muted-foreground" />
+                          <Film className="h-4 w-4 text-black" />
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Titles & Metadata */}
-                  <div className="min-w-0 flex-1 space-y-1">
+                  {/* Titles & Tags */}
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-baseline gap-2">
-                      <h2 className="truncate text-base font-bold text-foreground">
+                      <h2 className="truncate font-sans text-base font-extrabold text-black">
                         {item.anime.titleEn}
                       </h2>
-                      <span className="truncate text-xs text-muted-foreground">
+                      <span className="truncate text-xs font-medium text-[#3F3F46]">
                         {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+                        <Calendar className="h-3 w-3" />
                         {seasonLabel}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-amber-300">
-                        <Star className="h-3.5 w-3.5 fill-amber-300" />
+                      <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+                        <Star className="h-3 w-3 fill-black" />
                         MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Tv className="h-3.5 w-3.5 text-primary/80" />
+                      <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5 text-black">
+                        <Tv className="h-3 w-3" />
                         {formatMediaType(item.anime.mediaType)}
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <BookOpen className="h-3.5 w-3.5 text-primary/80" />
+                      <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                        <BookOpen className="h-3 w-3" />
                         {formatSource(item.anime.source)}
                       </span>
                       {formatEpisodeCount(item.anime.numEpisodes) ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Layers className="h-3.5 w-3.5 text-primary/80" />
+                        <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                          <Layers className="h-3 w-3" />
                           {formatEpisodeCount(item.anime.numEpisodes)}
                         </span>
                       ) : null}
@@ -583,34 +580,35 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                         item.anime.averageEpisodeDuration,
                         item.anime.numEpisodes
                       ) ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-primary/80" />
+                        <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5 text-black">
+                          <Clock className="h-3 w-3" />
                           {formatTotalRuntime(
                             item.anime.averageEpisodeDuration,
                             item.anime.numEpisodes
                           )}
                         </span>
                       ) : null}
-                      {item.anime.studios.length > 0 ? (
-                        <span>{item.anime.studios.join(", ")}</span>
-                      ) : null}
                     </div>
                   </div>
 
-                  {/* Isolated Collection Stats + Inspect */}
-                  <div className="flex shrink-0 items-center gap-4 border-t border-border/60 pt-3 sm:border-t-0 sm:pt-0">
+                  {/* Stats & Inspect */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-3 border-t-2 border-black pt-2.5 sm:border-t-0 sm:pt-0">
                     <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Record</p>
+                      <p className="font-mono text-[10px] font-bold uppercase text-[#3F3F46]">
+                        Record
+                      </p>
                       <p
-                        className="text-sm font-semibold text-foreground"
+                        className="font-mono text-sm font-bold text-black"
                         data-testid={`ranked-record-${idx + 1}`}
                       >
                         {item.wins}W – {item.losses}L
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Rank Score</p>
-                      <p className="font-mono text-sm font-bold text-primary">
+                    <div className="rounded-[2px] border-2 border-black bg-[#F4F0EA] px-2.5 py-1 text-right">
+                      <p className="font-mono text-[9px] font-bold uppercase text-[#3F3F46]">
+                        Score
+                      </p>
+                      <p className="font-mono text-sm font-bold text-black">
                         {item.rankScore.toFixed(1)}
                       </p>
                     </div>
@@ -634,18 +632,16 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                 </div>
 
                 {isExpanded ? (
-                  <div className="border-t border-border/70 bg-background/60 px-4 py-3.5 text-xs">
+                  <div className="border-t-2 border-black bg-[#F4F0EA] px-4 py-3.5 text-xs">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-muted-foreground">
-                        Comparisons for{" "}
-                        <span className="font-semibold text-foreground">{item.anime.titleEn}</span>{" "}
-                        — inspect freely and click Flip only if you want to edit a result.
+                      <p className="font-mono text-xs font-bold text-black">
+                        Comparisons for {item.anime.titleEn} — click Flip only to change a result.
                       </p>
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
-                        className="h-6 px-2 text-xs"
+                        className="h-7 px-2 text-xs"
                         onClick={() => setExpandedEntryId(null)}
                       >
                         <X className="h-3.5 w-3.5" />
@@ -653,8 +649,8 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                       </Button>
                     </div>
                     <div className="grid gap-3 md:grid-cols-2">
-                      <div className="space-y-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5">
-                        <p className="font-semibold text-emerald-300">
+                      <div className="space-y-1.5 rounded-[2px] border-2 border-black bg-[#A3E635]/25 p-2.5">
+                        <p className="font-mono font-bold uppercase text-black">
                           Defeated ({entryWins.length})
                         </p>
                         {entryWins.length > 0 ? (
@@ -662,9 +658,9 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                             {entryWins.map((m) => (
                               <div
                                 key={m.historyIndex}
-                                className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/25 bg-background/70 px-2.5 py-1.5"
+                                className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-white px-2.5 py-1.5"
                               >
-                                <span className="truncate font-medium text-foreground">
+                                <span className="truncate font-bold text-black">
                                   {m.opponentTitle}
                                 </span>
                                 <Button
@@ -684,12 +680,12 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-muted-foreground">No wins yet.</p>
+                          <p className="font-mono text-[11px] text-[#3F3F46]">No wins yet.</p>
                         )}
                       </div>
 
-                      <div className="space-y-1.5 rounded-lg border border-rose-500/20 bg-rose-500/5 p-2.5">
-                        <p className="font-semibold text-rose-300">
+                      <div className="space-y-1.5 rounded-[2px] border-2 border-black bg-[#FF2E93]/15 p-2.5">
+                        <p className="font-mono font-bold uppercase text-black">
                           Lost To ({entryLosses.length})
                         </p>
                         {entryLosses.length > 0 ? (
@@ -697,9 +693,9 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                             {entryLosses.map((m) => (
                               <div
                                 key={m.historyIndex}
-                                className="flex items-center justify-between gap-2 rounded-md border border-rose-500/25 bg-background/70 px-2.5 py-1.5"
+                                className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-white px-2.5 py-1.5"
                               >
-                                <span className="truncate font-medium text-foreground">
+                                <span className="truncate font-bold text-black">
                                   {m.opponentTitle}
                                 </span>
                                 <Button
@@ -719,7 +715,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-muted-foreground">Undefeated so far.</p>
+                          <p className="font-mono text-[11px] text-[#3F3F46]">Undefeated so far.</p>
                         )}
                       </div>
                     </div>

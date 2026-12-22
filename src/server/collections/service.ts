@@ -84,6 +84,12 @@ export interface RankedCollectionItemDTO {
   anime: AnimeCardDTO;
 }
 
+export interface CollectionPosterPreviewDTO {
+  id: string;
+  titleEn: string;
+  posterUrl: string | null;
+}
+
 export interface CollectionSummaryDTO {
   id: string;
   name: string;
@@ -92,6 +98,7 @@ export interface CollectionSummaryDTO {
   filterBadges: string[];
   isBasicRating: boolean;
   itemCount: number;
+  topPosters: CollectionPosterPreviewDTO[];
   progress: SortingProgress;
   updatedAt: string;
 }
@@ -355,6 +362,24 @@ export async function listUserCollections(userId: string): Promise<CollectionSum
     orderBy: { updatedAt: "desc" },
     include: {
       sortingSession: true,
+      items: {
+        take: 3,
+        orderBy: [
+          { rankPosition: { sort: "asc", nulls: "last" } },
+          { rankScore: "desc" },
+          { animeEntry: { meanScore: { sort: "desc", nulls: "last" } } },
+          { animeEntry: { titleEn: "asc" } },
+        ],
+        select: {
+          animeEntry: {
+            select: {
+              id: true,
+              titleEn: true,
+              posterUrl: true,
+            },
+          },
+        },
+      },
       _count: { select: { items: true } },
     },
   });
@@ -374,6 +399,7 @@ export async function listUserCollections(userId: string): Promise<CollectionSum
       filterBadges: formatFilterBadges(filters),
       isBasicRating: isBasicRatingFilters(filters),
       itemCount: collection._count.items,
+      topPosters: collection.items.map((item) => item.animeEntry),
       progress: {
         completed,
         total,

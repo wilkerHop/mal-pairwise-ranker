@@ -25,7 +25,7 @@ interface AppNavbarProps {
 const NAV_ITEMS = [
   { href: "/", label: "Endless", icon: InfinityIcon },
   { href: "/rankings", label: "Rankings", icon: Trophy },
-  { href: "/dashboard", label: "Collections", icon: Layers },
+  { href: "/dashboard", label: "Lists", icon: Layers },
   { href: "/profile", label: "Profile", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -34,19 +34,24 @@ export function AppNavbar({ user }: AppNavbarProps) {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-6">
+    <header className="sticky top-0 z-30 border-b-[3px] border-black bg-white">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
         <Link
           href="/"
-          className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-foreground hover:opacity-90 transition-opacity"
+          className="flex shrink-0 items-center gap-2 text-black transition-transform duration-100 hover:-translate-x-[1px] hover:-translate-y-[1px]"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/20 text-primary ring-1 ring-primary/40">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]">
             <Swords className="h-4 w-4" />
           </span>
-          <span className="hidden sm:inline">MAL Pairwise Ranker</span>
+          <span className="hidden font-display text-sm uppercase tracking-tight md:inline">
+            MAL Ranker
+          </span>
         </Link>
 
-        <nav className="flex items-center gap-1" aria-label="Primary navigation">
+        <nav
+          className="flex items-center gap-1 overflow-x-auto py-1"
+          aria-label="Primary navigation"
+        >
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const active =
               href === "/"
@@ -56,14 +61,14 @@ export function AppNavbar({ user }: AppNavbarProps) {
               <Link
                 key={href}
                 href={href}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-2 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 sm:px-3 ${
                   active
-                    ? "bg-primary/15 text-primary ring-1 ring-primary/30"
-                    : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                    ? "border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
+                    : "border-transparent text-black hover:border-black hover:bg-[#00F0FF]"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden xs:inline sm:inline">{label}</span>
               </Link>
             );
           })}
@@ -75,9 +80,9 @@ export function AppNavbar({ user }: AppNavbarProps) {
           title={`Signed in as ${user.malUsername} — Profile & Stats`}
           aria-label={`Profile and stats for ${user.malUsername}`}
           data-testid="navbar-user-avatar"
-          className="group flex items-center rounded-full p-0.5 opacity-85 transition-opacity hover:opacity-100"
+          className="group shrink-0"
         >
-          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/80 bg-secondary/70 ring-1 ring-transparent transition-all group-hover:ring-primary/50">
+          <span className="relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] shadow-[2px_2px_0px_#000000] transition-transform duration-100 group-hover:-translate-x-[1px] group-hover:-translate-y-[1px] group-hover:shadow-[3px_3px_0px_#000000]">
             {user.avatarUrl ? (
               <Image
                 src={user.avatarUrl}
@@ -88,7 +93,7 @@ export function AppNavbar({ user }: AppNavbarProps) {
                 className="object-cover"
               />
             ) : (
-              <User className="h-4 w-4 text-muted-foreground" />
+              <User className="h-4 w-4 text-black" />
             )}
           </span>
         </Link>

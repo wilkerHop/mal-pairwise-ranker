@@ -81,7 +81,7 @@ export function SyncActions({ initialSyncedAt }: SyncActionsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       {statusMessage ? (
-        <span className="text-xs text-muted-foreground" data-testid="sync-status">
+        <span className="font-mono text-xs font-bold text-[#3F3F46]" data-testid="sync-status">
           {statusMessage}
         </span>
       ) : null}
