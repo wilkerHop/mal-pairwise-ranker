@@ -4,7 +4,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export default function HomePage() {
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  missing_oauth_state: "Your MAL login session expired or was missing. Please try connecting again.",
+  invalid_oauth_state: "OAuth state validation failed. Please start the MAL sign-in again.",
+  oauth_exchange_failed:
+    "Could not complete sign-in with MyAnimeList. Check your MAL OAuth credentials and try again.",
+  access_denied: "MyAnimeList authorization was cancelled.",
+};
+
+interface HomePageProps {
+  searchParams: Promise<{ authError?: string }>;
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const params = await searchParams;
+  const authErrorMessage = params.authError
+    ? (AUTH_ERROR_MESSAGES[params.authError] ?? "Authentication with MyAnimeList failed.")
+    : null;
+
   return (
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col justify-between px-6 py-12">
       <header className="flex items-center justify-between">
@@ -41,6 +58,14 @@ export default function HomePage() {
               </Link>
             </Button>
           </div>
+          {authErrorMessage ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200"
+            >
+              {authErrorMessage}
+            </div>
+          ) : null}
         </div>
 
         <div className="grid gap-4 lg:col-span-5">
