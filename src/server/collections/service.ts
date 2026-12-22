@@ -18,16 +18,15 @@ import { ANIME_SEASONS, type AnimeSeason } from "@/lib/mal/schemas";
 import { db } from "@/server/db";
 import {
   buildAnimeEntryWhereClause,
-  collectionFiltersSchema,
+  collectionCreateFiltersSchema,
   formatFilterBadges,
+  generateCollectionName,
   parseCollectionFilters,
   type CollectionFilters,
 } from "./filters";
 
 export const createCollectionSchema = z.object({
-  name: z.string().trim().min(1, "Collection name is required").max(80),
-  description: z.string().trim().max(300).optional().nullable(),
-  filters: collectionFiltersSchema,
+  filters: collectionCreateFiltersSchema,
 });
 
 export type CreateCollectionInput = z.infer<typeof createCollectionSchema>;
@@ -100,8 +99,17 @@ export class CollectionNotFoundError extends Error {
   }
 }
 
+const TRANSACTION_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 20_000,
+} as const;
+
 function toPrismaJson(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+function sessionStateToPrismaJson(state: SortingSessionState): Prisma.InputJsonValue {
+  return state as unknown as Prisma.InputJsonValue;
 }
 
 function deriveSeedFromString(input: string): number {
@@ -233,42 +241,77 @@ async function persistRankingsForCollection(
   nextState: SortingSessionState
 ): Promise<void> {
   const progress = getProgress(nextState);
-  const rankings = computeRankings(nextState.itemIds, nextState.history);
+  const stateJson = sessionStateToPrismaJson(nextState);
 
   await tx.sortingSession.upsert({
     where: { collectionId },
     create: {
       collectionId,
-      stateJson: toPrismaJson(nextState),
+      stateJson,
       totalPairs: progress.total,
       completedPairs: progress.completed,
       isCompleted: progress.isCompleted,
     },
     update: {
-      stateJson: toPrismaJson(nextState),
+      stateJson,
       totalPairs: progress.total,
       completedPairs: progress.completed,
       isCompleted: progress.isCompleted,
     },
   });
 
-  for (const ranked of rankings) {
-    await tx.collectionItem.update({
-      where: {
-        collectionId_animeEntryId: {
-          collectionId,
-          animeEntryId: ranked.itemId,
-        },
-      },
+  if (nextState.itemIds.length === 0) {
+    return;
+  }
+
+  if (nextState.history.length === 0) {
+    await tx.collectionItem.updateMany({
+      where: { collectionId },
       data: {
-        rankScore: ranked.rankScore,
-        rankPosition: nextState.history.length > 0 ? ranked.rankPosition : null,
-        wins: ranked.wins,
-        losses: ranked.losses,
-        comparisonCount: ranked.comparisonCount,
+        rankScore: 0,
+        rankPosition: null,
+        wins: 0,
+        losses: 0,
+        comparisonCount: 0,
       },
     });
+    return;
   }
+
+  const rankings = computeRankings(nextState.itemIds, nextState.history);
+  if (rankings.length === 0) {
+    return;
+  }
+
+  const animeEntryIds = rankings.map((r) => r.itemId);
+  const rankScores = rankings.map((r) => r.rankScore);
+  const rankPositions = rankings.map((r) => r.rankPosition);
+  const wins = rankings.map((r) => r.wins);
+  const losses = rankings.map((r) => r.losses);
+  const comparisonCounts = rankings.map((r) => r.comparisonCount);
+
+  await tx.$executeRaw(
+    Prisma.sql`
+      UPDATE "CollectionItem" AS ci
+      SET
+        "rankScore" = v.rank_score,
+        "rankPosition" = v.rank_position,
+        "wins" = v.wins,
+        "losses" = v.losses,
+        "comparisonCount" = v.comparison_count,
+        "updatedAt" = NOW()
+      FROM unnest(
+        ${animeEntryIds}::text[],
+        ${rankScores}::double precision[],
+        ${rankPositions}::integer[],
+        ${wins}::integer[],
+        ${losses}::integer[],
+        ${comparisonCounts}::integer[]
+      ) AS v(anime_entry_id, rank_score, rank_position, wins, losses, comparison_count)
+      WHERE ci."collectionId" = ${collectionId}
+        AND ci."animeEntryId" = v.anime_entry_id
+    `
+  );
 }
 
 export async function createCollection(
@@ -282,51 +325,46 @@ export async function createCollection(
     select: { id: true },
   });
 
+  const name = generateCollectionName(input.filters);
   const entryIds = matchingEntries.map((entry) => entry.id);
+  const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}:${Date.now()}`);
+  const initialState = createSortingSession(entryIds, seed);
+  const progress = getProgress(initialState);
 
-  const collectionId = await db.$transaction(async (tx) => {
-    const created = await tx.collection.create({
-      data: {
-        userId,
-        name: input.name,
-        description: input.description ?? null,
-        filtersJson: toPrismaJson(input.filters),
+  const created = await db.collection.create({
+    data: {
+      userId,
+      name,
+      description: null,
+      filtersJson: toPrismaJson(input.filters),
+      items:
+        entryIds.length > 0
+          ? {
+              createMany: {
+                data: entryIds.map((animeEntryId) => ({
+                  animeEntryId,
+                  rankScore: 0,
+                  rankPosition: null,
+                  wins: 0,
+                  losses: 0,
+                  comparisonCount: 0,
+                })),
+              },
+            }
+          : undefined,
+      sortingSession: {
+        create: {
+          stateJson: sessionStateToPrismaJson(initialState),
+          totalPairs: progress.total,
+          completedPairs: progress.completed,
+          isCompleted: progress.isCompleted,
+        },
       },
-      select: { id: true },
-    });
-
-    if (entryIds.length > 0) {
-      await tx.collectionItem.createMany({
-        data: entryIds.map((animeEntryId) => ({
-          collectionId: created.id,
-          animeEntryId,
-          rankScore: 0,
-          rankPosition: null,
-          wins: 0,
-          losses: 0,
-          comparisonCount: 0,
-        })),
-      });
-    }
-
-    const seed = deriveSeedFromString(`${created.id}:${entryIds.length}`);
-    const initialState = createSortingSession(entryIds, seed);
-    const progress = getProgress(initialState);
-
-    await tx.sortingSession.create({
-      data: {
-        collectionId: created.id,
-        stateJson: toPrismaJson(initialState),
-        totalPairs: progress.total,
-        completedPairs: progress.completed,
-        isCompleted: progress.isCompleted,
-      },
-    });
-
-    return created.id;
+    },
+    select: { id: true },
   });
 
-  return getCollectionWithDetails(userId, collectionId);
+  return getCollectionWithDetails(userId, created.id);
 }
 
 export async function getCollectionWithDetails(
@@ -422,7 +460,7 @@ export async function recordCollectionComparison(
     const currentState = deserializeSessionState(collection.sortingSession.stateJson);
     const nextState = recordChoice(currentState, winnerAnimeEntryId);
     await persistRankingsForCollection(tx, collectionId, nextState);
-  });
+  }, TRANSACTION_OPTIONS);
 
   return getCollectionWithDetails(userId, collectionId);
 }
@@ -443,7 +481,7 @@ export async function undoCollectionComparison(
     const currentState = deserializeSessionState(collection.sortingSession.stateJson);
     const nextState = undoLastChoice(currentState);
     await persistRankingsForCollection(tx, collectionId, nextState);
-  });
+  }, TRANSACTION_OPTIONS);
 
   return getCollectionWithDetails(userId, collectionId);
 }
@@ -464,7 +502,7 @@ export async function resetCollectionSorting(
     const currentState = deserializeSessionState(collection.sortingSession.stateJson);
     const nextState = resetSession(currentState, currentState.seed + 1);
     await persistRankingsForCollection(tx, collectionId, nextState);
-  });
+  }, TRANSACTION_OPTIONS);
 
   return getCollectionWithDetails(userId, collectionId);
 }
@@ -530,7 +568,7 @@ export async function refreshCollectionMembership(
 
     const reconciled = reconcileSessionItems(currentState, nextIds, currentState.seed + 1);
     await persistRankingsForCollection(tx, collectionId, reconciled);
-  });
+  }, TRANSACTION_OPTIONS);
 
   return getCollectionWithDetails(userId, collectionId);
 }

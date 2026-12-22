@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +8,8 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   invalid_oauth_state: "OAuth state validation failed. Please start the MAL sign-in again.",
   oauth_exchange_failed:
     "Could not complete sign-in with MyAnimeList. Check your MAL OAuth credentials and try again.",
+  database_error:
+    "Signed in with MyAnimeList, but could not save your account to the database. Verify your database connection and schema.",
   access_denied: "MyAnimeList authorization was cancelled.",
 };
 
@@ -52,10 +53,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <Button asChild size="lg">
-              <Link href="/api/auth/mal">
+              <a href="/api/auth/mal">
                 Connect to MAL
                 <ArrowRight className="h-4 w-4" />
-              </Link>
+              </a>
             </Button>
           </div>
           {authErrorMessage ? (
@@ -113,6 +114,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <footer className="border-t border-border/60 pt-6 text-xs text-muted-foreground">
         Zero-cost full-stack Next.js + Prisma + Supabase application.
       </footer>
-    </main>
+    </main >
   );
 }

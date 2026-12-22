@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAnimeEntryWhereClause,
+  collectionCreateFiltersSchema,
   formatFilterBadges,
+  generateCollectionName,
   matchesCollectionFilters,
   parseCollectionFilters,
   type FilterableAnimeEntry,
@@ -122,5 +124,40 @@ describe("collection filter engine", () => {
     expect(badges).toContain('"punch"');
 
     expect(formatFilterBadges(parseCollectionFilters({}))).toEqual(["All Scored Anime"]);
+  });
+
+  it("auto-generates 'Rated N ...' collection names from filters", () => {
+    expect(generateCollectionName(parseCollectionFilters({ scores: [7] }))).toBe("Rated 7");
+    expect(
+      generateCollectionName(parseCollectionFilters({ scores: [8], genres: ["Sci-Fi"] }))
+    ).toBe("Rated 8 Sci-Fi");
+    expect(
+      generateCollectionName(parseCollectionFilters({ scores: [6], studios: ["Madhouse"] }))
+    ).toBe("Rated 6 Madhouse");
+    expect(
+      generateCollectionName(
+        parseCollectionFilters({ scores: [9], yearMin: 2024, yearMax: 2024 })
+      )
+    ).toBe("Rated 9 2024");
+    expect(
+      generateCollectionName(
+        parseCollectionFilters({
+          scores: [8],
+          studios: ["Madhouse"],
+          genres: ["Sci-Fi", "Action"],
+          seasons: ["Fall"],
+          yearMin: 2010,
+          yearMax: 2024,
+          search: "punch",
+        })
+      )
+    ).toBe('Rated 8 Madhouse • Sci-Fi + Action • Fall • 2010–2024 • "punch"');
+  });
+
+  it("requires exactly one MAL score for collection creation", () => {
+    expect(collectionCreateFiltersSchema.safeParse({ scores: [8] }).success).toBe(true);
+    expect(collectionCreateFiltersSchema.safeParse({ scores: [] }).success).toBe(false);
+    expect(collectionCreateFiltersSchema.safeParse({}).success).toBe(false);
+    expect(collectionCreateFiltersSchema.safeParse({ scores: [7, 8] }).success).toBe(false);
   });
 });

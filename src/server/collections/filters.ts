@@ -2,17 +2,36 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { ANIME_SEASONS } from "@/lib/mal/schemas";
 
+const baseCollectionFiltersFields = {
+  studios: z.array(z.string().trim().min(1)).optional().default([]),
+  studioMode: z.enum(["any", "all"]).optional().default("any"),
+  genres: z.array(z.string().trim().min(1)).optional().default([]),
+  genreMode: z.enum(["any", "all"]).optional().default("all"),
+  seasons: z.array(z.enum(ANIME_SEASONS)).optional().default([]),
+  yearMin: z.number().int().min(1900).max(2100).optional().nullable(),
+  yearMax: z.number().int().min(1900).max(2100).optional().nullable(),
+  search: z.string().trim().max(120).optional().default(""),
+};
+
 export const collectionFiltersSchema = z
   .object({
     scores: z.array(z.number().int().min(1).max(10)).optional().default([]),
-    studios: z.array(z.string().trim().min(1)).optional().default([]),
-    studioMode: z.enum(["any", "all"]).optional().default("any"),
-    genres: z.array(z.string().trim().min(1)).optional().default([]),
-    genreMode: z.enum(["any", "all"]).optional().default("all"),
-    seasons: z.array(z.enum(ANIME_SEASONS)).optional().default([]),
-    yearMin: z.number().int().min(1900).max(2100).optional().nullable(),
-    yearMax: z.number().int().min(1900).max(2100).optional().nullable(),
-    search: z.string().trim().max(120).optional().default(""),
+    ...baseCollectionFiltersFields,
+  })
+  .refine(
+    (f) => f.yearMin == null || f.yearMax == null || f.yearMin <= f.yearMax,
+    {
+      message: "yearMin must be less than or equal to yearMax",
+      path: ["yearMin"],
+    }
+  );
+
+export const collectionCreateFiltersSchema = z
+  .object({
+    scores: z
+      .array(z.number().int().min(1).max(10))
+      .length(1, "Select exactly one MAL score for the collection"),
+    ...baseCollectionFiltersFields,
   })
   .refine(
     (f) => f.yearMin == null || f.yearMax == null || f.yearMin <= f.yearMax,
@@ -183,4 +202,44 @@ export function formatFilterBadges(filters: CollectionFilters): string[] {
   }
 
   return badges.length > 0 ? badges : ["All Scored Anime"];
+}
+
+export function generateCollectionName(filters: CollectionFilters): string {
+  const score = filters.scores[0];
+  if (score == null || filters.scores.length !== 1) {
+    throw new Error("A collection must specify exactly one MAL score");
+  }
+
+  const parts: string[] = [];
+
+  if (filters.studios.length > 0) {
+    parts.push(filters.studios.join(", "));
+  }
+
+  if (filters.genres.length > 0) {
+    const joiner = filters.genreMode === "all" ? " + " : " / ";
+    parts.push(filters.genres.join(joiner));
+  }
+
+  if (filters.seasons.length > 0) {
+    parts.push(filters.seasons.join(", "));
+  }
+
+  if (filters.yearMin != null && filters.yearMax != null) {
+    parts.push(
+      filters.yearMin === filters.yearMax
+        ? String(filters.yearMin)
+        : `${filters.yearMin}–${filters.yearMax}`
+    );
+  } else if (filters.yearMin != null) {
+    parts.push(`${filters.yearMin}+`);
+  } else if (filters.yearMax != null) {
+    parts.push(`≤${filters.yearMax}`);
+  }
+
+  if (filters.search.length > 0) {
+    parts.push(`"${filters.search}"`);
+  }
+
+  return parts.length > 0 ? `Rated ${score} ${parts.join(" • ")}` : `Rated ${score}`;
 }

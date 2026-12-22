@@ -36,6 +36,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const collection = await createCollection(userId, parsed.data);
-  return NextResponse.json(collection, { status: 201 });
+  try {
+    const collection = await createCollection(userId, parsed.data);
+    return NextResponse.json(collection, { status: 201 });
+  } catch (error) {
+    console.error("[collections/create] Failed to create collection:", error);
+    const message = error instanceof Error ? error.message : "Failed to create collection";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

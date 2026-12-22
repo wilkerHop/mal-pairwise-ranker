@@ -11,21 +11,21 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   // Steins;Gate, Cowboy Bebop, Psycho-Pass (3 total pairs each)
   const colARes = await page.request.post("/api/collections", {
     data: {
-      name: "Score 8 — Steins Top",
       filters: { scores: [8] },
     },
   });
   expect(colARes.ok()).toBe(true);
-  const colA = (await colARes.json()) as { id: string };
+  const colA = (await colARes.json()) as { id: string; name: string };
+  expect(colA.name).toBe("Rated 8");
 
   const colBRes = await page.request.post("/api/collections", {
     data: {
-      name: "Score 8 — Steins Bottom",
       filters: { scores: [8] },
     },
   });
   expect(colBRes.ok()).toBe(true);
-  const colB = (await colBRes.json()) as { id: string };
+  const colB = (await colBRes.json()) as { id: string; name: string };
+  expect(colB.name).toBe("Rated 8");
 
   // 1. Open Collection A sorting arena
   await page.goto(`/collections/${colA.id}/sort`);

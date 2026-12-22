@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ANIME_SEASONS, type AnimeSeason } from "@/lib/mal/schemas";
-import type { CollectionFilters } from "@/server/collections/filters";
+import {
+  generateCollectionName,
+  type CollectionFilters,
+} from "@/server/collections/filters";
 import type {
   AnimeCardDTO,
   CollectionDetailDTO,
@@ -27,9 +30,9 @@ interface PreviewResponse {
 }
 
 export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBuilderProps) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [scores, setScores] = useState<number[]>([]);
+  const defaultScore = facets.scores[0] ?? null;
+  const [selectedScore, setSelectedScore] = useState<number | null>(defaultScore);
+  const activeScore = selectedScore ?? defaultScore;
   const [studios, setStudios] = useState<string[]>([]);
   const [studioQuery, setStudioQuery] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
@@ -48,7 +51,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
   const parsedYearMax = yearMax.trim() ? Number(yearMax) : null;
 
   const currentFilters: CollectionFilters = {
-    scores,
+    scores: activeScore != null ? [activeScore] : [],
     studios,
     studioMode: "any",
     genres,
@@ -59,9 +62,14 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
     search: search.trim(),
   };
 
+  const generatedName = activeScore != null ? generateCollectionName(currentFilters) : null;
   const filtersKey = JSON.stringify(currentFilters);
 
   useEffect(() => {
+    if (activeScore == null) {
+      return;
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setPreviewLoading(true);
@@ -87,7 +95,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filtersKey]);
+  }, [filtersKey, activeScore]);
 
   function toggleValue<T>(list: T[], value: T, setter: (next: T[]) => void) {
     if (list.includes(value)) {
@@ -97,8 +105,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
     }
   }
 
-  function clearFilters() {
-    setScores([]);
+  function clearOptionalFilters() {
     setStudios([]);
     setGenres([]);
     setSeasons([]);
@@ -110,8 +117,8 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!name.trim()) {
-      setError("Please enter a collection name.");
+    if (activeScore == null) {
+      setError("Please select a MAL score.");
       return;
     }
 
@@ -122,8 +129,6 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          description: description.trim() || null,
           filters: currentFilters,
         }),
       });
@@ -132,9 +137,8 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
         setError(data.error ?? "Could not create collection.");
         return;
       }
-      setName("");
-      setDescription("");
-      clearFilters();
+      setSelectedScore(defaultScore);
+      clearOptionalFilters();
       onCreated(data);
     } catch {
       setError("Network error while creating collection.");
@@ -142,6 +146,9 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
       setSubmitting(false);
     }
   }
+
+  const effectivePreview: PreviewResponse | null =
+    activeScore == null ? { count: 0, totalPairs: 0, sample: [] } : preview;
 
   const visibleStudios = facets.studios.filter((studio) =>
     studio.toLowerCase().includes(studioQuery.trim().toLowerCase())
@@ -169,60 +176,30 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
 
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="collection-name" className="text-sm font-medium text-foreground">
-                Collection Name
-              </label>
-              <Input
-                id="collection-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder='e.g. "Score 8 Sci-Fi" or "Madhouse 7s"'
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="collection-description"
-                className="text-sm font-medium text-foreground"
-              >
-                Description (optional)
-              </label>
-              <Input
-                id="collection-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Notes about how you're ranking this slice"
-              />
-            </div>
-          </div>
-
-          {/* MAL Scores */}
+          {/* MAL Score (required, single-select) */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-foreground">MAL Score</span>
-              {scores.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setScores([])}
-                  className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  Clear scores
-                </button>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-foreground">
+                MAL Score <span className="text-xs font-normal text-muted-foreground">(required)</span>
+              </span>
+              {generatedName ? (
+                <Badge variant="secondary" data-testid="generated-collection-name">
+                  {generatedName}
+                </Badge>
               ) : null}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="MAL Score">
               {(facets.scores.length > 0 ? facets.scores : [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]).map(
                 (score) => {
-                  const active = scores.includes(score);
+                  const active = activeScore === score;
                   return (
                     <button
                       key={score}
                       type="button"
-                      aria-pressed={active}
+                      role="radio"
+                      aria-checked={active}
                       data-testid={`filter-score-${score}`}
-                      onClick={() => toggleValue(scores, score, setScores)}
+                      onClick={() => setSelectedScore(score)}
                       className={`rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
                         active
                           ? "border-primary bg-primary text-primary-foreground"
@@ -400,37 +377,39 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
                 <span className="text-sm font-semibold text-foreground" data-testid="preview-count">
-                  {previewLoading
+                  {activeScore != null && previewLoading
                     ? "Calculating matches..."
-                    : `${preview?.count ?? facets.totalAnimeCount} matching anime`}
+                    : `${effectivePreview?.count ?? 0} matching anime`}
                 </span>
-                {preview ? (
+                {effectivePreview ? (
                   <Badge variant="secondary" data-testid="preview-pairs">
-                    {preview.totalPairs} pairwise matchups
+                    {effectivePreview.totalPairs} pairwise matchups
                   </Badge>
                 ) : null}
               </div>
               <button
                 type="button"
-                onClick={clearFilters}
+                onClick={clearOptionalFilters}
                 className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                Reset filters
+                Reset optional filters
               </button>
             </div>
 
-            {preview && preview.sample.length > 0 ? (
+            {effectivePreview && effectivePreview.sample.length > 0 ? (
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {preview.sample.map((anime) => (
+                {effectivePreview.sample.map((anime) => (
                   <Badge key={anime.id} variant="outline" className="text-xs font-normal">
                     {anime.titleEn} ({anime.malScore})
                   </Badge>
                 ))}
-                {preview.count > preview.sample.length ? (
-                  <Badge variant="secondary">+{preview.count - preview.sample.length} more</Badge>
+                {effectivePreview.count > effectivePreview.sample.length ? (
+                  <Badge variant="secondary">
+                    +{effectivePreview.count - effectivePreview.sample.length} more
+                  </Badge>
                 ) : null}
               </div>
-            ) : preview && preview.count === 0 ? (
+            ) : effectivePreview && effectivePreview.count === 0 ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 No synced anime match these filters yet. Adjust your criteria to include at least 2
                 anime for pairwise sorting.
@@ -452,7 +431,11 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
             ) : null}
             <Button
               type="submit"
-              disabled={submitting || !name.trim() || (preview != null && preview.count === 0)}
+              disabled={
+                submitting ||
+                activeScore == null ||
+                (effectivePreview != null && effectivePreview.count === 0)
+              }
             >
               <Plus className="h-4 w-4" />
               {submitting ? "Creating..." : "Create Collection"}
