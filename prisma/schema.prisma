@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String       @id @default(cuid())
+  malUserId    Int          @unique
+  malUsername  String
+  avatarUrl    String?
+  lastSyncedAt DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  malToken     MalToken?
+  animeEntries AnimeEntry[]
+  collections  Collection[]
+}
+
+model MalToken {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  accessTokenEncrypted  String
+  refreshTokenEncrypted String
+  expiresAt             DateTime
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AnimeEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  malAnimeId  Int
+  titleMain   String
+  titleEn     String
+  titleJa     String
+  posterUrl   String?
+  season      String?
+  seasonYear  Int?
+  studios     String[]
+  genres      String[]
+  malScore    Int
+  malStatus   String?
+  meanScore   Float?
+  numEpisodes Int?
+  mediaType   String?
+  syncedAt    DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionItems CollectionItem[]
+
+  @@unique([userId, malAnimeId])
+  @@index([userId, malScore])
+}
+
+model Collection {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  filtersJson Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items          CollectionItem[]
+  sortingSession SortingSession?
+
+  @@index([userId, updatedAt])
+}
+
+model CollectionItem {
+  id              String   @id @default(cuid())
+  collectionId    String
+  animeEntryId    String
+  rankScore       Float    @default(0)
+  rankPosition    Int?
+  wins            Int      @default(0)
+  losses          Int      @default(0)
+  comparisonCount Int      @default(0)
+  updatedAt       DateTime @updatedAt
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  animeEntry AnimeEntry @relation(fields: [animeEntryId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, animeEntryId])
+  @@index([collectionId, rankPosition])
+}
+
+model SortingSession {
+  id             String   @id @default(cuid())
+  collectionId   String   @unique
+  stateJson      Json
+  totalPairs     Int      @default(0)
+  completedPairs Int      @default(0)
+  isCompleted    Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+}
