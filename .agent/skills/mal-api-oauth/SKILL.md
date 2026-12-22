@@ -1,3 +1,11 @@
+---
+name: mal-api-oauth
+description: >-
+  MyAnimeList API v2 OAuth2 PKCE (plain) authentication, AES-256-GCM encrypted
+  token storage, HTTP-only session cookies, and paginated scored anime sync
+  rules. Use when working on MAL auth, tokens, or anime list sync.
+---
+
 # Skill: MAL API v2 OAuth2 PKCE & Anime List Sync
 
 ## Purpose

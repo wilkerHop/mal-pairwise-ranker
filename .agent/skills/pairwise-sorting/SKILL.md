@@ -1,3 +1,11 @@
+---
+name: pairwise-sorting
+description: >-
+  Pure TypeScript exhaustive all-pairs sorting engine, deterministic seeded
+  shuffling, lossless undo, tournament tiebreaking, item reconciliation, and
+  Zod state serialization. Use when modifying src/core/sorting/ or sorting flows.
+---
+
 # Skill: Exhaustive Pairwise Sorting Engine (`src/core/sorting/`)
 
 ## Purpose

@@ -1,3 +1,11 @@
+---
+name: collections-prisma
+description: >-
+  Prisma schema, dynamic collection filter builder, and strict ranking isolation
+  rules for PostgreSQL/Supabase. Use when creating, updating, or debugging
+  collections, filters, CollectionItem persistence, or Prisma queries.
+---
+
 # Skill: Dynamic Collections & Isolated Prisma Rankings
 
 ## Purpose
