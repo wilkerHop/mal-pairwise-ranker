@@ -75,6 +75,7 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
         malUsername: "e2e_desktop_ui",
         includeExtended: true,
         createBasicCollections: true,
+        seedManyTiers: true,
       },
     });
     test.skip(seedRes.status() === 404, "Test auth seed endpoint is disabled outside E2E DB mode");
@@ -88,6 +89,7 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
 
     await page.goto(`/collections/${rated8.id}/sort`);
     await expect(page.getByTestId("pairwise-arena")).toBeVisible();
+    await expect(page.getByTestId("arena-cta-prompt")).toBeVisible();
     await assertNoHorizontalOverflowOrCropping(page, "desktop /sort");
 
     const leftBox = await page.getByTestId("card-left").boundingBox();
@@ -109,7 +111,7 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     }
   });
 
-  test("Galaxy A55 Mobile (360x800): compact side-by-side non-touching cards with long titles, tap-to-focus sheet, 4-way swipes & zero cropping in all pages and expanded drawers", async ({
+  test("Galaxy A55 Mobile (360x800): 10-tier Endless Mode & single-collection compact side-by-side cards, Spotlight second-tap pick, CTA prompt, 4-way swipes & zero overflow on Profile and all pages", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -120,6 +122,7 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
         malUsername: "e2e_galaxy_a55",
         includeExtended: true,
         createBasicCollections: true,
+        seedManyTiers: true,
       },
     });
     test.skip(seedRes.status() === 404, "Test auth seed endpoint is disabled outside E2E DB mode");
@@ -131,9 +134,27 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     };
     const rated8 = collections.find((c) => c.name === "Rated 8")!;
 
-    // 1. Pairwise Sort Arena at 360x800 (contains long-titled WorldEnd entry!)
+    // 1. Endless Mode "/" with 10+ horizontal rate-lock pills at 360x800!
+    await page.goto("/");
+    await expect(page.getByTestId("endless-arena")).toBeVisible();
+    await expect(page.getByTestId("arena-cta-prompt")).toBeVisible();
+    await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 / endless (10 tiers)");
+
+    const eLeft = (await page.getByTestId("card-left").boundingBox())!;
+    const eRight = (await page.getByTestId("card-right").boundingBox())!;
+    expect(eLeft.width).toBeLessThan(175);
+    expect(eRight.width).toBeLessThan(175);
+    expect(eLeft.height).toBeLessThan(460);
+    expect(eRight.height).toBeLessThan(460);
+    expect(eLeft.x + eLeft.width + 6).toBeLessThanOrEqual(eRight.x);
+    expect(eRight.x + eRight.width).toBeLessThanOrEqual(360.5);
+
+    // 2. Single-Collection Pairwise Sort Arena at 360x800
     await page.goto(`/collections/${rated8.id}/sort`);
     await expect(page.getByTestId("pairwise-arena")).toBeVisible();
+    await expect(page.getByTestId("arena-cta-prompt")).toBeVisible();
+    await expect(page.getByTestId("go-endless-button")).toBeVisible();
+    await expect(page.getByTestId("mobile-view-rank-button")).toContainText("Rankings");
     await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /sort");
 
     const viewportMetrics = await page.evaluate(() => ({
@@ -142,7 +163,6 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     }));
     expect(viewportMetrics.scrollHeight).toBeLessThanOrEqual(viewportMetrics.innerHeight + 1);
 
-    // 2. Both cards are SIDE-BY-SIDE, NOT touching, and NOT comically huge!
     const leftBox = (await page.getByTestId("card-left").boundingBox())!;
     const rightBox = (await page.getByTestId("card-right").boundingBox())!;
     expect(leftBox.x).toBeGreaterThanOrEqual(0);
@@ -154,20 +174,18 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     expect(rightBox.x + rightBox.width).toBeLessThanOrEqual(360.5);
     expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThan(20);
 
-    // 3. Tap card -> opens Tap-to-Focus Detail Sheet cleanly inside 360x800
+    // 3. Tap card -> Spotlight Focus Card centered over blurred backdrop; second tap picks winner!
     await page.getByTestId("card-left").click();
     await expect(page.getByTestId("anime-detail-sheet")).toBeVisible();
-    await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 detail sheet");
-    await page.getByTestId("detail-sheet-close").click();
+    await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 spotlight focus card");
+    await page.getByTestId("spotlight-card-tap-to-pick").click();
     await expect(page.getByTestId("anime-detail-sheet")).toBeHidden();
+    await expect(page.getByTestId("progress-text")).toHaveText("1 / 6 pairs completed");
 
-    // 4. 4-Way Swipe Gestures (Left, Down=Undo, Up=Skip, Right)
+    // 4. 4-Way Swipe Gestures (Down=Undo, Up=Skip, Right=Pick, Left=Pick)
     const arenaBox = (await page.getByTestId("pairwise-arena").boundingBox())!;
     const cx = arenaBox.x + arenaBox.width / 2;
     const cy = arenaBox.y + arenaBox.height / 2;
-
-    await performArenaSwipe(page, cx + 60, cy, cx - 70, cy);
-    await expect(page.getByTestId("progress-text")).toHaveText("1 / 6 pairs completed");
 
     await performArenaSwipe(page, cx, cy - 60, cx, cy + 75);
     await expect(page.getByTestId("progress-text")).toHaveText("0 / 6 pairs completed");
@@ -177,32 +195,25 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     const afterSkip = `${await page.getByTestId("card-left").getAttribute("data-anime-id")}:${await page.getByTestId("card-right").getAttribute("data-anime-id")}`;
     expect(afterSkip).not.toBe(beforeSkip);
 
+    // Pick 2 matchups so Profile gets Hall of Fame + Undefeated Champion + Upsets!
     await performArenaSwipe(page, cx - 60, cy, cx + 70, cy);
-    await expect(page.getByTestId("progress-text")).toHaveText("1 / 6 pairs completed");
+    await performArenaSwipe(page, cx + 60, cy, cx - 70, cy);
+    await expect(page.getByTestId("progress-text")).toHaveText("2 / 6 pairs completed");
     await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync-state", "saved");
 
-    // 5. Verify Endless Mode on "/" also shows BOTH cards side-by-side inside 360x800!
-    await page.goto("/");
-    await expect(page.getByTestId("endless-arena")).toBeVisible();
-    await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 / endless");
-    const eLeft = (await page.getByTestId("card-left").boundingBox())!;
-    const eRight = (await page.getByTestId("card-right").boundingBox())!;
-    expect(eLeft.x + eLeft.width + 6).toBeLessThanOrEqual(eRight.x);
-    expect(eRight.x + eRight.width).toBeLessThanOrEqual(360.5);
-
-    // 6. Verify expanded Inspect drawer on /rankings has ZERO stretched elements on 360px
+    // 5. Verify expanded Inspect drawer + Floating Undo Flip on /rankings at 360px
     await page.goto("/rankings");
     await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /rankings");
     const inspectBtn = page.locator('[data-testid^="inspect-entry-"]').first();
     await inspectBtn.click();
     await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /rankings expanded inspector");
 
-    // 7. Verify all other routes at 360x800
+    // 6. Verify heavy /profile (with 10 tiers, Hall of Fame, long titles) + all other routes at 360x800
     for (const route of [
+      "/profile",
       "/dashboard",
       `/collections/${rated8.id}`,
       `/collections/${rated8.id}/constellation`,
-      "/profile",
       "/settings",
     ]) {
       await page.goto(route);

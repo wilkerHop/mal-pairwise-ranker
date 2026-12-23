@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
@@ -138,7 +138,7 @@ export function SettingsView({
   } = useUserPreferences();
 
   const [excludeHentai, setExcludeHentai] = useState(initialExcludeHentai);
-  const [savingFilter, setSavingFilter] = useState(false);
+  const latestExcludeHentaiRef = useRef(initialExcludeHentai);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [previewTier, setPreviewTier] = useState<StrengthComparisonTier>("sovereign");
 
@@ -150,39 +150,48 @@ export function SettingsView({
   const [clearing, setClearing] = useState(false);
   const [clearStatus, setClearStatus] = useState<string | null>(null);
 
-  async function handleToggleExcludeHentai() {
+  function handleToggleExcludeHentai() {
     const nextValue = !excludeHentai;
-    setSavingFilter(true);
-    setFilterStatus(null);
+    latestExcludeHentaiRef.current = nextValue;
+    // 100% Optimistic toggle — takes effect instantaneously without waiting on network
     setExcludeHentai(nextValue);
-    try {
-      const res = await fetch("/api/user/preferences", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ excludeHentai: nextValue }),
+    setFilterStatus(
+      nextValue
+        ? "Hentai (Rx) entries excluded across your collections."
+        : "Hentai (Rx) entries restored across your collections."
+    );
+
+    void fetch("/api/user/preferences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ excludeHentai: nextValue }),
+      keepalive: true,
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as {
+          refreshedCollections?: number;
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(data.error ?? "Could not update Hentai filter preference.");
+        }
+        if (latestExcludeHentaiRef.current === nextValue && data.refreshedCollections != null) {
+          setFilterStatus(
+            nextValue
+              ? `Hentai (Rx) entries excluded across ${data.refreshedCollections} collections.`
+              : `Hentai (Rx) entries restored across ${data.refreshedCollections} collections.`
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        if (latestExcludeHentaiRef.current === nextValue) {
+          latestExcludeHentaiRef.current = !nextValue;
+          setExcludeHentai(!nextValue);
+          setFilterStatus(
+            err instanceof Error ? err.message : "Network error while updating content filter."
+          );
+        }
       });
-      const data = (await res.json()) as {
-        excludeHentai?: boolean;
-        refreshedCollections?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        setExcludeHentai(!nextValue);
-        setFilterStatus(data.error ?? "Could not update Hentai filter preference.");
-        return;
-      }
-      setFilterStatus(
-        nextValue
-          ? `Hentai (Rx) entries excluded across ${data.refreshedCollections ?? 0} collections.`
-          : `Hentai (Rx) entries restored across ${data.refreshedCollections ?? 0} collections.`
-      );
-      router.refresh();
-    } catch {
-      setExcludeHentai(!nextValue);
-      setFilterStatus("Network error while updating content filter.");
-    } finally {
-      setSavingFilter(false);
-    }
   }
 
   async function handleSyncFromMal() {
@@ -332,16 +341,13 @@ export function SettingsView({
               type="button"
               role="switch"
               aria-checked={excludeHentai}
-              disabled={savingFilter}
               data-testid="settings-exclude-hentai-toggle"
-              onClick={() => void handleToggleExcludeHentai()}
-              className={`zine-press flex w-full items-center justify-between gap-2 rounded-[2px] border-2 border-black px-3 py-3 text-left font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer disabled:opacity-60 sm:px-4 ${
+              onClick={handleToggleExcludeHentai}
+              className={`zine-press flex w-full items-center justify-between gap-2 rounded-[2px] border-2 border-black px-3 py-3 text-left font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer sm:px-4 ${
                 excludeHentai ? "bg-[#A3E635] text-black" : "bg-[#F4F0EA] text-black"
               }`}
             >
-              <span className="min-w-0 leading-snug">
-                {savingFilter ? "Updating..." : "Exclude Hentai (Rx) entries"}
-              </span>
+              <span className="min-w-0 leading-snug">Exclude Hentai (Rx) entries</span>
               <Badge variant={excludeHentai ? "default" : "outline"}>
                 {excludeHentai ? "ON" : "OFF"}
               </Badge>

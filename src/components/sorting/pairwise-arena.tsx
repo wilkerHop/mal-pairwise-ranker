@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   CloudOff,
   History,
+  Infinity as InfinityIcon,
   Languages,
   ListOrdered,
   Loader2,
@@ -35,6 +36,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FloatingUndoToast } from "@/components/ui/floating-undo-toast";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { getJapaneseSubtitle } from "@/hooks/use-japanese-title-mode";
@@ -49,6 +51,7 @@ import {
   computeStrengthComparisonTiers,
 } from "./anime-comparison-card";
 import { AnimeDetailSheet } from "./anime-detail-sheet";
+import { ArenaPromptBanner } from "./arena-prompt-banner";
 import { useArenaSwipe } from "./use-arena-swipe";
 
 interface PairwiseArenaProps {
@@ -515,12 +518,12 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     <div
       className={
         isSortingActive
-          ? "grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 md:flex md:h-auto md:flex-col md:gap-6"
-          : "space-y-6 overflow-y-auto py-2"
+          ? "grid h-full min-h-0 w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 md:flex md:h-auto md:flex-col md:gap-6"
+          : "w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2"
       }
     >
       {/* Top Header + Progress Bar */}
-      <header className="space-y-1.5 rounded-[2px] border-[3px] border-black bg-white p-2.5 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
+      <header className="w-full min-w-0 max-w-full space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="hidden items-center gap-2 font-mono text-[11px] font-bold uppercase text-[#3F3F46] md:flex">
@@ -593,6 +596,18 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                 Retry
               </Button>
             ) : null}
+
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => void handleNavigate("/")}
+              disabled={navigating}
+              data-testid="go-endless-button"
+              className="h-7 shrink-0 px-2 text-[10px] md:h-9 md:px-3 md:text-xs"
+            >
+              <InfinityIcon className="h-3.5 w-3.5 md:h-4 md:w-4" />
+              <span>Endless</span>
+            </Button>
 
             <div className="hidden items-center gap-2 md:flex">
               <Button
@@ -695,27 +710,6 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
             />
           </CardHeader>
           <CardContent className="space-y-3">
-            {flipUndoStack.length > 0 ? (
-              <div
-                data-testid="undo-flip-banner"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FFE600] px-3 py-2 font-mono text-xs font-bold text-black"
-              >
-                <span className="min-w-0 truncate">
-                  {flipUndoStack[flipUndoStack.length - 1]!.label}
-                </span>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleUndoFlip}
-                  data-testid="undo-flip-button"
-                  className="h-7 shrink-0 px-2.5 text-[11px]"
-                >
-                  <Undo2 className="h-3.5 w-3.5" />
-                  Undo Flip ({flipUndoStack.length})
-                </Button>
-              </div>
-            ) : null}
             <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
               {filteredHistory.map(({ historyIndex, left, right, winnerId }) => {
                 const flippedWinnerId = winnerId === left.id ? right.id : left.id;
@@ -777,8 +771,12 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           <section
             {...swipeHandlers}
             data-testid="pairwise-arena"
-            className="arena-gesture-stage relative flex min-h-0 flex-col justify-center gap-2 px-1 py-2 md:mx-auto md:w-full md:max-w-5xl md:px-0 md:py-3"
+            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:gap-3 md:overflow-visible md:px-0 md:py-3"
           >
+            <ArenaPromptBanner
+              promptKey={`${collectionId}:${currentPair.left.id}:${currentPair.right.id}`}
+            />
+
             {/* Live Swipe Directional Intent HUD */}
             <AnimatePresence>
               {swipeState.intent !== "none" ? (
@@ -890,17 +888,17 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </section>
 
           {/* Thumb-Friendly Bottom Action Bar */}
-          <footer className="flex items-center justify-between gap-2 rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
-            <div className="flex items-center gap-1.5 sm:gap-2">
+          <footer className="flex w-full min-w-0 max-w-full items-center justify-between gap-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
+            <div className="flex items-center gap-1 sm:gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => void handleNavigate("/dashboard")}
                 disabled={navigating}
-                className="min-h-[44px] px-2.5 text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
+                className="min-h-[42px] px-2 text-[10px] sm:px-2.5 sm:text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
               >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back</span>
+                <ArrowLeft className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                <span>Lists</span>
               </Button>
 
               <Button
@@ -909,9 +907,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                 onClick={handleSkip}
                 disabled={resetting || !canSkip}
                 data-testid="skip-button"
-                className="min-h-[44px] px-2.5 text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
+                className="min-h-[42px] px-2 text-[10px] sm:px-2.5 sm:text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
               >
-                <SkipForward className="h-4 w-4" />
+                <SkipForward className="h-3.5 w-3.5 md:h-4 md:w-4" />
                 <span>Skip</span>
                 <kbd className="hidden rounded-[2px] border border-black bg-white px-1 py-0.5 font-mono text-[10px] md:inline">
                   S
@@ -938,16 +936,16 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               SKIP
             </p>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-2">
               <Button
                 type="button"
                 variant="destructive"
                 onClick={handleUndo}
                 disabled={resetting || !canUndo}
                 data-testid="undo-button"
-                className="min-h-[44px] px-2.5 text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
+                className="min-h-[42px] px-2 text-[10px] sm:px-2.5 sm:text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
               >
-                <Undo2 className="h-4 w-4" />
+                <Undo2 className="h-3.5 w-3.5 md:h-4 md:w-4" />
                 <span>Undo</span>
                 <kbd className="hidden rounded-[2px] border border-black bg-black px-1 py-0.5 font-mono text-[10px] text-white md:inline">
                   Z
@@ -956,13 +954,14 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 onClick={() => void handleNavigate(`/collections/${collectionId}`)}
                 disabled={navigating}
-                aria-label="Live Rankings"
-                className="min-h-[44px] w-11 p-0 md:hidden"
+                data-testid="mobile-view-rank-button"
+                className="min-h-[42px] px-2 text-[10px] sm:px-2.5 sm:text-[11px] md:hidden"
               >
-                <ListOrdered className="h-4 w-4" />
+                <Trophy className="h-3.5 w-3.5" />
+                <span>Rankings</span>
               </Button>
             </div>
           </footer>
@@ -1042,13 +1041,21 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         </Card>
       )}
 
-      {/* Tap-to-Focus Detail Sheet */}
+      {/* Tap-to-Focus Spotlight Card */}
       <AnimeDetailSheet
         anime={focusedEntry?.anime ?? null}
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={japaneseTitleMode}
         onClose={() => setFocusedEntry(null)}
         onPickWinner={handleSelectWinner}
+      />
+
+      {/* Always-Visible Floating Undo Flip Toast */}
+      <FloatingUndoToast
+        count={flipUndoStack.length}
+        label={flipUndoStack.length > 0 ? flipUndoStack[flipUndoStack.length - 1]!.label : null}
+        onUndo={handleUndoFlip}
+        onDismiss={() => setFlipUndoStack([])}
       />
     </div>
   );

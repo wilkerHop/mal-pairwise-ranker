@@ -1,27 +1,98 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Swords, Trophy } from "lucide-react";
 import { CollectionsWorkspace } from "@/components/dashboard/collections-workspace";
 import { SyncActions } from "@/components/dashboard/sync-actions";
 import { AppNavbar } from "@/components/layout/app-navbar";
+import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserWithCounts } from "@/server/auth";
 import { getUserFilterFacets, listUserCollections } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
 
+async function DashboardDataSection({
+  userId,
+  excludeHentai,
+  syncedAnimeCount,
+}: {
+  userId: string;
+  excludeHentai: boolean;
+  syncedAnimeCount: number;
+}) {
+  const [collections, facets] = await Promise.all([
+    listUserCollections(userId),
+    getUserFilterFacets(userId, excludeHentai),
+  ]);
+
+  return (
+    <>
+      <section className="mt-5 grid grid-cols-1 gap-3.5 sm:mt-7 sm:grid-cols-3 sm:gap-5">
+        <Card className="bg-[#FFE600]">
+          <CardHeader className="pb-2">
+            <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">
+              Synced Scored Anime
+            </CardDescription>
+            <CardTitle
+              className="font-display text-4xl text-black"
+              data-testid="synced-anime-count"
+            >
+              {syncedAnimeCount}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Badge variant="outline">Score &gt; 0 synced from MAL</Badge>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-[#00F0FF]">
+          <CardHeader className="pb-2">
+            <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">
+              Active Collections
+            </CardDescription>
+            <CardTitle className="font-display text-4xl text-black" data-testid="collection-count">
+              {collections.length}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Badge variant="outline">Isolated ranking lists</Badge>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-[#A3E635]">
+          <CardHeader className="pb-2">
+            <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">
+              Studios / Genres
+            </CardDescription>
+            <CardTitle className="font-display text-4xl text-black">
+              {facets.studios.length} / {facets.genres.length}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Badge variant="outline">Dynamic filter facets</Badge>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="mt-10">
+        <CollectionsWorkspace
+          key={collections.map((c) => `${c.id}:${c.itemCount}:${c.progress.completed}`).join("|")}
+          initialCollections={collections}
+          facets={facets}
+        />
+      </section>
+    </>
+  );
+}
+
 export default async function DashboardPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserWithCounts();
   if (!user) {
     redirect("/");
   }
-
-  const [collections, facets] = await Promise.all([
-    listUserCollections(user.id),
-    getUserFilterFacets(user.id, user.excludeHentai),
-  ]);
 
   return (
     <div className="min-h-screen">
@@ -54,57 +125,13 @@ export default async function DashboardPage() {
           </div>
         </header>
 
-        <section className="mt-5 grid grid-cols-1 gap-3.5 sm:mt-7 sm:grid-cols-3 sm:gap-5">
-          <Card className="bg-[#FFE600]">
-            <CardHeader className="pb-2">
-              <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">
-                Synced Scored Anime
-              </CardDescription>
-              <CardTitle className="font-display text-4xl text-black" data-testid="synced-anime-count">
-                {user._count.animeEntries}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Badge variant="outline">Score &gt; 0 synced from MAL</Badge>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-[#00F0FF]">
-            <CardHeader className="pb-2">
-              <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">
-                Active Collections
-              </CardDescription>
-              <CardTitle className="font-display text-4xl text-black" data-testid="collection-count">
-                {collections.length}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Badge variant="outline">Isolated ranking lists</Badge>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-[#A3E635]">
-            <CardHeader className="pb-2">
-              <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">
-                Studios / Genres
-              </CardDescription>
-              <CardTitle className="font-display text-4xl text-black">
-                {facets.studios.length} / {facets.genres.length}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Badge variant="outline">Dynamic filter facets</Badge>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section className="mt-10">
-          <CollectionsWorkspace
-            key={collections.map((c) => `${c.id}:${c.itemCount}:${c.progress.completed}`).join("|")}
-            initialCollections={collections}
-            facets={facets}
+        <Suspense fallback={<PageLoadingSkeleton variant="dashboard" />}>
+          <DashboardDataSection
+            userId={user.id}
+            excludeHentai={user.excludeHentai}
+            syncedAnimeCount={user._count.animeEntries}
           />
-        </section>
+        </Suspense>
       </main>
     </div>
   );

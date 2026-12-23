@@ -22,7 +22,6 @@ import {
   Swords,
   Tag,
   Tv,
-  Undo2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -36,6 +35,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FloatingUndoToast } from "@/components/ui/floating-undo-toast";
 import { Input } from "@/components/ui/input";
 import { computeRankings, type ComparisonRecord } from "@/core/sorting";
 import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
@@ -104,7 +104,6 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
   const [showUncompared, setShowUncompared] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [editingHistoryIndex, setEditingHistoryIndex] = useState<number | null>(null);
   const [flipUndoStack, setFlipUndoStack] = useState<
     Array<{ historyIndex: number; previousWinnerId: string; label: string }>
   >([]);
@@ -382,7 +381,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
 
   const defaultEdgeOpacity = edges.length > 300 ? 0.14 : edges.length > 100 ? 0.24 : 0.42;
 
-  async function handleFlipComparison(
+  function handleFlipComparison(
     historyIndex: number,
     newWinnerId: string,
     recordForUndo = true
@@ -394,7 +393,6 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
 
     const previousWinnerId = existing.winnerId;
     const prevHistory = history;
-    setEditingHistoryIndex(historyIndex);
     setEditMessage(null);
 
     const nextHistory: ComparisonRecord[] = history.map((rec, idx) =>
@@ -406,44 +404,41 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
           }
         : rec
     );
+    // 100% Optimistic update (0ms wait!)
     setHistory(nextHistory);
 
-    try {
-      const res = await fetch(`/api/collections/${collection.id}/compare`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
-        }),
-      });
-      if (!res.ok) {
-        setHistory(prevHistory);
-        setEditMessage("Failed to save edited comparison.");
-        return;
-      }
-      if (recordForUndo) {
-        const winnerTitle = nodesById.get(newWinnerId)?.anime.titleEn ?? "star";
-        setFlipUndoStack((prev) => [
-          ...prev,
-          { historyIndex, previousWinnerId, label: `Flipped #${historyIndex + 1} → ${winnerTitle}` },
-        ]);
-        setEditMessage("Comparison flipped — constellation and rankings updated.");
-      } else {
-        setEditMessage("Flip undone — constellation restored.");
-      }
-    } catch {
-      setHistory(prevHistory);
-      setEditMessage("Network error while saving edited comparison.");
-    } finally {
-      setEditingHistoryIndex(null);
+    if (recordForUndo) {
+      const winnerTitle = nodesById.get(newWinnerId)?.anime.titleEn ?? "star";
+      setFlipUndoStack((prev) => [
+        ...prev,
+        { historyIndex, previousWinnerId, label: `Flipped #${historyIndex + 1} → ${winnerTitle}` },
+      ]);
     }
+
+    void fetch(`/api/collections/${collection.id}/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
+      }),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Save failed");
+        }
+      })
+      .catch(() => {
+        setHistory(prevHistory);
+        setEditMessage("Failed to save flipped comparison — change was rolled back.");
+      });
   }
 
-  async function handleUndoFlip() {
+  function handleUndoFlip() {
     if (flipUndoStack.length === 0) return;
     const last = flipUndoStack[flipUndoStack.length - 1]!;
     setFlipUndoStack((prev) => prev.slice(0, -1));
-    await handleFlipComparison(last.historyIndex, last.previousWinnerId, false);
+    handleFlipComparison(last.historyIndex, last.previousWinnerId, false);
   }
 
   function focusNode(nodeId: string) {
@@ -907,29 +902,6 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
             </CardContent>
           </Card>
 
-          {flipUndoStack.length > 0 ? (
-            <div
-              data-testid="undo-flip-banner"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FFE600] px-3 py-2 font-mono text-xs font-bold text-black shadow-[3px_3px_0px_#000000]"
-            >
-              <span className="min-w-0 flex-1 truncate">
-                {flipUndoStack[flipUndoStack.length - 1]!.label}
-              </span>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => void handleUndoFlip()}
-                disabled={editingHistoryIndex != null}
-                data-testid="undo-flip-button"
-                className="min-h-[30px] shrink-0 px-2 text-[11px]"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-                Undo Flip ({flipUndoStack.length})
-              </Button>
-            </div>
-          ) : null}
-
           {editMessage ? (
             <div className="rounded-[2px] border-2 border-black bg-[#A3E635] px-3 py-2 font-mono text-xs font-bold text-black">
               {editMessage}
@@ -1068,13 +1040,12 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                             </button>
                             <button
                               type="button"
-                              disabled={editingHistoryIndex === match.historyIndex}
                               onClick={() =>
-                                void handleFlipComparison(match.historyIndex, match.opponentId)
+                                handleFlipComparison(match.historyIndex, match.opponentId)
                               }
                               title={`Flip result so ${opp.anime.titleEn} wins`}
                               data-testid={`flip-constellation-${match.historyIndex}`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black hover:bg-[#FFE600] cursor-pointer disabled:opacity-50"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black hover:bg-[#FFE600] cursor-pointer"
                             >
                               <ArrowLeftRight className="h-3 w-3" />
                               Flip
@@ -1111,13 +1082,12 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                             </button>
                             <button
                               type="button"
-                              disabled={editingHistoryIndex === match.historyIndex}
                               onClick={() =>
-                                void handleFlipComparison(match.historyIndex, activeNode.id)
+                                handleFlipComparison(match.historyIndex, activeNode.id)
                               }
                               title={`Flip result so ${activeNode.anime.titleEn} wins`}
                               data-testid={`flip-constellation-${match.historyIndex}`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black hover:bg-[#FFE600] cursor-pointer disabled:opacity-50"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black hover:bg-[#FFE600] cursor-pointer"
                             >
                               <ArrowLeftRight className="h-3 w-3" />
                               Flip
@@ -1145,6 +1115,14 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
           )}
         </div>
       </div>
+
+      {/* Always-Visible Floating Undo Flip Toast */}
+      <FloatingUndoToast
+        count={flipUndoStack.length}
+        label={flipUndoStack.length > 0 ? flipUndoStack[flipUndoStack.length - 1]!.label : null}
+        onUndo={handleUndoFlip}
+        onDismiss={() => setFlipUndoStack([])}
+      />
     </div>
   );
 }

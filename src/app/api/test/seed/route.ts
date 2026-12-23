@@ -16,6 +16,8 @@ const seedRequestSchema = z.object({
   malUsername: z.string().min(1).default("e2e_otaku"),
   includeExtended: z.boolean().default(false),
   createBasicCollections: z.boolean().default(false),
+  seedManyTiers: z.boolean().default(false),
+  extraBulkRated8Count: z.number().int().min(0).max(40).default(0),
 });
 
 const SAMPLE_ANIME = [
@@ -196,7 +198,14 @@ export async function POST(request: NextRequest) {
   }
 
   const env = getServerEnv();
-  const { malUserId, malUsername, includeExtended, createBasicCollections } = parsed.data;
+  const {
+    malUserId,
+    malUsername,
+    includeExtended,
+    createBasicCollections,
+    seedManyTiers,
+    extraBulkRated8Count,
+  } = parsed.data;
   const now = new Date();
 
   const user = await db.user.upsert({
@@ -233,9 +242,79 @@ export async function POST(request: NextRequest) {
   await db.collection.deleteMany({ where: { userId: user.id } });
   await db.animeEntry.deleteMany({ where: { userId: user.id } });
 
-  const entriesToSeed = includeExtended
-    ? [...SAMPLE_ANIME, ...EXTENDED_SAMPLE_ANIME]
-    : [...SAMPLE_ANIME];
+  const entriesToSeed: Array<{
+    malAnimeId: number;
+    titleMain: string;
+    titleEn: string;
+    titleJa: string;
+    posterUrl: string | null;
+    season: string;
+    seasonYear: number;
+    studios: readonly string[];
+    genres: readonly string[];
+    malScore: number;
+    malStatus: string;
+    meanScore: number;
+    numEpisodes: number;
+    averageEpisodeDuration: number;
+    mediaType: string;
+    source: string;
+    rating: string;
+  }> = includeExtended ? [...SAMPLE_ANIME, ...EXTENDED_SAMPLE_ANIME] : [...SAMPLE_ANIME];
+
+  if (seedManyTiers) {
+    // Seed 2 entries across every missing score tier (10, 9, 6, 5, 4, 3, 2, 1)
+    // so Endless Mode renders 10+ horizontal rate-lock pills on 360px viewports.
+    for (const score of [10, 9, 6, 5, 4, 3, 2, 1]) {
+      for (let k = 1; k <= 2; k += 1) {
+        const malAnimeId = 700000 + score * 10 + k;
+        entriesToSeed.push({
+          malAnimeId,
+          titleMain: `Tier ${score} Entry ${k}`,
+          titleEn:
+            score === 10 && k === 1
+              ? "Extraordinarily Long Title To Stress Test Mobile Cards And Undefeated Profile Badges"
+              : `Tier ${score} Anime Showcase #${k}`,
+          titleJa: `ティア${score}アニメ第${k}作`,
+          posterUrl: null,
+          season: k === 1 ? "Spring" : "Fall",
+          seasonYear: 2010 + score,
+          studios: ["Madhouse"],
+          genres: ["Action", "Drama"],
+          malScore: score,
+          malStatus: "completed",
+          meanScore: Number((6 + score * 0.3).toFixed(2)),
+          numEpisodes: 12,
+          averageEpisodeDuration: 1440,
+          mediaType: "tv",
+          source: "manga",
+          rating: "pg_13",
+        });
+      }
+    }
+  }
+
+  for (let i = 1; i <= extraBulkRated8Count; i += 1) {
+    entriesToSeed.push({
+      malAnimeId: 800000 + i,
+      titleMain: `Bulk Rated 8 Entry ${i}`,
+      titleEn: `Bulk Pagination Anime #${String(i).padStart(2, "0")}`,
+      titleJa: `バルクエントリー${i}`,
+      posterUrl: null,
+      season: i % 2 === 0 ? "Winter" : "Summer",
+      seasonYear: 2015 + (i % 9),
+      studios: ["Bones"],
+      genres: ["Action", "Sci-Fi"],
+      malScore: 8,
+      malStatus: "completed",
+      meanScore: Number((7.5 + (i % 15) * 0.1).toFixed(2)),
+      numEpisodes: 24,
+      averageEpisodeDuration: 1440,
+      mediaType: "tv",
+      source: "manga",
+      rating: "pg_13",
+    });
+  }
 
   await db.animeEntry.createMany({
     data: entriesToSeed.map((anime) => ({

@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
 import { AppNavbar } from "@/components/layout/app-navbar";
+import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { EndlessArena } from "@/components/sorting/endless-arena";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,16 +25,28 @@ interface HomePageProps {
   searchParams: Promise<{ authError?: string }>;
 }
 
+async function EndlessArenaStream({
+  userId,
+  excludeHentai,
+}: {
+  userId: string;
+  excludeHentai: boolean;
+}) {
+  const endlessData = await getEndlessSortingData(userId, excludeHentai);
+  return <EndlessArena initialData={endlessData} />;
+}
+
 export default async function HomePage({ searchParams }: HomePageProps) {
   const user = await getCurrentUserBasic();
 
   if (user) {
-    const endlessData = await getEndlessSortingData(user.id, user.excludeHentai);
     return (
-      <div className="flex h-dvh flex-col overflow-hidden pb-14 md:block md:h-auto md:min-h-screen md:overflow-visible md:pb-0">
+      <div className="flex h-dvh w-full max-w-full flex-col overflow-hidden pb-14 md:block md:h-auto md:min-h-screen md:overflow-visible md:pb-0">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
-        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2.5 py-2 md:block md:overflow-visible md:px-6 md:py-8">
-          <EndlessArena initialData={endlessData} />
+        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2 py-1.5 md:block md:overflow-visible md:px-6 md:py-8">
+          <Suspense fallback={<PageLoadingSkeleton variant="arena" />}>
+            <EndlessArenaStream userId={user.id} excludeHentai={user.excludeHentai} />
+          </Suspense>
         </main>
       </div>
     );

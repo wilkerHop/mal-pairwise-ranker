@@ -49,6 +49,7 @@ import {
   computeStrengthComparisonTiers,
 } from "./anime-comparison-card";
 import { AnimeDetailSheet } from "./anime-detail-sheet";
+import { ArenaPromptBanner } from "./arena-prompt-banner";
 import { useArenaSwipe } from "./use-arena-swipe";
 
 interface EndlessArenaProps {
@@ -481,16 +482,16 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     <div
       className={
         isSortingActive
-          ? "grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 md:flex md:h-auto md:flex-col md:gap-5"
-          : "space-y-6"
+          ? "grid h-full min-h-0 w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 md:flex md:h-auto md:flex-col md:gap-5"
+          : "w-full min-w-0 max-w-full space-y-6"
       }
     >
       {/* Top Rate-Lock + Progress Panel */}
       <section
         aria-label="Sorting mode and rate lock"
-        className="space-y-1.5 rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
+        className="w-full min-w-0 max-w-full space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 max-w-full items-center gap-1.5">
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
             <button
               type="button"
@@ -636,8 +637,12 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
           <section
             {...swipeHandlers}
             data-testid="endless-arena"
-            className="arena-gesture-stage relative flex min-h-0 flex-col justify-center gap-2 px-1 py-2 md:mx-auto md:w-full md:max-w-5xl md:px-0 md:py-3"
+            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:gap-3 md:overflow-visible md:px-0 md:py-3"
           >
+            <ArenaPromptBanner
+              promptKey={`${activeCollection.id}:${currentPair.left.id}:${currentPair.right.id}`}
+            />
+
             <AnimatePresence>
               {swipeState.intent !== "none" ? (
                 <motion.div
@@ -745,7 +750,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
           </section>
 
           {/* Bottom Controls */}
-          <footer className="flex items-center justify-between gap-2 rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
+          <footer className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
             <Button
               type="button"
               variant="secondary"

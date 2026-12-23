@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { SettingsView } from "@/components/settings/settings-view";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserWithCounts } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserWithCounts();
   if (!user) {
     redirect("/");
   }

@@ -47,7 +47,7 @@ export const getCurrentUserBasic = cache(async () => {
 /**
  * Full user lookup including synced anime & collection counts (for /dashboard and /settings).
  */
-export const getCurrentUser = cache(async () => {
+export const getCurrentUserWithCounts = cache(async () => {
   const userId = await getSessionUserId();
   if (!userId) {
     return null;
@@ -71,3 +71,6 @@ export const getCurrentUser = cache(async () => {
     },
   });
 });
+
+/** Backwards-compatible alias for getCurrentUserWithCounts */
+export const getCurrentUser = getCurrentUserWithCounts;

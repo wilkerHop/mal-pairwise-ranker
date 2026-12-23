@@ -22,7 +22,6 @@ import {
   Swords,
   Trophy,
   Tv,
-  Undo2,
   Users,
   X,
 } from "lucide-react";
@@ -36,6 +35,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FloatingUndoToast } from "@/components/ui/floating-undo-toast";
 import { Progress } from "@/components/ui/progress";
 import {
   computeRankings,
@@ -85,7 +85,6 @@ function RankedEntryRow({
   japaneseTitleMode,
   isExpanded,
   matchups,
-  editingKey,
   onToggleInspect,
   onFlipComparison,
 }: {
@@ -95,7 +94,6 @@ function RankedEntryRow({
   japaneseTitleMode: JapaneseTitleMode;
   isExpanded: boolean;
   matchups: readonly EntryMatchupRow[];
-  editingKey: string | null;
   onToggleInspect: () => void;
   onFlipComparison: (historyIndex: number, newWinnerId: string) => void;
 }) {
@@ -265,7 +263,7 @@ function RankedEntryRow({
               {wins.length > 0 ? (
                 <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
                   {wins.map((match) => {
-                    const rowKey = `${tierScore}:${match.historyIndex}`;
+                    const opponentId = match.opponent.id;
                     return (
                       <div
                         key={match.historyIndex}
@@ -284,13 +282,12 @@ function RankedEntryRow({
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={editingKey === rowKey}
-                          onClick={() => onFlipComparison(match.historyIndex, match.opponent.id)}
+                          onClick={() => onFlipComparison(match.historyIndex, opponentId)}
                           data-testid={`flip-tier-${tierScore}-match-${match.historyIndex}`}
                           className="min-h-[30px] shrink-0 gap-1 px-2 text-[10px]"
                         >
                           <ArrowLeftRight className="h-3 w-3" />
-                          {editingKey === rowKey ? "..." : "Flip"}
+                          Flip
                         </Button>
                       </div>
                     );
@@ -306,7 +303,6 @@ function RankedEntryRow({
               {losses.length > 0 ? (
                 <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
                   {losses.map((match) => {
-                    const rowKey = `${tierScore}:${match.historyIndex}`;
                     return (
                       <div
                         key={match.historyIndex}
@@ -325,13 +321,12 @@ function RankedEntryRow({
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={editingKey === rowKey}
                           onClick={() => onFlipComparison(match.historyIndex, item.animeEntryId)}
                           data-testid={`flip-tier-${tierScore}-match-${match.historyIndex}`}
                           className="min-h-[30px] shrink-0 gap-1 px-2 text-[10px]"
                         >
                           <ArrowLeftRight className="h-3 w-3" />
-                          {editingKey === rowKey ? "..." : "Flip"}
+                          Flip
                         </Button>
                       </div>
                     );
@@ -352,7 +347,6 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
   const [tiers, setTiers] = useState<GlobalRatingTierDTO[]>(initialTiers);
   const [revealedByScore, setRevealedByScore] = useState<Record<number, number>>({});
   const [expandedEntryKey, setExpandedEntryKey] = useState<string | null>(null);
-  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [flipUndoStack, setFlipUndoStack] = useState<FlipUndoEntry[]>([]);
   const [tierMessage, setTierMessage] = useState<{ score: number; text: string } | null>(null);
   const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
@@ -415,7 +409,7 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
     }));
   }
 
-  async function applyTierFlip(
+  function applyTierFlip(
     tier: GlobalRatingTierDTO,
     historyIndex: number,
     newWinnerId: string,
@@ -427,147 +421,135 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
     }
 
     const previousWinnerId = existing.winnerId;
-    const key = `${tier.score}:${historyIndex}`;
-    setEditingKey(key);
+    const prevTierSnapshot = tier;
     setTierMessage(null);
 
-    try {
-      const res = await fetch(`/api/collections/${tier.collectionId}/compare`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
-        }),
-      });
+    const nextHistory: ComparisonRecord[] = tier.history.map((rec, idx) =>
+      idx === historyIndex
+        ? {
+            ...rec,
+            winnerId: newWinnerId,
+            loserId: newWinnerId === rec.leftId ? rec.rightId : rec.leftId,
+          }
+        : rec
+    );
 
-      if (!res.ok) {
-        setTierMessage({
-          score: tier.score,
-          text: "Could not save comparison edit. Please try again.",
-        });
-        return;
-      }
+    const itemIds = tier.items.map((item) => item.animeEntryId);
+    const nextRankings = computeRankings(itemIds, nextHistory);
+    const rankMap = new Map(nextRankings.map((r) => [r.itemId, r]));
 
-      const nextHistory: ComparisonRecord[] = tier.history.map((rec, idx) =>
-        idx === historyIndex
+    const updatedItems = tier.items
+      .map((item) => {
+        const stats = rankMap.get(item.animeEntryId);
+        return stats
           ? {
-              ...rec,
-              winnerId: newWinnerId,
-              loserId: newWinnerId === rec.leftId ? rec.rightId : rec.leftId,
+              ...item,
+              isSorted: nextHistory.length > 0,
+              rankScore: stats.rankScore,
+              wins: stats.wins,
+              losses: stats.losses,
+              comparisonCount: stats.comparisonCount,
+              _rankPosition: stats.rankPosition,
             }
-          : rec
-      );
-
-      const itemIds = tier.items.map((item) => item.animeEntryId);
-      const nextRankings = computeRankings(itemIds, nextHistory);
-      const rankMap = new Map(nextRankings.map((r) => [r.itemId, r]));
-
-      const updatedItems = tier.items
-        .map((item) => {
-          const stats = rankMap.get(item.animeEntryId);
-          return stats
-            ? {
-                ...item,
-                isSorted: nextHistory.length > 0,
-                rankScore: stats.rankScore,
-                wins: stats.wins,
-                losses: stats.losses,
-                comparisonCount: stats.comparisonCount,
-                _rankPosition: stats.rankPosition,
-              }
-            : { ...item, _rankPosition: Number.MAX_SAFE_INTEGER };
-        })
-        .sort((a, b) => {
-          if (a._rankPosition !== b._rankPosition) {
-            return a._rankPosition - b._rankPosition;
-          }
-          if (b.rankScore !== a.rankScore) {
-            return b.rankScore - a.rankScore;
-          }
-          return a.anime.titleEn.localeCompare(b.anime.titleEn);
-        });
-
-      const totalItems = updatedItems.length;
-      let comparedEntryCount = 0;
-      const finalItems: GlobalRankedItemDTO[] = updatedItems.map((item, idx) => {
-        if (item.comparisonCount > 0) {
-          comparedEntryCount += 1;
+          : { ...item, _rankPosition: Number.MAX_SAFE_INTEGER };
+      })
+      .sort((a, b) => {
+        if (a._rankPosition !== b._rankPosition) {
+          return a._rankPosition - b._rankPosition;
         }
-        const tierRank = idx + 1;
-        const decimalScore = computeTierDecimalScore(tier.score, tierRank, totalItems);
-        return {
-          collectionItemId: item.collectionItemId,
-          animeEntryId: item.animeEntryId,
-          tierRank,
-          decimalScore,
-          decimalScoreFormatted: formatTierDecimalScore(decimalScore),
-          isSorted: item.isSorted,
-          wins: item.wins,
-          losses: item.losses,
-          comparisonCount: item.comparisonCount,
-          rankScore: item.rankScore,
-          anime: item.anime,
-        };
+        if (b.rankScore !== a.rankScore) {
+          return b.rankScore - a.rankScore;
+        }
+        return a.anime.titleEn.localeCompare(b.anime.titleEn);
       });
 
-      const comparedEntryPercent =
-        totalItems === 0 ? 0 : Math.round((comparedEntryCount / totalItems) * 100);
-
-      setTiers((prev) =>
-        prev.map((t) =>
-          t.score === tier.score
-            ? {
-                ...t,
-                comparedEntryCount,
-                comparedEntryPercent,
-                history: nextHistory,
-                items: finalItems,
-              }
-            : t
-        )
-      );
-
-      if (recordForUndo) {
-        const winnerTitle =
-          tier.items.find((i) => i.animeEntryId === newWinnerId)?.anime.titleEn ?? "entry";
-        setFlipUndoStack((prev) => [
-          ...prev,
-          {
-            score: tier.score,
-            collectionId: tier.collectionId,
-            collectionName: tier.collectionName,
-            historyIndex,
-            previousWinnerId,
-            label: `${tier.collectionName}: flipped #${historyIndex + 1} → ${winnerTitle}`,
-          },
-        ]);
-        setTierMessage({
-          score: tier.score,
-          text: `Comparison flipped — ${tier.collectionName} recalculated.`,
-        });
-      } else {
-        setTierMessage({
-          score: tier.score,
-          text: `Flip undone — ${tier.collectionName} restored.`,
-        });
+    const totalItems = updatedItems.length;
+    let comparedEntryCount = 0;
+    const finalItems: GlobalRankedItemDTO[] = updatedItems.map((item, idx) => {
+      if (item.comparisonCount > 0) {
+        comparedEntryCount += 1;
       }
-    } catch {
-      setTierMessage({
-        score: tier.score,
-        text: "Network error while saving comparison edit.",
-      });
-    } finally {
-      setEditingKey(null);
+      const tierRank = idx + 1;
+      const decimalScore = computeTierDecimalScore(tier.score, tierRank, totalItems);
+      return {
+        collectionItemId: item.collectionItemId,
+        animeEntryId: item.animeEntryId,
+        tierRank,
+        decimalScore,
+        decimalScoreFormatted: formatTierDecimalScore(decimalScore),
+        isSorted: item.isSorted,
+        wins: item.wins,
+        losses: item.losses,
+        comparisonCount: item.comparisonCount,
+        rankScore: item.rankScore,
+        anime: item.anime,
+      };
+    });
+
+    const comparedEntryPercent =
+      totalItems === 0 ? 0 : Math.round((comparedEntryCount / totalItems) * 100);
+
+    // 100% Optimistic update (0ms wait!)
+    setTiers((prev) =>
+      prev.map((t) =>
+        t.score === tier.score
+          ? {
+              ...t,
+              comparedEntryCount,
+              comparedEntryPercent,
+              history: nextHistory,
+              items: finalItems,
+            }
+          : t
+      )
+    );
+
+    if (recordForUndo) {
+      const winnerTitle =
+        tier.items.find((i) => i.animeEntryId === newWinnerId)?.anime.titleEn ?? "entry";
+      setFlipUndoStack((prev) => [
+        ...prev,
+        {
+          score: tier.score,
+          collectionId: tier.collectionId,
+          collectionName: tier.collectionName,
+          historyIndex,
+          previousWinnerId,
+          label: `${tier.collectionName}: flipped #${historyIndex + 1} → ${winnerTitle}`,
+        },
+      ]);
     }
+
+    // Persist asynchronously in background; rollback only on error
+    void fetch(`/api/collections/${tier.collectionId}/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
+      }),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Save failed");
+        }
+      })
+      .catch(() => {
+        setTiers((prev) => prev.map((t) => (t.score === tier.score ? prevTierSnapshot : t)));
+        setTierMessage({
+          score: tier.score,
+          text: "Could not save comparison edit — change was rolled back.",
+        });
+      });
   }
 
-  async function handleUndoLastFlip() {
+  function handleUndoLastFlip() {
     if (flipUndoStack.length === 0) return;
     const last = flipUndoStack[flipUndoStack.length - 1]!;
     const targetTier = tiers.find((t) => t.score === last.score);
     if (!targetTier) return;
     setFlipUndoStack((prev) => prev.slice(0, -1));
-    await applyTierFlip(targetTier, last.historyIndex, last.previousWinnerId, false);
+    applyTierFlip(targetTier, last.historyIndex, last.previousWinnerId, false);
   }
 
   return (
@@ -606,29 +588,7 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
         </Button>
       </header>
 
-      {/* Global Undo Flip Banner (always visible after any flip) */}
-      {flipUndoStack.length > 0 ? (
-        <div
-          data-testid="undo-flip-banner"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-[3px] border-black bg-[#FFE600] px-3.5 py-2.5 font-mono text-xs font-bold text-black shadow-[4px_4px_0px_#000000]"
-        >
-          <span className="min-w-0 flex-1 break-words">
-            {flipUndoStack[flipUndoStack.length - 1]!.label}
-          </span>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            onClick={() => void handleUndoLastFlip()}
-            disabled={editingKey != null}
-            data-testid="undo-flip-button"
-            className="shrink-0"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            Undo Flip ({flipUndoStack.length})
-          </Button>
-        </div>
-      ) : null}
+      {/* Tier sections */}
 
       {tiers.length === 0 ? (
         <Card>
@@ -835,7 +795,6 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                             japaneseTitleMode={japaneseTitleMode}
                             isExpanded={expandedEntryKey === entryKey}
                             matchups={tierMatchupsMap?.get(item.animeEntryId) ?? []}
-                            editingKey={editingKey}
                             onToggleInspect={() =>
                               setExpandedEntryKey((prev) => (prev === entryKey ? null : entryKey))
                             }
@@ -897,7 +856,6 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
                             japaneseTitleMode={japaneseTitleMode}
                             isExpanded={expandedEntryKey === entryKey}
                             matchups={tierMatchupsMap?.get(item.animeEntryId) ?? []}
-                            editingKey={editingKey}
                             onToggleInspect={() =>
                               setExpandedEntryKey((prev) => (prev === entryKey ? null : entryKey))
                             }
@@ -915,6 +873,14 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
           </div>
         </>
       )}
+
+      {/* Always-Visible Floating Undo Flip Toast */}
+      <FloatingUndoToast
+        count={flipUndoStack.length}
+        label={flipUndoStack.length > 0 ? flipUndoStack[flipUndoStack.length - 1]!.label : null}
+        onUndo={handleUndoLastFlip}
+        onDismiss={() => setFlipUndoStack([])}
+      />
     </div>
   );
 }
