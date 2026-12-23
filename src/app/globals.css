@@ -86,6 +86,34 @@ body {
   display: none;
 }
 
+/* Soft continuous hovering animation on inner visual card frame (keeps outer hit-target stationary) */
+@keyframes zine-card-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+.zine-card-float-left {
+  animation: zine-card-float 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.zine-card-float-right {
+  animation: zine-card-float 3.4s ease-in-out 0.9s infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zine-card-float-left,
+  .zine-card-float-right {
+    animation: none;
+  }
+}
+
 /* ============================================================================
    Neo-Brutalist / Manga Zine Distinct Comparison Card Borders
    Mobile-first 4px offset shadow scaling to 6px on sm+ so nothing clips at 360px.
