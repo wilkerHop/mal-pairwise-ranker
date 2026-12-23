@@ -60,7 +60,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: next-build
-          path: .next
+          path: |
+            .next
+            !.next/cache
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
   e2e:
@@ -100,8 +104,8 @@ jobs:
           name: next-build
           path: .next
 
-      - name: Push Prisma schema to test database
-        run: npx prisma db push --skip-generate
+      - name: Push Prisma schema and generate client
+        run: npx prisma db push
 
       - name: Cache Playwright browsers
         id: playwright-cache
