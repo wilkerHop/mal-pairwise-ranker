@@ -342,7 +342,7 @@ export async function POST(request: NextRequest) {
       mediaType: anime.mediaType,
       source: anime.source,
       rating: anime.rating,
-      relationSummary: anime.relationSummary ?? null,
+      relationSummary: anime.relationSummary ?? "",
       syncedAt: now,
     })),
   });

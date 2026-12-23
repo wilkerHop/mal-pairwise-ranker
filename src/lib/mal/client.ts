@@ -195,14 +195,15 @@ export async function enrichMissingAnimeRelations(
   fetchImpl: FetchLike = fetch
 ): Promise<EnrichRelationsStats> {
   const inlineCount = entries.filter((e) => e.relatedAnime.length > 0).length;
+  const fetchedMalIds = new Set<number>();
   let fetchedCount = 0;
   let rateLimited = false;
 
   if (inlineCount === 0 && entries.length > 0) {
     const skipMalIds = options.skipMalIds ?? new Set<number>();
-    const concurrency = Math.max(1, Math.min(8, options.concurrency ?? 5));
-    const delayMs = options.delayMs ?? 80;
-    const maxFetches = Math.max(0, options.maxFetches ?? 60);
+    const concurrency = Math.max(1, Math.min(8, options.concurrency ?? 6));
+    const delayMs = options.delayMs ?? 40;
+    const maxFetches = Math.max(0, options.maxFetches ?? 100);
 
     const targets = entries
       .filter((entry) => !skipMalIds.has(entry.malAnimeId))
@@ -232,6 +233,7 @@ export async function enrichMissingAnimeRelations(
           rateLimited = true;
         } else if (item.rels !== null) {
           item.entry.relatedAnime = item.rels;
+          fetchedMalIds.add(item.entry.malAnimeId);
           fetchedCount += 1;
         }
       }
@@ -242,14 +244,20 @@ export async function enrichMissingAnimeRelations(
     }
   }
 
-  const summaries = computeAllRelationSummaries(entries);
+  // Only include entries whose related_anime was actually retrieved so un-fetched
+  // intermediates aren't falsely treated as franchise roots.
+  const graphInputs =
+    inlineCount > 0 ? entries : entries.filter((entry) => fetchedMalIds.has(entry.malAnimeId));
+  const summaries = computeAllRelationSummaries(graphInputs);
   let resolvedCount = 0;
   for (const entry of entries) {
-    const computed = summaries.get(entry.malAnimeId) ?? null;
-    if (computed !== null) {
-      entry.relationSummary = computed;
+    const wasChecked = inlineCount > 0 || fetchedMalIds.has(entry.malAnimeId);
+    if (wasChecked) {
+      const computed = summaries.get(entry.malAnimeId) ?? null;
+      // Persist "" sentinel for confirmed-standalone entries so future syncs skip them
+      entry.relationSummary = computed ?? "";
     }
-    if (entry.relationSummary !== null) {
+    if (entry.relationSummary && entry.relationSummary.length > 0) {
       resolvedCount += 1;
     }
   }

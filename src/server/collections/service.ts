@@ -80,6 +80,7 @@ export interface AnimeCardDTO {
   source: string | null;
   rating: string | null;
   relationSummary: string | null;
+  relationChecked?: boolean;
 }
 
 export interface RankedCollectionItemDTO {
@@ -336,6 +337,16 @@ const ANIME_CARD_SELECT = {
   relationSummary: true,
 } as const;
 
+type RawAnimeCardRow = Omit<AnimeCardDTO, "relationChecked">;
+
+function toAnimeCardDTO(row: RawAnimeCardRow): AnimeCardDTO {
+  return {
+    ...row,
+    relationSummary: row.relationSummary && row.relationSummary.length > 0 ? row.relationSummary : null,
+    relationChecked: row.relationSummary !== null,
+  };
+}
+
 /**
  * Canonical ordering for ranked collection items shared across dashboard previews,
  * collection detail queries, server-side pagination, and global tier rankings so
@@ -508,7 +519,7 @@ export async function previewMatchingAnime(userId: string, filters: CollectionFi
   return {
     count,
     totalPairs: countTotalPairs(count),
-    sample,
+    sample: sample.map(toAnimeCardDTO),
   };
 }
 
@@ -737,7 +748,7 @@ async function fetchCollectionWithDetails(
 
   const animeById = new Map<string, AnimeCardDTO>();
   for (const item of collection.items) {
-    animeById.set(item.animeEntryId, item.animeEntry);
+    animeById.set(item.animeEntryId, toAnimeCardDTO(item.animeEntry));
   }
 
   const pair = getCurrentPair(sessionState);
@@ -763,7 +774,7 @@ async function fetchCollectionWithDetails(
       wins: item.wins,
       losses: item.losses,
       comparisonCount: item.comparisonCount,
-      anime: item.animeEntry,
+      anime: animeById.get(item.animeEntryId) ?? toAnimeCardDTO(item.animeEntry),
     })),
   };
 }
@@ -848,7 +859,7 @@ export async function getCollectionHistoryDetails(
           wins: item.wins,
           losses: item.losses,
           comparisonCount: item.comparisonCount,
-          anime: item.animeEntry,
+          anime: toAnimeCardDTO(item.animeEntry),
         })),
       };
     }
@@ -968,7 +979,7 @@ export async function getCollectionRankedPage(
         wins: item.wins,
         losses: item.losses,
         comparisonCount: item.comparisonCount,
-        anime: item.animeEntry,
+        anime: toAnimeCardDTO(item.animeEntry),
       });
 
       const topItems = topRaw.map(mapItem);
@@ -1058,7 +1069,7 @@ export async function getCollectionRankedItemsSlice(
         wins: item.wins,
         losses: item.losses,
         comparisonCount: item.comparisonCount,
-        anime: item.animeEntry,
+        anime: toAnimeCardDTO(item.animeEntry),
       }));
 
       const allHistory = historiesMap.get(collectionId) ?? [];
@@ -1620,7 +1631,7 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
           losses: item.losses,
           comparisonCount: item.comparisonCount,
           rankScore: item.rankScore,
-          anime: item.animeEntry,
+          anime: toAnimeCardDTO(item.animeEntry),
         };
       });
 
@@ -1703,7 +1714,7 @@ export async function getEndlessSortingData(
       });
 
       return {
-        animeEntries,
+        animeEntries: animeEntries.map(toAnimeCardDTO),
         collections: mapped,
       };
     }

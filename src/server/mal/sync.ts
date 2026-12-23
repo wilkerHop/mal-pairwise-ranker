@@ -214,12 +214,12 @@ export async function syncUserAnimeList(
     existingEntries.map((entry) => [entry.malAnimeId, entry])
   );
 
-  // Carry forward cached relationSummary for already-enriched entries and fall back to
-  // throttled GET /anime/{id}?fields=related_anime if /users/@me/animelist omitted related_anime.
+  // Carry forward cached relationSummary (including "" confirmed-standalone sentinel)
+  // and fall back to throttled GET /anime/{id}?fields=related_anime if /users/@me/animelist omitted related_anime.
   const cachedRelationIds = new Set<number>();
   for (const entry of scoredEntries) {
     const existing = existingByMalId.get(entry.malAnimeId);
-    if (existing?.relationSummary && entry.relatedAnime.length === 0) {
+    if (existing && existing.relationSummary !== null && entry.relatedAnime.length === 0) {
       entry.relationSummary = existing.relationSummary;
       cachedRelationIds.add(entry.malAnimeId);
     }

@@ -43,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { ThemeToggleButton } from "@/components/layout/theme-toggle-button";
 import { getJapaneseSubtitle } from "@/hooks/use-japanese-title-mode";
+import { useLiveAnimeRelations } from "@/hooks/use-live-anime-relations";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import type {
   AnimeCardDTO,
@@ -97,13 +98,50 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
   const collectionId = initialCollection.id;
 
-  const animeById = useMemo(() => {
+  const baseAnimeById = useMemo(() => {
     const map = new Map<string, AnimeCardDTO>();
     for (const item of initialCollection.items) {
       map.set(item.animeEntryId, item.anime);
     }
     return map;
   }, [initialCollection.items]);
+
+  const upcomingEntryIds = useMemo(() => {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    const end = Math.min(sessionState.pairs.length, sessionState.currentIndex + 3);
+    for (let i = sessionState.currentIndex; i < end; i += 1) {
+      const pair = sessionState.pairs[i];
+      if (!pair) continue;
+      for (const id of [pair.leftId, pair.rightId]) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          ids.push(id);
+        }
+      }
+    }
+    return ids;
+  }, [sessionState.currentIndex, sessionState.pairs]);
+
+  const liveRelationsById = useLiveAnimeRelations(
+    upcomingEntryIds,
+    baseAnimeById,
+    preferences.cardFields.showRelation
+  );
+
+  const animeById = useMemo(() => {
+    if (Object.keys(liveRelationsById).length === 0) {
+      return baseAnimeById;
+    }
+    const map = new Map<string, AnimeCardDTO>(baseAnimeById);
+    for (const [id, relationSummary] of Object.entries(liveRelationsById)) {
+      const existing = map.get(id);
+      if (existing) {
+        map.set(id, { ...existing, relationSummary, relationChecked: true });
+      }
+    }
+    return map;
+  }, [baseAnimeById, liveRelationsById]);
 
   const showToast = useCallback((label: string, color: string) => {
     setActionToast({ label, color });
@@ -1155,7 +1193,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
       {/* Tap-to-Focus Spotlight Card */}
       <AnimeDetailSheet
-        anime={focusedEntry?.anime ?? null}
+        anime={focusedEntry ? (animeById.get(focusedEntry.anime.id) ?? focusedEntry.anime) : null}
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={japaneseTitleMode}
         showRelation={preferences.cardFields.showRelation}
