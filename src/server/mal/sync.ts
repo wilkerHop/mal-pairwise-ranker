@@ -10,6 +10,7 @@ import type {
   MalUserProfile,
   NormalizedAnimeEntry,
 } from "@/lib/mal/schemas";
+import { invalidateUserCache } from "@/server/cache";
 import { ensureBasicRatingCollections } from "@/server/collections/service";
 import { db } from "@/server/db";
 
@@ -300,6 +301,7 @@ export async function syncUserAnimeList(
   });
 
   const { createdCount, refreshedCount } = await ensureBasicRatingCollections(userId);
+  invalidateUserCache(userId);
 
   return {
     syncedCount: scoredEntries.length,
