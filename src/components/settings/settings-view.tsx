@@ -61,6 +61,7 @@ const SAMPLE_PREVIEW_ANIME: AnimeCardDTO = {
   mediaType: "tv",
   source: "manga",
   rating: "pg_13",
+  relationSummary: "Prequel of Frieren: Season 2",
 };
 
 const CARD_PROPERTY_TOGGLES: ReadonlyArray<{
@@ -72,6 +73,12 @@ const CARD_PROPERTY_TOGGLES: ReadonlyArray<{
     key: "showJapaneseTitle",
     label: "Native Japanese Title",
     description: "Display the Kanji or Romaji Japanese subtitle below the English title",
+  },
+  {
+    key: "showRelation",
+    label: "Related Entry Description",
+    description:
+      'Show MAL franchise relation context (e.g. "3rd entry of X", "Prequel of X", "Side story of X")',
   },
   {
     key: "showMalScore",

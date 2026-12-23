@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { BookOpen, Calendar, Clock, Film, Info, Layers, Star, Tv } from "lucide-react";
+import { BookOpen, Calendar, Clock, Film, GitBranch, Info, Layers, Star, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getJapaneseSubtitle, type JapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
 import {
@@ -370,6 +370,16 @@ export function AnimeComparisonCard({
                   data-testid={`card-${side}-title-ja`}
                 >
                   {japaneseTitle}
+                </p>
+              ) : null}
+              {displayFields.showRelation && anime.relationSummary ? (
+                <p
+                  className="inline-flex max-w-full items-center gap-1 truncate rounded-[2px] border border-black bg-[#F4F0EA] px-1 py-0.5 font-mono text-[8px] font-bold text-black sm:text-[9px] md:px-1.5 md:text-[11px]"
+                  data-testid={`card-${side}-relation`}
+                  title={anime.relationSummary}
+                >
+                  <GitBranch className="h-2.5 w-2.5 shrink-0 md:h-3 md:w-3" />
+                  <span className="truncate">{anime.relationSummary}</span>
                 </p>
               ) : null}
             </div>

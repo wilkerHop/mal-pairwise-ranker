@@ -6,6 +6,7 @@ export type JapaneseTitleMode = "kanji" | "romaji";
 
 export interface CardDisplayPreferences {
   showJapaneseTitle: boolean;
+  showRelation: boolean;
   showMalScore: boolean;
   showSeason: boolean;
   showMediaType: boolean;
@@ -27,6 +28,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   showStrengthBorder: true,
   cardFields: {
     showJapaneseTitle: true,
+    showRelation: true,
     showMalScore: true,
     showSeason: true,
     showMediaType: true,
@@ -71,6 +73,8 @@ function parsePreferences(): UserPreferences {
         cardFields: {
           showJapaneseTitle:
             parsed.cardFields?.showJapaneseTitle ?? DEFAULT_USER_PREFERENCES.cardFields.showJapaneseTitle,
+          showRelation:
+            parsed.cardFields?.showRelation ?? DEFAULT_USER_PREFERENCES.cardFields.showRelation,
           showMalScore:
             parsed.cardFields?.showMalScore ?? DEFAULT_USER_PREFERENCES.cardFields.showMalScore,
           showSeason:

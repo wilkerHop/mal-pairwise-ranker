@@ -34,10 +34,11 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   await expect(page.getByTestId("pairwise-arena")).toBeVisible();
   await expect(page.getByTestId("progress-text")).toHaveText("0 / 3 pairs completed");
 
-  // Verify required card metadata (EN title, JP title, released season)
+  // Verify required card metadata (EN title, JP title, released season, relation description)
   await expect(page.getByTestId("card-left-title-en")).not.toBeEmpty();
   await expect(page.getByTestId("card-left-title-ja")).not.toBeEmpty();
   await expect(page.getByTestId("card-left-season")).toContainText(/\b(Winter|Spring|Summer|Fall) \d{4}\b/);
+  await expect(page.getByTestId("card-left-relation")).not.toBeEmpty();
 
   // 2. Test keyboard shortcut ArrowLeft + Undo with Z
   await page.keyboard.press("ArrowLeft");

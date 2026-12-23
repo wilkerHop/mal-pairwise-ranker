@@ -1,5 +1,6 @@
 import { getServerEnv } from "@/lib/env";
 import {
+  enrichMissingAnimeRelations,
   fetchAllScoredAnime,
   refreshMalAccessToken,
   type FetchLike,
@@ -38,6 +39,7 @@ interface ExistingAnimeSnapshot {
   mediaType: string | null;
   source: string | null;
   rating: string | null;
+  relationSummary: string | null;
 }
 
 function stringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -71,6 +73,7 @@ function hasAnimeEntryChanged(
     existing.mediaType !== incoming.mediaType ||
     existing.source !== incoming.source ||
     existing.rating !== incoming.rating ||
+    existing.relationSummary !== incoming.relationSummary ||
     !stringArraysEqual(existing.studios, incoming.studios) ||
     !stringArraysEqual(existing.genres, incoming.genres)
   );
@@ -203,12 +206,36 @@ export async function syncUserAnimeList(
       mediaType: true,
       source: true,
       rating: true,
+      relationSummary: true,
     },
   });
 
   const existingByMalId = new Map<number, ExistingAnimeSnapshot>(
     existingEntries.map((entry) => [entry.malAnimeId, entry])
   );
+
+  // Carry forward cached relationSummary (including "" confirmed-standalone sentinel)
+  // and fall back to throttled GET /anime/{id}?fields=related_anime if /users/@me/animelist omitted related_anime.
+  const cachedRelationIds = new Set<number>();
+  for (const entry of scoredEntries) {
+    const existing = existingByMalId.get(entry.malAnimeId);
+    if (existing && existing.relationSummary !== null && entry.relatedAnime.length === 0) {
+      entry.relationSummary = existing.relationSummary;
+      cachedRelationIds.add(entry.malAnimeId);
+    }
+  }
+
+  const relationStats = await enrichMissingAnimeRelations(
+    accessToken,
+    scoredEntries,
+    { skipMalIds: cachedRelationIds },
+    fetchImpl
+  );
+  if (scoredEntries.length > 0 && relationStats.inlineCount === 0) {
+    console.info(
+      `[mal-sync] /users/@me/animelist omitted related_anime; enriched ${relationStats.fetchedCount} entries via /anime/{id} (resolved=${relationStats.resolvedCount}, missing=${relationStats.missingCount}, rateLimited=${relationStats.rateLimited})`
+    );
+  }
 
   const toCreate: NormalizedAnimeEntry[] = [];
   const toUpdate: Array<{ id: string; entry: NormalizedAnimeEntry }> = [];
@@ -250,6 +277,7 @@ export async function syncUserAnimeList(
           mediaType: entry.mediaType,
           source: entry.source,
           rating: entry.rating,
+          relationSummary: entry.relationSummary,
           syncedAt,
         })),
         skipDuplicates: true,
@@ -279,6 +307,7 @@ export async function syncUserAnimeList(
               mediaType: entry.mediaType,
               source: entry.source,
               rating: entry.rating,
+              relationSummary: entry.relationSummary,
               syncedAt,
             },
           })

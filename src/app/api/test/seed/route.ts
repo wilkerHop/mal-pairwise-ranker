@@ -40,6 +40,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "visual_novel",
     rating: "pg_13",
+    relationSummary: "Prequel of Steins;Gate 0",
   },
   {
     malAnimeId: 1,
@@ -59,6 +60,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "original",
     rating: "r",
+    relationSummary: "Main story of Cowboy Bebop: Knockin' on Heaven's Door",
   },
   {
     malAnimeId: 13601,
@@ -78,6 +80,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "original",
     rating: "r",
+    relationSummary: "Prequel of Psycho-Pass 2",
   },
   {
     malAnimeId: 1535,
@@ -116,6 +119,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "web_manga",
     rating: "r",
+    relationSummary: "Prequel of One Punch Man Season 2",
   },
   {
     malAnimeId: 52991,
@@ -261,6 +265,7 @@ export async function POST(request: NextRequest) {
     mediaType: string;
     source: string;
     rating: string;
+    relationSummary?: string | null;
   }> = includeExtended ? [...SAMPLE_ANIME, ...EXTENDED_SAMPLE_ANIME] : [...SAMPLE_ANIME];
 
   if (seedManyTiers) {
@@ -337,6 +342,7 @@ export async function POST(request: NextRequest) {
       mediaType: anime.mediaType,
       source: anime.source,
       rating: anime.rating,
+      relationSummary: anime.relationSummary ?? "",
       syncedAt: now,
     })),
   });

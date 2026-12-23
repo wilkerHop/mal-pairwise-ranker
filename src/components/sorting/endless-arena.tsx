@@ -37,6 +37,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { useLiveAnimeRelations } from "@/hooks/use-live-anime-relations";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import type {
   AnimeCardDTO,
@@ -89,7 +90,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
   const pendingOpsByCollectionRef = useRef<Map<string, SortingOperation[]>>(new Map());
   const inFlightPromiseRef = useRef<Promise<boolean> | null>(null);
 
-  const animeById = useMemo(() => {
+  const baseAnimeById = useMemo(() => {
     const map = new Map<string, AnimeCardDTO>();
     for (const entry of initialData.animeEntries) {
       map.set(entry.id, entry);
@@ -247,6 +248,58 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     () => (activeSession ? getProgress(activeSession) : null),
     [activeSession]
   );
+
+  const upcomingEntryIds = useMemo(() => {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    const simulated = candidates.map((c) => ({ ...c }));
+    const cursorByCol = new Map<string, number>();
+    for (const col of initialData.collections) {
+      cursorByCol.set(col.id, sessionsById[col.id]?.currentIndex ?? 0);
+    }
+
+    for (let step = 0; step < 3; step += 1) {
+      const nextCand = pickNextEndlessCollection(simulated, lockedCollectionId);
+      if (!nextCand) break;
+      const session = sessionsById[nextCand.id];
+      const idx = cursorByCol.get(nextCand.id) ?? 0;
+      const pair = session?.pairs[idx];
+      if (pair) {
+        for (const id of [pair.leftId, pair.rightId]) {
+          if (!seen.has(id)) {
+            seen.add(id);
+            ids.push(id);
+          }
+        }
+      }
+      cursorByCol.set(nextCand.id, idx + 1);
+      const simEntry = simulated.find((c) => c.id === nextCand.id);
+      if (simEntry) {
+        simEntry.completedPairs += 1;
+      }
+    }
+    return ids;
+  }, [candidates, initialData.collections, lockedCollectionId, sessionsById]);
+
+  const liveRelationsById = useLiveAnimeRelations(
+    upcomingEntryIds,
+    baseAnimeById,
+    preferences.cardFields.showRelation
+  );
+
+  const animeById = useMemo(() => {
+    if (Object.keys(liveRelationsById).length === 0) {
+      return baseAnimeById;
+    }
+    const map = new Map<string, AnimeCardDTO>(baseAnimeById);
+    for (const [id, relationSummary] of Object.entries(liveRelationsById)) {
+      const existing = map.get(id);
+      if (existing) {
+        map.set(id, { ...existing, relationSummary, relationChecked: true });
+      }
+    }
+    return map;
+  }, [baseAnimeById, liveRelationsById]);
 
   const currentPair = useMemo(() => {
     if (!activeSession) return null;
@@ -851,9 +904,10 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
 
       {/* Tap-to-Focus Spotlight Card (rendered outside active flex layout) */}
       <AnimeDetailSheet
-        anime={focusedEntry?.anime ?? null}
+        anime={focusedEntry ? (animeById.get(focusedEntry.anime.id) ?? focusedEntry.anime) : null}
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={preferences.japaneseTitleMode}
+        showRelation={preferences.cardFields.showRelation}
         onClose={() => setFocusedEntry(null)}
         onPickWinner={handleSelectWinner}
       />

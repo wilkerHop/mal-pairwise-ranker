@@ -38,7 +38,7 @@ A zero-cost, full-stack web application that lets MyAnimeList (MAL) users manual
 
 ## Deploying to Vercel (Zero-Cost Production)
 1. **Database (Supabase PostgreSQL):**
-   - Push your schema once against the production database: `npm run db:push`.
+   - Push the Prisma schema against the production database before deploying any release with schema changes: `npm run db:push` (or apply the idempotent SQL scripts in `prisma/sql/`).
    - In Vercel Project Settings → Environment Variables, set:
      - `DATABASE_URL` — Supabase **Transaction Pooler** connection string (`port 6543` with `?pgbouncer=true`)
      - `DIRECT_URL` — Supabase **Direct** connection string (`port 5432`)

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  enrichMissingAnimeRelations,
   exchangeCodeForTokens,
   fetchAllScoredAnime,
   fetchMalUserProfile,
@@ -173,5 +174,124 @@ describe("MAL API v2 client", () => {
     expect(frieren.posterUrl).toBe("https://cdn.myanimelist.net/frieren.jpg");
     expect(frieren.season).toBe("Fall");
     expect(frieren.seasonYear).toBe(2023);
+  });
+
+  it("falls back to GET /anime/{id}?fields=related_anime when animelist omits related_anime and respects skipMalIds and 429 limits", async () => {
+    const entries = [
+      {
+        malAnimeId: 1,
+        titleMain: "Mob Psycho 100",
+        titleEn: "Mob Psycho 100",
+        titleJa: "モブサイコ100",
+        posterUrl: null,
+        season: "Summer" as const,
+        seasonYear: 2016,
+        studios: ["Bones"],
+        genres: ["Action"],
+        malScore: 9,
+        malStatus: "completed",
+        meanScore: 8.5,
+        numEpisodes: 12,
+        averageEpisodeDuration: 1440,
+        mediaType: "tv",
+        source: "web_manga",
+        rating: "pg_13",
+        relatedAnime: [],
+        relationSummary: null,
+      },
+      {
+        malAnimeId: 2,
+        titleMain: "Mob Psycho 100 II",
+        titleEn: "Mob Psycho 100 II",
+        titleJa: "モブサイコ100 II",
+        posterUrl: null,
+        season: "Winter" as const,
+        seasonYear: 2019,
+        studios: ["Bones"],
+        genres: ["Action"],
+        malScore: 9,
+        malStatus: "completed",
+        meanScore: 8.8,
+        numEpisodes: 13,
+        averageEpisodeDuration: 1440,
+        mediaType: "tv",
+        source: "web_manga",
+        rating: "pg_13",
+        relatedAnime: [],
+        relationSummary: null,
+      },
+      {
+        malAnimeId: 3,
+        titleMain: "Already Cached",
+        titleEn: "Already Cached",
+        titleJa: "Already Cached",
+        posterUrl: null,
+        season: null,
+        seasonYear: null,
+        studios: [],
+        genres: [],
+        malScore: 8,
+        malStatus: "completed",
+        meanScore: 8.0,
+        numEpisodes: 12,
+        averageEpisodeDuration: 1440,
+        mediaType: "tv",
+        source: "manga",
+        rating: "pg_13",
+        relatedAnime: [],
+        relationSummary: "Side story of Cached Root",
+      },
+    ];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/anime/1?")) {
+        return mockJsonResponse({
+          id: 1,
+          related_anime: [
+            { node: { id: 2, title: "Mob Psycho 100 II" }, relation_type: "sequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/2?")) {
+        return mockJsonResponse({
+          id: 2,
+          related_anime: [
+            { node: { id: 1, title: "Mob Psycho 100" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      return new Response("Too Many Requests", { status: 429 });
+    });
+
+    const stats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      entries,
+      { skipMalIds: new Set([3]), concurrency: 2, delayMs: 0 },
+      fetchMock
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(stats.inlineCount).toBe(0);
+    expect(stats.fetchedCount).toBe(2);
+    expect(stats.resolvedCount).toBe(3);
+    expect(stats.rateLimited).toBe(false);
+    expect(entries[0]!.relationSummary).toBe("Prequel of Mob Psycho 100 II");
+    expect(entries[1]!.relationSummary).toBe("2nd entry of Mob Psycho 100");
+    expect(entries[2]!.relationSummary).toBe("Side story of Cached Root");
+
+    // Verify 429 rate-limit stops cleanly without throwing
+    const rateLimitedEntry = { ...entries[0]!, malAnimeId: 99, relatedAnime: [], relationSummary: null };
+    const rateLimitMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("Rate Limited", { status: 429 }));
+    const rlStats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      [rateLimitedEntry],
+      { concurrency: 1, delayMs: 0 },
+      rateLimitMock
+    );
+    expect(rlStats.rateLimited).toBe(true);
+    expect(rlStats.fetchedCount).toBe(0);
   });
 });

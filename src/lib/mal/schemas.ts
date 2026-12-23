@@ -3,6 +3,12 @@ import { z } from "zod";
 export const ANIME_SEASONS = ["Winter", "Spring", "Summer", "Fall"] as const;
 export type AnimeSeason = (typeof ANIME_SEASONS)[number];
 
+export interface MalRelatedAnimeRef {
+  readonly malAnimeId: number;
+  readonly title: string;
+  readonly relationType: string;
+}
+
 export const malTokenResponseSchema = z.object({
   token_type: z.string(),
   expires_in: z.number().int().positive(),
@@ -23,6 +29,20 @@ export type MalUserProfile = z.infer<typeof malUserProfileSchema>;
 const malNamedEntitySchema = z.object({
   id: z.number().int(),
   name: z.string().min(1),
+});
+
+export const malRelatedAnimeSchema = z.object({
+  node: z.object({
+    id: z.number().int().positive(),
+    title: z.string().min(1),
+  }),
+  relation_type: z.string().min(1),
+  relation_type_formatted: z.string().optional(),
+});
+
+export const malAnimeRelationsResponseSchema = z.object({
+  id: z.number().int().positive().optional(),
+  related_anime: z.array(malRelatedAnimeSchema).optional(),
 });
 
 const malAnimeNodeSchema = z.object({
@@ -55,6 +75,7 @@ const malAnimeNodeSchema = z.object({
   media_type: z.string().optional().nullable(),
   source: z.string().optional().nullable(),
   rating: z.string().optional().nullable(),
+  related_anime: z.array(malRelatedAnimeSchema).optional(),
 });
 
 const malListStatusSchema = z.object({
@@ -99,6 +120,8 @@ export interface NormalizedAnimeEntry {
   mediaType: string | null;
   source: string | null;
   rating: string | null;
+  relatedAnime: MalRelatedAnimeRef[];
+  relationSummary: string | null;
 }
 
 const SEASON_MAP: Record<"winter" | "spring" | "summer" | "fall", AnimeSeason> = {
@@ -146,6 +169,12 @@ export function normalizeScoredMalEntries(
       mediaType: node.media_type ?? null,
       source: node.source ?? null,
       rating: node.rating ?? null,
+      relatedAnime: (node.related_anime ?? []).map((rel) => ({
+        malAnimeId: rel.node.id,
+        title: rel.node.title,
+        relationType: rel.relation_type,
+      })),
+      relationSummary: null,
     });
   }
 
