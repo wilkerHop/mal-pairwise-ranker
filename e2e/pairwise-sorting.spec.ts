@@ -85,6 +85,13 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   await pickStep(true, 3);
 
   await expect(page.getByTestId("sorting-complete")).toBeVisible();
+  // Verify Undo Last Choice works from the completion screen too
+  await expect(page.getByTestId("complete-undo-button")).toBeVisible();
+  await page.getByTestId("complete-undo-button").click();
+  await expect(page.getByTestId("progress-text")).toHaveText("2 / 3 pairs completed");
+  await pickStep(true, 3);
+
+  await expect(page.getByTestId("sorting-complete")).toBeVisible();
   await page.getByRole("button", { name: /View Full Ranked List/i }).click();
   await expect(page).toHaveURL(new RegExp(`/collections/${colA.id}$`));
 

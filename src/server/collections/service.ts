@@ -327,6 +327,18 @@ const ANIME_CARD_SELECT = {
   rating: true,
 } as const;
 
+/**
+ * Canonical ordering for ranked collection items shared across dashboard previews,
+ * collection detail queries, server-side pagination, and global tier rankings so
+ * optimistic and server-rendered topPosters always agree.
+ */
+const RANKED_ITEM_ORDER_BY: Prisma.CollectionItemOrderByWithRelationInput[] = [
+  { rankPosition: { sort: "asc", nulls: "last" } },
+  { rankScore: "desc" },
+  { animeEntry: { meanScore: { sort: "desc", nulls: "last" } } },
+  { animeEntry: { titleEn: "asc" } },
+];
+
 async function getUserExcludeHentai(
   userId: string,
   override?: boolean
@@ -499,12 +511,7 @@ export async function listUserCollections(userId: string): Promise<CollectionSum
       },
       items: {
         take: 3,
-        orderBy: [
-          { rankPosition: { sort: "asc", nulls: "last" } },
-          { rankScore: "desc" },
-          { animeEntry: { meanScore: { sort: "desc", nulls: "last" } } },
-          { animeEntry: { titleEn: "asc" } },
-        ],
+        orderBy: RANKED_ITEM_ORDER_BY,
         select: {
           animeEntry: {
             select: {
@@ -695,11 +702,7 @@ export async function getCollectionWithDetails(
             select: ANIME_CARD_SELECT,
           },
         },
-        orderBy: [
-          { rankPosition: { sort: "asc", nulls: "last" } },
-          { rankScore: "desc" },
-          { animeEntry: { titleEn: "asc" } },
-        ],
+        orderBy: RANKED_ITEM_ORDER_BY,
       },
     },
   });
@@ -772,11 +775,7 @@ export async function getCollectionHistoryDetails(
               select: ANIME_CARD_SELECT,
             },
           },
-          orderBy: [
-            { rankPosition: { sort: "asc", nulls: "last" } },
-            { rankScore: "desc" },
-            { animeEntry: { titleEn: "asc" } },
-          ],
+          orderBy: RANKED_ITEM_ORDER_BY,
         },
       },
     }),
@@ -820,12 +819,6 @@ export async function getCollectionHistoryDetails(
     })),
   };
 }
-
-const RANKED_ITEM_ORDER_BY: Prisma.CollectionItemOrderByWithRelationInput[] = [
-  { rankPosition: { sort: "asc", nulls: "last" } },
-  { rankScore: "desc" },
-  { animeEntry: { titleEn: "asc" } },
-];
 
 async function buildScopedHistoryAndOpponents(
   allHistory: readonly ComparisonRecord[],
@@ -1481,12 +1474,7 @@ export async function getGlobalTierRankings(userId: string): Promise<GlobalRatin
             select: ANIME_CARD_SELECT,
           },
         },
-        orderBy: [
-          { rankPosition: { sort: "asc", nulls: "last" } },
-          { rankScore: "desc" },
-          { animeEntry: { meanScore: { sort: "desc", nulls: "last" } } },
-          { animeEntry: { titleEn: "asc" } },
-        ],
+        orderBy: RANKED_ITEM_ORDER_BY,
       },
     },
   });

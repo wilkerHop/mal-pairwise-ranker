@@ -483,7 +483,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
       className={
         isSortingActive
           ? "grid h-full min-h-0 w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 md:flex md:h-auto md:flex-col md:gap-5"
-          : "w-full min-w-0 max-w-full space-y-6"
+          : "h-full min-h-0 w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2 md:h-auto md:overflow-visible md:py-0"
       }
     >
       {/* Top Rate-Lock + Progress Panel */}
@@ -617,19 +617,24 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
             <Progress value={activeProgress.percent} className="h-2.5 md:h-4" />
           </div>
         ) : null}
-      </section>
 
-      {error ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FF2E93] px-3 py-1.5 font-mono text-xs font-bold text-white"
-        >
-          <span className="truncate">{error}</span>
-          <Button variant="default" size="sm" onClick={() => void flushQueues()}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FF2E93] px-2.5 py-1.5 font-mono text-[11px] font-bold text-white"
+          >
+            <span className="min-w-0 flex-1 truncate">{error}</span>
+            <Button
+              variant="default"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-[10px]"
+              onClick={() => void flushQueues()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
+      </section>
 
       {/* Side-by-Side Floating Cards Stage with 4-Way Swipe */}
       {isSortingActive && activeCollection && currentPair ? (
@@ -815,6 +820,17 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap justify-center gap-3">
+            {canUndo ? (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleUndo}
+                data-testid="endless-complete-undo-button"
+              >
+                <Undo2 className="h-4 w-4" />
+                Undo Last Choice
+              </Button>
+            ) : null}
             {lockedCollectionId ? (
               <Button onClick={() => setLockedCollectionId(null)}>
                 <InfinityIcon className="h-4 w-4" />

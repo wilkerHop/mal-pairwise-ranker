@@ -201,6 +201,17 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     await expect(page.getByTestId("progress-text")).toHaveText("2 / 6 pairs completed");
     await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync-state", "saved");
 
+    // 4b. Mobile tools drawer exposes JP title toggle, Edit History overlay, and Constellation on 360px
+    await page.getByTestId("mobile-arena-tools-toggle").click();
+    await expect(page.getByTestId("mobile-arena-tools-panel")).toBeVisible();
+    await expect(page.getByTestId("mobile-toggle-jp-title-mode")).toBeVisible();
+    await expect(page.getByTestId("mobile-constellation-button")).toBeVisible();
+    await page.getByTestId("mobile-edit-history-toggle").click();
+    await expect(page.getByTestId("edit-history-panel")).toBeVisible();
+    await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /sort edit history modal");
+    await page.getByRole("button", { name: "Close edit history" }).click();
+    await expect(page.getByTestId("edit-history-panel")).toBeHidden();
+
     // 5. Verify expanded Inspect drawer + Floating Undo Flip on /rankings at 360px
     await page.goto("/rankings");
     await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /rankings");

@@ -88,7 +88,8 @@ const CARD_PROPERTY_TOGGLES: ReadonlyArray<{
   {
     key: "showSource",
     label: "Adapted Source",
-    description: "Show original source material (Manga, Light Novel, Original, etc.)",
+    description:
+      "Show original source material on desktop cards and in the mobile Tap-to-Focus Spotlight view",
   },
   {
     key: "showEpisodes",
@@ -103,12 +104,14 @@ const CARD_PROPERTY_TOGGLES: ReadonlyArray<{
   {
     key: "showStudios",
     label: "Studios",
-    description: "Show animation studio pills",
+    description:
+      "Show animation studio pills on desktop cards and in the mobile Tap-to-Focus Spotlight view",
   },
   {
     key: "showGenres",
     label: "Genres & Themes",
-    description: "Show genre/theme badges",
+    description:
+      "Show genre/theme badges on desktop cards and in the mobile Tap-to-Focus Spotlight view",
   },
 ];
 

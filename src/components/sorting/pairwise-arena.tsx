@@ -18,9 +18,11 @@ import {
   Loader2,
   RotateCcw,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Trophy,
   Undo2,
+  X,
 } from "lucide-react";
 import {
   computeRankings,
@@ -73,6 +75,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   const [resetting, setResetting] = useState(false);
   const [navigating, setNavigating] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showMobileTools, setShowMobileTools] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [focusedEntry, setFocusedEntry] = useState<{
@@ -451,7 +454,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   const isSortingActive = Boolean(currentPair && !progress.isCompleted);
 
   const { swipeState, wasRecentSwipe, handlers: swipeHandlers } = useArenaSwipe({
-    enabled: isSortingActive && !resetting && focusedEntry == null,
+    enabled: isSortingActive && !resetting && focusedEntry == null && !showHistory,
     canUndo,
     canSkip,
     onSwipeLeft: () => {
@@ -466,6 +469,13 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (showHistory) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setShowHistory(false);
+        }
+        return;
+      }
       if (resetting || focusedEntry != null || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
@@ -505,6 +515,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     handleSkip,
     handleUndo,
     resetting,
+    showHistory,
   ]);
 
   const stageTranslateX = swipeState.active
@@ -609,6 +620,18 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               <span>Endless</span>
             </Button>
 
+            <Button
+              variant={showMobileTools ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => setShowMobileTools((prev) => !prev)}
+              aria-expanded={showMobileTools}
+              aria-label="More sorting tools"
+              data-testid="mobile-arena-tools-toggle"
+              className="h-7 shrink-0 px-2 text-[10px] md:hidden"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+            </Button>
+
             <div className="hidden items-center gap-2 md:flex">
               <Button
                 variant="outline"
@@ -678,92 +701,68 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </div>
           <Progress value={progress.percent} className="h-2.5 md:h-4" />
         </section>
+
+        {/* Mobile Tools Strip (Kanji/Romaji, Edit History, Constellation) */}
+        {showMobileTools ? (
+          <div
+            data-testid="mobile-arena-tools-panel"
+            className="flex flex-wrap items-center gap-1.5 border-t-2 border-black pt-1.5 md:hidden"
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleJapaneseTitleMode}
+              data-testid="mobile-toggle-jp-title-mode"
+              className="h-8 px-2.5 text-[10px]"
+            >
+              <Languages className="h-3.5 w-3.5" />
+              {japaneseTitleMode === "kanji" ? "日本語" : "Romaji"}
+            </Button>
+            <Button
+              variant={showHistory ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                setShowHistory(true);
+                setShowMobileTools(false);
+              }}
+              disabled={!canUndo}
+              data-testid="mobile-edit-history-toggle"
+              className="h-8 px-2.5 text-[10px]"
+            >
+              <History className="h-3.5 w-3.5" />
+              Edit ({sessionState.history.length})
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleNavigate(`/collections/${collectionId}/constellation`)}
+              disabled={navigating}
+              data-testid="mobile-constellation-button"
+              className="h-8 px-2.5 text-[10px]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Constellation
+            </Button>
+          </div>
+        ) : null}
+
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FF2E93] px-2.5 py-1.5 font-mono text-[11px] font-bold text-white"
+          >
+            <span className="min-w-0 flex-1 truncate">{error}</span>
+            <Button
+              variant="default"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-[10px]"
+              onClick={() => void flushQueue()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
       </header>
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-[2px] border-2 border-black bg-[#FF2E93] px-3 py-2 font-mono text-xs font-bold text-white shadow-[3px_3px_0px_#000000]"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {/* Edit History Drawer (Desktop) */}
-      {showHistory && sessionState.history.length > 0 ? (
-        <Card data-testid="edit-history-panel">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4" />
-                Edit Past Comparisons ({sessionState.history.length})
-              </CardTitle>
-              <CardDescription>
-                Click either title or Flip Winner to revise any past decision.
-              </CardDescription>
-            </div>
-            <Input
-              value={historySearch}
-              onChange={(e) => setHistorySearch(e.target.value)}
-              placeholder="Filter comparisons..."
-              className="h-9 w-56 text-xs"
-            />
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-              {filteredHistory.map(({ historyIndex, left, right, winnerId }) => {
-                const flippedWinnerId = winnerId === left.id ? right.id : left.id;
-                return (
-                  <div
-                    key={historyIndex}
-                    data-testid={`history-row-${historyIndex}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-3 py-2 text-xs"
-                  >
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-[#3F3F46]">
-                        #{historyIndex + 1}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleEditComparison(historyIndex, left.id)}
-                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
-                          winnerId === left.id
-                            ? "border-black bg-[#A3E635] text-black"
-                            : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
-                        }`}
-                      >
-                        {left.titleEn}
-                      </button>
-                      <span className="font-display text-[11px] text-[#FF2E93]">VS</span>
-                      <button
-                        type="button"
-                        onClick={() => handleEditComparison(historyIndex, right.id)}
-                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
-                          winnerId === right.id
-                            ? "border-black bg-[#A3E635] text-black"
-                            : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
-                        }`}
-                      >
-                        {right.titleEn}
-                      </button>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 px-2 text-[11px]"
-                      onClick={() => handleEditComparison(historyIndex, flippedWinnerId)}
-                    >
-                      <ArrowLeftRight className="h-3.5 w-3.5" />
-                      Flip
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {/* Side-by-Side Floating Cards Stage with 4-Way Swipe Gestures */}
       {isSortingActive && currentPair ? (
@@ -1024,6 +1023,19 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
             ) : null}
 
             <div className="flex flex-wrap items-center justify-center gap-3">
+              {canUndo ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="lg"
+                  onClick={handleUndo}
+                  disabled={resetting}
+                  data-testid="complete-undo-button"
+                >
+                  <Undo2 className="h-4 w-4" />
+                  Undo Last Choice
+                </Button>
+              ) : null}
               <Button
                 size="lg"
                 onClick={() => void handleNavigate(`/collections/${collectionId}`)}
@@ -1040,6 +1052,101 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </CardContent>
         </Card>
       )}
+
+      {/* Edit History Overlay Modal (keeps active 3-row mobile grid strictly zero-scroll) */}
+      {showHistory && sessionState.history.length > 0 ? (
+        <div
+          onClick={() => setShowHistory(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 backdrop-blur-[2px] sm:p-5"
+        >
+          <Card
+            onClick={(e) => e.stopPropagation()}
+            data-testid="edit-history-panel"
+            className="flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden"
+          >
+            <CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-b-2 border-black bg-[#FFE600] pb-3">
+              <div className="min-w-0">
+                <CardTitle className="flex items-center gap-2 text-sm sm:text-base">
+                  <History className="h-4 w-4 shrink-0" />
+                  Edit Past Comparisons ({sessionState.history.length})
+                </CardTitle>
+                <CardDescription className="text-xs text-black/80">
+                  Click either title or Flip to revise any past decision.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Close edit history"
+                onClick={() => setShowHistory(false)}
+                className="h-8 w-8 shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+              <Input
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                placeholder="Filter comparisons..."
+                className="h-9 w-full shrink-0 text-xs"
+              />
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                {filteredHistory.map(({ historyIndex, left, right, winnerId }) => {
+                  const flippedWinnerId = winnerId === left.id ? right.id : left.id;
+                  return (
+                    <div
+                      key={historyIndex}
+                      data-testid={`history-row-${historyIndex}`}
+                      className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-2.5 py-2 text-xs"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-bold text-[#3F3F46]">
+                          #{historyIndex + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleEditComparison(historyIndex, left.id)}
+                          className={`max-w-full truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
+                            winnerId === left.id
+                              ? "border-black bg-[#A3E635] text-black"
+                              : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
+                          }`}
+                        >
+                          {left.titleEn}
+                        </button>
+                        <span className="font-display text-[11px] text-[#FF2E93]">VS</span>
+                        <button
+                          type="button"
+                          onClick={() => handleEditComparison(historyIndex, right.id)}
+                          className={`max-w-full truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
+                            winnerId === right.id
+                              ? "border-black bg-[#A3E635] text-black"
+                              : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
+                          }`}
+                        >
+                          {right.titleEn}
+                        </button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 shrink-0 px-2 text-[11px]"
+                        onClick={() => handleEditComparison(historyIndex, flippedWinnerId)}
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                        Flip
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
 
       {/* Tap-to-Focus Spotlight Card */}
       <AnimeDetailSheet

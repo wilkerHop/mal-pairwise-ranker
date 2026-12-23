@@ -62,6 +62,8 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                 <Link
                   key={href}
                   href={href}
+                  aria-label={label}
+                  aria-current={active ? "page" : undefined}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-3 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 ${
                     active
                       ? "border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
@@ -118,6 +120,8 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                 <Link
                   key={href}
                   href={href}
+                  aria-label={label}
+                  aria-current={active ? "page" : undefined}
                   className={`flex flex-col items-center justify-center gap-0.5 px-1 font-mono text-[9px] font-bold uppercase tracking-tight transition-colors ${
                     active ? "bg-[#FFE600] text-black" : "bg-white text-[#3F3F46] active:bg-[#00F0FF]"
                   }`}
