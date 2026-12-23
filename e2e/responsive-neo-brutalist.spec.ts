@@ -98,6 +98,23 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     expect(rightBox).not.toBeNull();
     expect(leftBox!.x + leftBox!.width).toBeLessThan(rightBox!.x);
 
+    // Verify desktop Details/Inspect button stays strictly inside the floating visual card frame
+    const frameBox = (await page.getByTestId("card-left-frame").boundingBox())!;
+    const inspectBtn = page.getByTestId("card-left-inspect");
+    await expect(inspectBtn).toBeVisible();
+    const inspectBox = (await inspectBtn.boundingBox())!;
+    expect(inspectBox.x).toBeGreaterThanOrEqual(frameBox.x);
+    expect(inspectBox.y).toBeGreaterThanOrEqual(frameBox.y);
+    expect(inspectBox.x + inspectBox.width).toBeLessThanOrEqual(frameBox.x + frameBox.width + 1);
+    expect(inspectBox.y + inspectBox.height).toBeLessThanOrEqual(frameBox.y + frameBox.height + 1);
+
+    // Clicking the Details button opens the Spotlight Focus Card without picking the card
+    await inspectBtn.click({ force: true });
+    await expect(page.getByTestId("anime-detail-sheet")).toBeVisible();
+    await page.getByTestId("detail-sheet-close").click();
+    await expect(page.getByTestId("anime-detail-sheet")).toBeHidden();
+    await expect(page.getByTestId("progress-text")).toHaveText("0 / 6 pairs completed");
+
     for (const route of [
       "/",
       "/dashboard",
