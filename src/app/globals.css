@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@theme inline {
+@theme {
   --color-background: #F4F0EA;
   --color-foreground: #000000;
   --color-card: #FFFFFF;
@@ -17,15 +17,19 @@
   --color-destructive-foreground: #FFFFFF;
   --color-border: #000000;
   --color-ring: #000000;
+}
 
+@theme inline {
   --font-display: var(--font-display), "Archivo Black", Impact, sans-serif;
   --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono), "Space Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-* {
-  border-color: #000000;
-  box-sizing: border-box;
+@layer base {
+  * {
+    border-color: var(--color-border);
+    box-sizing: border-box;
+  }
 }
 
 html,
@@ -240,10 +244,6 @@ html.dark {
   --color-muted-foreground: #C4C4D4;
   --color-border: #E4DFD5;
   --color-ring: #FFE600;
-}
-
-html.dark * {
-  border-color: #E4DFD5;
 }
 
 html.dark body {

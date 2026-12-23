@@ -42,11 +42,30 @@ test("dark mode toggle works anytime across desktop & mobile, persists across re
   expect(contrastMetrics.promptBg).toBe("rgb(255, 230, 0)");
   expect(contrastMetrics.promptText).toBe("rgb(9, 9, 11)");
 
-  // Persists across navigation and hard reload
+  // Persists across navigation and hard reload with zero light-mode flash
+  await page.addInitScript(() => {
+    const win = window as unknown as { __darkRemovedDuringLoad?: boolean };
+    win.__darkRemovedDuringLoad = false;
+    const observer = new MutationObserver(() => {
+      if (!document.documentElement.classList.contains("dark")) {
+        win.__darkRemovedDuringLoad = true;
+      }
+    });
+    if (document.documentElement) {
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class"],
+      });
+    }
+  });
   await page.goto("/rankings");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  const flashedLight = await page.evaluate(
+    () => (window as unknown as { __darkRemovedDuringLoad?: boolean }).__darkRemovedDuringLoad
+  );
+  expect(flashedLight).toBe(false);
 
   // Accessible on mobile (360x800) inside single-collection sorting arena where navbar is hidden
   await page.setViewportSize({ width: 360, height: 800 });
