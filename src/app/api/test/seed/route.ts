@@ -8,6 +8,7 @@ import {
 import { getServerEnv } from "@/lib/env";
 import { encryptToken } from "@/lib/mal/crypto";
 import { isSecureCookieEnv } from "@/server/auth";
+import { invalidateUserCache } from "@/server/cache";
 import { ensureBasicRatingCollections } from "@/server/collections/service";
 import { db } from "@/server/db";
 
@@ -349,6 +350,7 @@ export async function POST(request: NextRequest) {
   if (createBasicCollections) {
     await ensureBasicRatingCollections(user.id);
   }
+  invalidateUserCache(user.id);
 
   const sessionToken = createSessionToken(user.id, env.SESSION_SECRET);
   const response = NextResponse.json({
