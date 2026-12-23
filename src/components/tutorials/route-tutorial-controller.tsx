@@ -116,12 +116,12 @@ export function RouteTutorialController({ route }: RouteTutorialControllerProps)
       {!activeTutorialId && prompt && promptDef && prompt.kind === "first-time" ? (
         <aside
           aria-label={`Guided tutorial prompt: ${promptDef.title}`}
-          className={`pointer-events-none fixed z-40 ${MOBILE_DOCK_POSITION[route]} md:inset-x-auto md:bottom-3 md:right-3 md:w-[308px]`}
+          className={`pointer-events-none fixed z-40 ${MOBILE_DOCK_POSITION[route]} md:static md:z-auto md:mt-3 md:flex md:w-full md:justify-end`}
         >
           <div
             data-testid="tutorial-prompt-banner"
             data-tutorial-id={promptDef.id}
-            className="pointer-events-auto mx-auto w-full max-w-[calc(100vw-16px)] overflow-hidden rounded-[2px] border-[3px] border-black bg-white shadow-[4px_4px_0px_#000000] md:max-w-[308px]"
+            className="pointer-events-auto mx-auto w-full max-w-[calc(100vw-16px)] overflow-hidden rounded-[2px] border-[3px] border-black bg-white shadow-[4px_4px_0px_#000000] md:mx-0 md:w-[320px] md:max-w-[320px]"
           >
             <div className="flex items-center justify-between gap-2 border-b-2 border-black bg-[#FFE600] px-2.5 py-1 text-black">
               <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-tight">
@@ -194,7 +194,7 @@ export function RouteTutorialController({ route }: RouteTutorialControllerProps)
       {!activeTutorialId && prompt && promptDef && prompt.kind === "delayed-hint" ? (
         <aside
           aria-label={`Subtle tutorial hint: ${promptDef.title}`}
-          className={`pointer-events-none fixed z-40 ${MOBILE_HINT_POSITION[route]} md:bottom-3 md:right-3`}
+          className={`pointer-events-none fixed z-40 ${MOBILE_HINT_POSITION[route]} md:static md:z-auto md:mt-3 md:flex md:w-full md:justify-end`}
         >
           <div
             data-testid="tutorial-hint-pill"

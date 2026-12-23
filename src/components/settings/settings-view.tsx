@@ -316,6 +316,8 @@ export function SettingsView({
         </p>
       </header>
 
+      <RouteTutorialController route="settings" />
+
       {/* Account & MAL Sync */}
       <Card data-tutorial-id="settings-account-sync">
         <CardHeader>
@@ -774,8 +776,6 @@ export function SettingsView({
           ) : null}
         </CardContent>
       </Card>
-
-      <RouteTutorialController route="settings" />
     </div>
   );
 }
