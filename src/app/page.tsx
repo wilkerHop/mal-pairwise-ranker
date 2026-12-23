@@ -4,7 +4,7 @@ import { EndlessArena } from "@/components/sorting/endless-arena";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import { getEndlessSortingData } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
@@ -24,10 +24,10 @@ interface HomePageProps {
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
 
   if (user) {
-    const endlessData = await getEndlessSortingData(user.id);
+    const endlessData = await getEndlessSortingData(user.id, user.excludeHentai);
     return (
       <div className="flex h-dvh flex-col overflow-hidden pb-14 md:block md:h-auto md:min-h-screen md:overflow-visible md:pb-0">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />

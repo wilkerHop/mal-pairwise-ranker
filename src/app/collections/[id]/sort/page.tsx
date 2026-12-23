@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { PairwiseArena } from "@/components/sorting/pairwise-arena";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import {
   CollectionNotFoundError,
   getCollectionWithDetails,
@@ -14,7 +14,7 @@ interface SortCollectionPageProps {
 }
 
 export default async function SortCollectionPage({ params }: SortCollectionPageProps) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
   if (!user) {
     redirect("/");
   }

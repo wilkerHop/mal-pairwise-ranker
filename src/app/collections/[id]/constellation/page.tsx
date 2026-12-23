@@ -1,10 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { ConstellationView } from "@/components/collections/constellation-view";
 import { AppNavbar } from "@/components/layout/app-navbar";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import {
   CollectionNotFoundError,
-  getCollectionWithDetails,
+  getCollectionHistoryDetails,
 } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ interface ConstellationPageProps {
 }
 
 export default async function ConstellationPage({ params }: ConstellationPageProps) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
   if (!user) {
     redirect("/");
   }
@@ -23,7 +23,7 @@ export default async function ConstellationPage({ params }: ConstellationPagePro
 
   let collection;
   try {
-    collection = await getCollectionWithDetails(user.id, id);
+    collection = await getCollectionHistoryDetails(user.id, id);
   } catch (error) {
     if (error instanceof CollectionNotFoundError) {
       notFound();

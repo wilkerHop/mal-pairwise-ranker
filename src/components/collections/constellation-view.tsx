@@ -22,6 +22,7 @@ import {
   Swords,
   Tag,
   Tv,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -36,17 +37,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  computeRankings,
-  deserializeSessionState,
-  editComparison,
-  type SortingSessionState,
-} from "@/core/sorting";
+import { computeRankings, type ComparisonRecord } from "@/core/sorting";
 import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
-import type { AnimeCardDTO, CollectionDetailDTO } from "@/server/collections/service";
+import type { AnimeCardDTO, CollectionHistoryDetailDTO } from "@/server/collections/service";
 
 interface ConstellationViewProps {
-  collection: CollectionDetailDTO;
+  collection: CollectionHistoryDetailDTO;
 }
 
 interface StarNode {
@@ -102,15 +98,16 @@ const BACKGROUND_STARS = Array.from({ length: 110 }, (_, idx) => ({
 }));
 
 export function ConstellationView({ collection }: ConstellationViewProps) {
-  const [sessionState, setSessionState] = useState<SortingSessionState>(() =>
-    deserializeSessionState(collection.compactSession)
-  );
+  const [history, setHistory] = useState<ComparisonRecord[]>(collection.history);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showUncompared, setShowUncompared] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [editingHistoryIndex, setEditingHistoryIndex] = useState<number | null>(null);
+  const [flipUndoStack, setFlipUndoStack] = useState<
+    Array<{ historyIndex: number; previousWinnerId: string; label: string }>
+  >([]);
   const [editMessage, setEditMessage] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -124,13 +121,14 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
   const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
 
   const { nodes, edges, nodesById, winsByNode, lossesByNode, comparedCount } = useMemo(() => {
-    const rankings = computeRankings(sessionState.itemIds, sessionState.history);
+    const itemIds = collection.items.map((item) => item.animeEntryId);
+    const rankings = computeRankings(itemIds, history);
     const rankMap = new Map(rankings.map((r) => [r.itemId, r]));
     const animeMap = new Map<string, AnimeCardDTO>(
       collection.items.map((item) => [item.animeEntryId, item.anime])
     );
 
-    const directedEdges: DirectedEdge[] = sessionState.history.map((record, idx) => ({
+    const directedEdges: DirectedEdge[] = history.map((record, idx) => ({
       key: `${record.winnerId}->${record.loserId}-${idx}`,
       historyIndex: idx,
       winnerId: record.winnerId,
@@ -338,7 +336,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
       lossesByNode: lossesMap,
       comparedCount: comparedItems.length,
     };
-  }, [collection.items, sessionState]);
+  }, [collection.items, history]);
 
   const activeId = selectedId ?? hoveredId;
   const activeNode = activeId ? nodesById.get(activeId) ?? null : null;
@@ -384,16 +382,31 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
 
   const defaultEdgeOpacity = edges.length > 300 ? 0.14 : edges.length > 100 ? 0.24 : 0.42;
 
-  async function handleFlipComparison(historyIndex: number, newWinnerId: string) {
-    const existing = sessionState.history[historyIndex];
+  async function handleFlipComparison(
+    historyIndex: number,
+    newWinnerId: string,
+    recordForUndo = true
+  ) {
+    const existing = history[historyIndex];
     if (!existing || existing.winnerId === newWinnerId) {
       return;
     }
 
+    const previousWinnerId = existing.winnerId;
+    const prevHistory = history;
     setEditingHistoryIndex(historyIndex);
     setEditMessage(null);
-    const nextState = editComparison(sessionState, historyIndex, newWinnerId, existing.timestamp);
-    setSessionState(nextState);
+
+    const nextHistory: ComparisonRecord[] = history.map((rec, idx) =>
+      idx === historyIndex
+        ? {
+            ...rec,
+            winnerId: newWinnerId,
+            loserId: newWinnerId === rec.leftId ? rec.rightId : rec.leftId,
+          }
+        : rec
+    );
+    setHistory(nextHistory);
 
     try {
       const res = await fetch(`/api/collections/${collection.id}/compare`, {
@@ -404,17 +417,33 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
         }),
       });
       if (!res.ok) {
-        setSessionState(sessionState);
+        setHistory(prevHistory);
         setEditMessage("Failed to save edited comparison.");
         return;
       }
-      setEditMessage("Comparison flipped — constellation and rankings updated.");
+      if (recordForUndo) {
+        const winnerTitle = nodesById.get(newWinnerId)?.anime.titleEn ?? "star";
+        setFlipUndoStack((prev) => [
+          ...prev,
+          { historyIndex, previousWinnerId, label: `Flipped #${historyIndex + 1} → ${winnerTitle}` },
+        ]);
+        setEditMessage("Comparison flipped — constellation and rankings updated.");
+      } else {
+        setEditMessage("Flip undone — constellation restored.");
+      }
     } catch {
-      setSessionState(sessionState);
+      setHistory(prevHistory);
       setEditMessage("Network error while saving edited comparison.");
     } finally {
       setEditingHistoryIndex(null);
     }
+  }
+
+  async function handleUndoFlip() {
+    if (flipUndoStack.length === 0) return;
+    const last = flipUndoStack[flipUndoStack.length - 1]!;
+    setFlipUndoStack((prev) => prev.slice(0, -1));
+    await handleFlipComparison(last.historyIndex, last.previousWinnerId, false);
   }
 
   function focusNode(nodeId: string) {
@@ -878,8 +907,31 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
             </CardContent>
           </Card>
 
+          {flipUndoStack.length > 0 ? (
+            <div
+              data-testid="undo-flip-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FFE600] px-3 py-2 font-mono text-xs font-bold text-black shadow-[3px_3px_0px_#000000]"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {flipUndoStack[flipUndoStack.length - 1]!.label}
+              </span>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => void handleUndoFlip()}
+                disabled={editingHistoryIndex != null}
+                data-testid="undo-flip-button"
+                className="min-h-[30px] shrink-0 px-2 text-[11px]"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo Flip ({flipUndoStack.length})
+              </Button>
+            </div>
+          ) : null}
+
           {editMessage ? (
-            <div className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground">
+            <div className="rounded-[2px] border-2 border-black bg-[#A3E635] px-3 py-2 font-mono text-xs font-bold text-black">
               {editMessage}
             </div>
           ) : null}

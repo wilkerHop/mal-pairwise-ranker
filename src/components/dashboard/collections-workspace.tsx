@@ -242,7 +242,7 @@ export function CollectionsWorkspace({ initialCollections, facets }: Collections
                   <div className="flex flex-wrap items-center gap-2">
                     {!collection.progress.isCompleted ? (
                       <Button asChild size="sm">
-                        <Link href={`/collections/${collection.id}/sort`}>
+                        <Link href={`/collections/${collection.id}/sort`} prefetch={false}>
                           <Swords className="h-4 w-4" />
                           {collection.progress.completed > 0 ? "Resume Sorting" : "Start Sorting"}
                         </Link>
@@ -253,13 +253,13 @@ export function CollectionsWorkspace({ initialCollections, facets }: Collections
                       size="sm"
                       variant={collection.progress.isCompleted ? "default" : "secondary"}
                     >
-                      <Link href={`/collections/${collection.id}`}>
+                      <Link href={`/collections/${collection.id}`} prefetch={false}>
                         <ListOrdered className="h-4 w-4" />
                         View Rankings
                       </Link>
                     </Button>
                     <Button asChild size="sm" variant="outline">
-                      <Link href={`/collections/${collection.id}/constellation`}>
+                      <Link href={`/collections/${collection.id}/constellation`} prefetch={false}>
                         <Sparkles className="h-4 w-4" />
                         Constellation
                       </Link>

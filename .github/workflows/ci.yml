@@ -56,6 +56,13 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Upload Next.js build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: next-build
+          path: .next
+          retention-days: 1
+
   e2e:
     name: Playwright E2E
     runs-on: ubuntu-latest
@@ -87,14 +94,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Download Next.js build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: next-build
+          path: .next
+
       - name: Push Prisma schema to test database
         run: npx prisma db push --skip-generate
 
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
-      - name: Build app
-        run: npm run build
+      - name: Install Playwright OS dependencies (cached browser)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: Run Playwright E2E tests
         env:

@@ -1,18 +1,18 @@
 import { redirect } from "next/navigation";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { ProfileStatsView } from "@/components/profile/profile-stats-view";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import { getUserProfileStats } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
   if (!user) {
     redirect("/");
   }
 
-  const stats = await getUserProfileStats(user.id);
+  const stats = await getUserProfileStats(user.id, user.excludeHentai);
 
   return (
     <div className="min-h-screen">

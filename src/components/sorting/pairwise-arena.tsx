@@ -76,6 +76,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     anime: AnimeCardDTO;
     side: "left" | "right";
   } | null>(null);
+  const [flipUndoStack, setFlipUndoStack] = useState<
+    Array<{ historyIndex: number; previousWinnerId: string; label: string }>
+  >([]);
   const [actionToast, setActionToast] = useState<{ label: string; color: string } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -225,7 +228,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   }, [enqueueOperation, resetting, showToast]);
 
   const handleEditComparison = useCallback(
-    (historyIndex: number, newWinnerId: string) => {
+    (historyIndex: number, newWinnerId: string, recordForUndo = true) => {
       if (resetting) {
         return;
       }
@@ -234,10 +237,18 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       if (!record || record.winnerId === newWinnerId) {
         return;
       }
+      const previousWinnerId = record.winnerId;
+      const newWinnerTitle = animeById.get(newWinnerId)?.titleEn ?? "entry";
       const timestamp = Date.now();
       const next = editComparison(prev, historyIndex, newWinnerId, timestamp);
       sessionStateRef.current = next;
       setSessionState(next);
+      if (recordForUndo) {
+        setFlipUndoStack((stack) => [
+          ...stack,
+          { historyIndex, previousWinnerId, label: `Flipped #${historyIndex + 1} to ${newWinnerTitle}` },
+        ]);
+      }
       enqueueOperation({
         type: "edit",
         historyIndex,
@@ -245,8 +256,18 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         timestamp,
       });
     },
-    [enqueueOperation, resetting]
+    [animeById, enqueueOperation, resetting]
   );
+
+  const handleUndoFlip = useCallback(() => {
+    setFlipUndoStack((stack) => {
+      if (stack.length === 0) return stack;
+      const last = stack[stack.length - 1]!;
+      handleEditComparison(last.historyIndex, last.previousWinnerId, false);
+      showToast("FLIP UNDONE", "bg-[#FFE600] text-black");
+      return stack.slice(0, -1);
+    });
+  }, [handleEditComparison, showToast]);
 
   const handleReset = useCallback(async () => {
     if (resetting) {
@@ -673,7 +694,28 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               className="h-9 w-56 text-xs"
             />
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            {flipUndoStack.length > 0 ? (
+              <div
+                data-testid="undo-flip-banner"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FFE600] px-3 py-2 font-mono text-xs font-bold text-black"
+              >
+                <span className="min-w-0 truncate">
+                  {flipUndoStack[flipUndoStack.length - 1]!.label}
+                </span>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleUndoFlip}
+                  data-testid="undo-flip-button"
+                  className="h-7 shrink-0 px-2.5 text-[11px]"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                  Undo Flip ({flipUndoStack.length})
+                </Button>
+              </div>
+            ) : null}
             <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
               {filteredHistory.map(({ historyIndex, left, right, winnerId }) => {
                 const flippedWinnerId = winnerId === left.id ? right.id : left.id;
@@ -783,7 +825,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                 transform: `translate3d(${stageTranslateX}px, ${stageTranslateY}px, 0)`,
                 transition: swipeState.active ? "none" : "transform 160ms ease-out",
               }}
-              className="relative grid w-full grid-cols-2 items-stretch gap-3.5 sm:gap-5 md:grid-cols-[1fr_auto_1fr] md:gap-7"
+              className="relative grid w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 sm:gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch md:gap-7"
             >
               <div className="min-w-0">
                 <AnimeComparisonCard

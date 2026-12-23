@@ -20,7 +20,7 @@ export default async function DashboardPage() {
 
   const [collections, facets] = await Promise.all([
     listUserCollections(user.id),
-    getUserFilterFacets(user.id),
+    getUserFilterFacets(user.id, user.excludeHentai),
   ]);
 
   return (

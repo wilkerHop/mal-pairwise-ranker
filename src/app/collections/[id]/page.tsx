@@ -1,10 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { RankedListView } from "@/components/collections/ranked-list-view";
 import { AppNavbar } from "@/components/layout/app-navbar";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import {
   CollectionNotFoundError,
-  getCollectionWithDetails,
+  getCollectionHistoryDetails,
 } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ interface CollectionDetailPageProps {
 }
 
 export default async function CollectionDetailPage({ params }: CollectionDetailPageProps) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
   if (!user) {
     redirect("/");
   }
@@ -23,7 +23,7 @@ export default async function CollectionDetailPage({ params }: CollectionDetailP
 
   let collection;
   try {
-    collection = await getCollectionWithDetails(user.id, id);
+    collection = await getCollectionHistoryDetails(user.id, id);
   } catch (error) {
     if (error instanceof CollectionNotFoundError) {
       notFound();

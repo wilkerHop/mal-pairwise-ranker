@@ -682,7 +682,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                 transform: `translate3d(${stageTranslateX}px, ${stageTranslateY}px, 0)`,
                 transition: swipeState.active ? "none" : "transform 160ms ease-out",
               }}
-              className="relative grid w-full grid-cols-2 items-stretch gap-3.5 sm:gap-5 md:grid-cols-[1fr_auto_1fr] md:gap-7"
+              className="relative grid w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 sm:gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch md:gap-7"
             >
               <div className="min-w-0">
                 <AnimeComparisonCard

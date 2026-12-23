@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { GlobalRankingsView } from "@/components/rankings/global-rankings-view";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import { getGlobalTierRankings } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function GlobalRankingsPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
   if (!user) {
     redirect("/");
   }

@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 test("full pairwise sorting loop with keyboard shortcuts, undo, reload persistence, and isolated collection rankings", async ({
   page,
 }) => {
-  const seedRes = await page.request.post("/api/test/seed", { data: {} });
+  const seedRes = await page.request.post("/api/test/seed", {
+    data: { malUserId: 999003, malUsername: "e2e_sorter" },
+  });
   test.skip(seedRes.status() === 404, "Test auth seed endpoint is disabled outside E2E DB mode");
   expect(seedRes.ok()).toBe(true);
 
