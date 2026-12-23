@@ -526,15 +526,16 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     : 0;
 
   return (
-    <div
-      className={
-        isSortingActive
-          ? "grid h-full min-h-0 w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 md:flex md:h-auto md:flex-col md:gap-6"
-          : "w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2"
-      }
-    >
-      {/* Top Header + Progress Bar */}
-      <header className="w-full min-w-0 max-w-full space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
+    <>
+      <div
+        className={
+          isSortingActive
+            ? "flex h-full min-h-0 w-full min-w-0 max-w-full flex-col gap-1.5 md:h-auto md:gap-6"
+            : "h-full min-h-0 w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2 md:h-auto md:overflow-visible md:py-0"
+        }
+      >
+        {/* Top Header + Progress Bar */}
+        <header className="w-full min-w-0 max-w-full shrink-0 space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="hidden items-center gap-2 font-mono text-[11px] font-bold uppercase text-[#3F3F46] md:flex">
@@ -770,7 +771,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           <section
             {...swipeHandlers}
             data-testid="pairwise-arena"
-            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:gap-3 md:overflow-visible md:px-0 md:py-3"
+            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:flex-none md:gap-3 md:overflow-visible md:px-0 md:py-3"
           >
             <ArenaPromptBanner
               promptKey={`${collectionId}:${currentPair.left.id}:${currentPair.right.id}`}
@@ -887,7 +888,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </section>
 
           {/* Thumb-Friendly Bottom Action Bar */}
-          <footer className="flex w-full min-w-0 max-w-full items-center justify-between gap-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
+          <footer className="flex w-full min-w-0 max-w-full shrink-0 items-center justify-between gap-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
             <div className="flex items-center gap-1 sm:gap-2">
               <Button
                 type="button"
@@ -1052,8 +1053,9 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </CardContent>
         </Card>
       )}
+      </div>
 
-      {/* Edit History Overlay Modal (keeps active 3-row mobile grid strictly zero-scroll) */}
+      {/* Edit History Overlay Modal (rendered outside active flex layout) */}
       {showHistory && sessionState.history.length > 0 ? (
         <div
           onClick={() => setShowHistory(false)}
@@ -1164,6 +1166,6 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         onUndo={handleUndoFlip}
         onDismiss={() => setFlipUndoStack([])}
       />
-    </div>
+    </>
   );
 }

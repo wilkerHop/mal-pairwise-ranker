@@ -479,18 +479,19 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     : 0;
 
   return (
-    <div
-      className={
-        isSortingActive
-          ? "grid h-full min-h-0 w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-1.5 md:flex md:h-auto md:flex-col md:gap-5"
-          : "h-full min-h-0 w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2 md:h-auto md:overflow-visible md:py-0"
-      }
-    >
-      {/* Top Rate-Lock + Progress Panel */}
-      <section
-        aria-label="Sorting mode and rate lock"
-        className="w-full min-w-0 max-w-full space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
+    <>
+      <div
+        className={
+          isSortingActive
+            ? "flex h-full min-h-0 w-full min-w-0 max-w-full flex-col gap-1.5 md:h-auto md:gap-5"
+            : "h-full min-h-0 w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2 md:h-auto md:overflow-visible md:py-0"
+        }
       >
+        {/* Top Rate-Lock + Progress Panel */}
+        <section
+          aria-label="Sorting mode and rate lock"
+          className="w-full min-w-0 max-w-full shrink-0 space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
+        >
         <div className="flex min-w-0 max-w-full items-center gap-1.5">
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
             <button
@@ -642,7 +643,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
           <section
             {...swipeHandlers}
             data-testid="endless-arena"
-            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:gap-3 md:overflow-visible md:px-0 md:py-3"
+            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:flex-none md:gap-3 md:overflow-visible md:px-0 md:py-3"
           >
             <ArenaPromptBanner
               promptKey={`${activeCollection.id}:${currentPair.left.id}:${currentPair.right.id}`}
@@ -755,7 +756,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
           </section>
 
           {/* Bottom Controls */}
-          <footer className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
+          <footer className="flex w-full min-w-0 max-w-full shrink-0 items-center justify-between gap-2 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
             <Button
               type="button"
               variant="secondary"
@@ -846,8 +847,9 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
           </CardContent>
         </Card>
       )}
+      </div>
 
-      {/* Tap-to-Focus Detail Sheet */}
+      {/* Tap-to-Focus Spotlight Card (rendered outside active flex layout) */}
       <AnimeDetailSheet
         anime={focusedEntry?.anime ?? null}
         side={focusedEntry?.side ?? null}
@@ -855,6 +857,6 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
         onClose={() => setFocusedEntry(null)}
         onPickWinner={handleSelectWinner}
       />
-    </div>
+    </>
   );
 }

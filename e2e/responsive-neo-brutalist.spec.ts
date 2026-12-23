@@ -212,6 +212,32 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     await page.getByRole("button", { name: "Close edit history" }).click();
     await expect(page.getByTestId("edit-history-panel")).toBeHidden();
 
+    // 4c. Failed-save alert on mobile keeps Undo/Skip/Rankings action bar fully inside 360x800 viewport!
+    let failOnce = true;
+    await page.route("**/api/collections/*/compare", async (route) => {
+      if (failOnce) {
+        failOnce = false;
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Simulated save failure" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await performArenaSwipe(page, cx + 60, cy, cx - 70, cy);
+    await expect(page.getByRole("alert")).toBeVisible();
+    const undoBoxDuringError = (await page.getByTestId("undo-button").boundingBox())!;
+    expect(undoBoxDuringError.y + undoBoxDuringError.height).toBeLessThanOrEqual(800.5);
+    await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /sort save error state");
+
+    // Retry recovers cleanly to saved state
+    await page.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync-state", "saved");
+    await page.unroute("**/api/collections/*/compare");
+
     // 5. Verify expanded Inspect drawer + Floating Undo Flip on /rankings at 360px
     await page.goto("/rankings");
     await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 /rankings");
