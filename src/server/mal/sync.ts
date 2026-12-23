@@ -10,6 +10,7 @@ import type {
   MalUserProfile,
   NormalizedAnimeEntry,
 } from "@/lib/mal/schemas";
+import { invalidateUserCache } from "@/server/cache";
 import { ensureBasicRatingCollections } from "@/server/collections/service";
 import { db } from "@/server/db";
 
@@ -224,88 +225,106 @@ export async function syncUserAnimeList(
     }
   }
 
-  for (const batch of chunkArray(toCreate, CREATE_BATCH_SIZE)) {
-    await db.animeEntry.createMany({
-      data: batch.map((entry) => ({
+  let wroteToDb = false;
+
+  try {
+    for (const batch of chunkArray(toCreate, CREATE_BATCH_SIZE)) {
+      wroteToDb = true;
+      await db.animeEntry.createMany({
+        data: batch.map((entry) => ({
+          userId,
+          malAnimeId: entry.malAnimeId,
+          titleMain: entry.titleMain,
+          titleEn: entry.titleEn,
+          titleJa: entry.titleJa,
+          posterUrl: entry.posterUrl,
+          season: entry.season,
+          seasonYear: entry.seasonYear,
+          studios: entry.studios,
+          genres: entry.genres,
+          malScore: entry.malScore,
+          malStatus: entry.malStatus,
+          meanScore: entry.meanScore,
+          numEpisodes: entry.numEpisodes,
+          averageEpisodeDuration: entry.averageEpisodeDuration,
+          mediaType: entry.mediaType,
+          source: entry.source,
+          rating: entry.rating,
+          syncedAt,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    for (const batch of chunkArray(toUpdate, UPDATE_CONCURRENCY)) {
+      wroteToDb = true;
+      const settled = await Promise.allSettled(
+        batch.map(({ id, entry }) =>
+          db.animeEntry.update({
+            where: { id },
+            data: {
+              titleMain: entry.titleMain,
+              titleEn: entry.titleEn,
+              titleJa: entry.titleJa,
+              posterUrl: entry.posterUrl,
+              season: entry.season,
+              seasonYear: entry.seasonYear,
+              studios: entry.studios,
+              genres: entry.genres,
+              malScore: entry.malScore,
+              malStatus: entry.malStatus,
+              meanScore: entry.meanScore,
+              numEpisodes: entry.numEpisodes,
+              averageEpisodeDuration: entry.averageEpisodeDuration,
+              mediaType: entry.mediaType,
+              source: entry.source,
+              rating: entry.rating,
+              syncedAt,
+            },
+          })
+        )
+      );
+      const firstRejection = settled.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected"
+      );
+      if (firstRejection) {
+        throw firstRejection.reason;
+      }
+    }
+
+    for (const idChunk of chunkArray(unchangedIds, ID_CHUNK_SIZE)) {
+      wroteToDb = true;
+      await db.animeEntry.updateMany({
+        where: { id: { in: idChunk } },
+        data: { syncedAt },
+      });
+    }
+
+    wroteToDb = true;
+    const deleted = await db.animeEntry.deleteMany({
+      where: {
         userId,
-        malAnimeId: entry.malAnimeId,
-        titleMain: entry.titleMain,
-        titleEn: entry.titleEn,
-        titleJa: entry.titleJa,
-        posterUrl: entry.posterUrl,
-        season: entry.season,
-        seasonYear: entry.seasonYear,
-        studios: entry.studios,
-        genres: entry.genres,
-        malScore: entry.malScore,
-        malStatus: entry.malStatus,
-        meanScore: entry.meanScore,
-        numEpisodes: entry.numEpisodes,
-        averageEpisodeDuration: entry.averageEpisodeDuration,
-        mediaType: entry.mediaType,
-        source: entry.source,
-        rating: entry.rating,
-        syncedAt,
-      })),
-      skipDuplicates: true,
+        ...(activeMalIds.length > 0 ? { malAnimeId: { notIn: activeMalIds } } : {}),
+      },
     });
-  }
 
-  for (const batch of chunkArray(toUpdate, UPDATE_CONCURRENCY)) {
-    await Promise.all(
-      batch.map(({ id, entry }) =>
-        db.animeEntry.update({
-          where: { id },
-          data: {
-            titleMain: entry.titleMain,
-            titleEn: entry.titleEn,
-            titleJa: entry.titleJa,
-            posterUrl: entry.posterUrl,
-            season: entry.season,
-            seasonYear: entry.seasonYear,
-            studios: entry.studios,
-            genres: entry.genres,
-            malScore: entry.malScore,
-            malStatus: entry.malStatus,
-            meanScore: entry.meanScore,
-            numEpisodes: entry.numEpisodes,
-            averageEpisodeDuration: entry.averageEpisodeDuration,
-            mediaType: entry.mediaType,
-            source: entry.source,
-            rating: entry.rating,
-            syncedAt,
-          },
-        })
-      )
-    );
-  }
-
-  for (const idChunk of chunkArray(unchangedIds, ID_CHUNK_SIZE)) {
-    await db.animeEntry.updateMany({
-      where: { id: { in: idChunk } },
-      data: { syncedAt },
+    await db.user.update({
+      where: { id: userId },
+      data: { lastSyncedAt: syncedAt },
     });
+
+    const { createdCount, refreshedCount } = await ensureBasicRatingCollections(userId);
+
+    return {
+      syncedCount: scoredEntries.length,
+      removedCount: deleted.count,
+      collectionsCreated: createdCount,
+      collectionsRefreshed: refreshedCount,
+      lastSyncedAt: syncedAt.toISOString(),
+    };
+  } finally {
+    if (wroteToDb) {
+      invalidateUserCache(userId);
+    }
   }
-
-  const deleted = await db.animeEntry.deleteMany({
-    where: {
-      userId,
-      ...(activeMalIds.length > 0 ? { malAnimeId: { notIn: activeMalIds } } : {}),
-    },
-  });
-
-  await db.user.update({
-    where: { id: userId },
-    data: { lastSyncedAt: syncedAt },
-  });
-
-  const { createdCount, refreshedCount } = await ensureBasicRatingCollections(userId);
-
-  return {
-    syncedCount: scoredEntries.length,
-    removedCount: deleted.count,
-    collectionsCreated: createdCount,
-    collectionsRefreshed: refreshedCount,
-    lastSyncedAt: syncedAt.toISOString(),
-  };
 }

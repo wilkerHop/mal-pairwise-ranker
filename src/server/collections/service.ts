@@ -27,6 +27,13 @@ import {
   type SortingSessionState,
 } from "@/core/sorting";
 import { ANIME_SEASONS, type AnimeSeason } from "@/lib/mal/schemas";
+import {
+  cachedQuery,
+  collectionCacheTag,
+  invalidateCollectionCache,
+  invalidateUserCache,
+  userCacheTag,
+} from "@/server/cache";
 import { db } from "@/server/db";
 import {
   buildAnimeEntryWhereClause,
@@ -431,50 +438,56 @@ export async function getUserFilterFacets(
   excludeHentaiOverride?: boolean
 ): Promise<UserFilterFacets> {
   const excludeHentai = await getUserExcludeHentai(userId, excludeHentaiOverride);
-  const entries = await db.animeEntry.findMany({
-    where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
-    select: {
-      malScore: true,
-      studios: true,
-      genres: true,
-      season: true,
-      seasonYear: true,
-    },
-  });
+  return cachedQuery(
+    ["user-filter-facets", userId, String(excludeHentai)],
+    [userCacheTag(userId)],
+    async () => {
+      const entries = await db.animeEntry.findMany({
+        where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
+        select: {
+          malScore: true,
+          studios: true,
+          genres: true,
+          season: true,
+          seasonYear: true,
+        },
+      });
 
-  const scoreSet = new Set<number>();
-  const studioSet = new Set<string>();
-  const genreSet = new Set<string>();
-  const seasonSet = new Set<AnimeSeason>();
-  let yearMin: number | null = null;
-  let yearMax: number | null = null;
+      const scoreSet = new Set<number>();
+      const studioSet = new Set<string>();
+      const genreSet = new Set<string>();
+      const seasonSet = new Set<AnimeSeason>();
+      let yearMin: number | null = null;
+      let yearMax: number | null = null;
 
-  for (const entry of entries) {
-    scoreSet.add(entry.malScore);
-    for (const studio of entry.studios) {
-      studioSet.add(studio);
-    }
-    for (const genre of entry.genres) {
-      genreSet.add(genre);
-    }
-    if (entry.season && (ANIME_SEASONS as readonly string[]).includes(entry.season)) {
-      seasonSet.add(entry.season as AnimeSeason);
-    }
-    if (entry.seasonYear != null) {
-      yearMin = yearMin == null ? entry.seasonYear : Math.min(yearMin, entry.seasonYear);
-      yearMax = yearMax == null ? entry.seasonYear : Math.max(yearMax, entry.seasonYear);
-    }
-  }
+      for (const entry of entries) {
+        scoreSet.add(entry.malScore);
+        for (const studio of entry.studios) {
+          studioSet.add(studio);
+        }
+        for (const genre of entry.genres) {
+          genreSet.add(genre);
+        }
+        if (entry.season && (ANIME_SEASONS as readonly string[]).includes(entry.season)) {
+          seasonSet.add(entry.season as AnimeSeason);
+        }
+        if (entry.seasonYear != null) {
+          yearMin = yearMin == null ? entry.seasonYear : Math.min(yearMin, entry.seasonYear);
+          yearMax = yearMax == null ? entry.seasonYear : Math.max(yearMax, entry.seasonYear);
+        }
+      }
 
-  return {
-    scores: Array.from(scoreSet).sort((a, b) => b - a),
-    studios: Array.from(studioSet).sort((a, b) => a.localeCompare(b)),
-    genres: Array.from(genreSet).sort((a, b) => a.localeCompare(b)),
-    seasons: ANIME_SEASONS.filter((s) => seasonSet.has(s)),
-    yearMin,
-    yearMax,
-    totalAnimeCount: entries.length,
-  };
+      return {
+        scores: Array.from(scoreSet).sort((a, b) => b - a),
+        studios: Array.from(studioSet).sort((a, b) => a.localeCompare(b)),
+        genres: Array.from(genreSet).sort((a, b) => a.localeCompare(b)),
+        seasons: ANIME_SEASONS.filter((s) => seasonSet.has(s)),
+        yearMin,
+        yearMax,
+        totalAnimeCount: entries.length,
+      };
+    }
+  );
 }
 
 export async function previewMatchingAnime(userId: string, filters: CollectionFilters) {
@@ -498,59 +511,61 @@ export async function previewMatchingAnime(userId: string, filters: CollectionFi
 }
 
 export async function listUserCollections(userId: string): Promise<CollectionSummaryDTO[]> {
-  const collections = await db.collection.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      sortingSession: {
-        select: {
-          totalPairs: true,
-          completedPairs: true,
-          isCompleted: true,
+  return cachedQuery(["user-collections", userId], [userCacheTag(userId)], async () => {
+    const collections = await db.collection.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        sortingSession: {
+          select: {
+            totalPairs: true,
+            completedPairs: true,
+            isCompleted: true,
+          },
         },
-      },
-      items: {
-        take: 3,
-        orderBy: RANKED_ITEM_ORDER_BY,
-        select: {
-          animeEntry: {
-            select: {
-              id: true,
-              titleEn: true,
-              posterUrl: true,
+        items: {
+          take: 3,
+          orderBy: RANKED_ITEM_ORDER_BY,
+          select: {
+            animeEntry: {
+              select: {
+                id: true,
+                titleEn: true,
+                posterUrl: true,
+              },
             },
           },
         },
+        _count: { select: { items: true } },
       },
-      _count: { select: { items: true } },
-    },
-  });
+    });
 
-  return collections.map((collection) => {
-    const filters = parseCollectionFilters(collection.filtersJson);
-    const total = collection.sortingSession?.totalPairs ?? 0;
-    const completed = collection.sortingSession?.completedPairs ?? 0;
-    const remaining = Math.max(0, total - completed);
-    const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
+    return collections.map((collection) => {
+      const filters = parseCollectionFilters(collection.filtersJson);
+      const total = collection.sortingSession?.totalPairs ?? 0;
+      const completed = collection.sortingSession?.completedPairs ?? 0;
+      const remaining = Math.max(0, total - completed);
+      const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
 
-    return {
-      id: collection.id,
-      name: collection.name,
-      description: collection.description,
-      filters,
-      filterBadges: formatFilterBadges(filters),
-      isBasicRating: isBasicRatingFilters(filters),
-      itemCount: collection._count.items,
-      topPosters: collection.items.map((item) => item.animeEntry),
-      progress: {
-        completed,
-        total,
-        remaining,
-        percent,
-        isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
-      },
-      updatedAt: collection.updatedAt.toISOString(),
-    };
+      return {
+        id: collection.id,
+        name: collection.name,
+        description: collection.description,
+        filters,
+        filterBadges: formatFilterBadges(filters),
+        isBasicRating: isBasicRatingFilters(filters),
+        itemCount: collection._count.items,
+        topPosters: collection.items.map((item) => item.animeEntry),
+        progress: {
+          completed,
+          total,
+          remaining,
+          percent,
+          isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
+        },
+        updatedAt: collection.updatedAt.toISOString(),
+      };
+    });
   });
 }
 
@@ -685,10 +700,11 @@ export async function createCollection(
     select: { id: true },
   });
 
-  return getCollectionWithDetails(userId, created.id);
+  invalidateCollectionCache(userId, created.id);
+  return fetchCollectionWithDetails(userId, created.id);
 }
 
-export async function getCollectionWithDetails(
+async function fetchCollectionWithDetails(
   userId: string,
   collectionId: string
 ): Promise<CollectionDetailDTO> {
@@ -750,6 +766,17 @@ export async function getCollectionWithDetails(
   };
 }
 
+export async function getCollectionWithDetails(
+  userId: string,
+  collectionId: string
+): Promise<CollectionDetailDTO> {
+  return cachedQuery(
+    ["collection-details", userId, collectionId],
+    [userCacheTag(userId), collectionCacheTag(userId, collectionId)],
+    () => fetchCollectionWithDetails(userId, collectionId)
+  );
+}
+
 /**
  * Lightweight collection details for /collections/[id] and /collections/[id]/constellation.
  * Projects ONLY completed history from PostgreSQL JSONB, omitting unplayed pairs.
@@ -758,66 +785,72 @@ export async function getCollectionHistoryDetails(
   userId: string,
   collectionId: string
 ): Promise<CollectionHistoryDetailDTO> {
-  const [collection, historiesMap] = await Promise.all([
-    db.collection.findFirst({
-      where: { id: collectionId, userId },
-      include: {
-        sortingSession: {
-          select: {
-            totalPairs: true,
-            completedPairs: true,
-            isCompleted: true,
-          },
-        },
-        items: {
+  return cachedQuery(
+    ["collection-history-details", userId, collectionId],
+    [userCacheTag(userId), collectionCacheTag(userId, collectionId)],
+    async () => {
+      const [collection, historiesMap] = await Promise.all([
+        db.collection.findFirst({
+          where: { id: collectionId, userId },
           include: {
-            animeEntry: {
-              select: ANIME_CARD_SELECT,
+            sortingSession: {
+              select: {
+                totalPairs: true,
+                completedPairs: true,
+                isCompleted: true,
+              },
+            },
+            items: {
+              include: {
+                animeEntry: {
+                  select: ANIME_CARD_SELECT,
+                },
+              },
+              orderBy: RANKED_ITEM_ORDER_BY,
             },
           },
-          orderBy: RANKED_ITEM_ORDER_BY,
+        }),
+        fetchSessionHistoriesForCollections([collectionId]),
+      ]);
+
+      if (!collection) {
+        throw new CollectionNotFoundError(collectionId);
+      }
+
+      const filters = parseCollectionFilters(collection.filtersJson);
+      const total = collection.sortingSession?.totalPairs ?? 0;
+      const completed = collection.sortingSession?.completedPairs ?? 0;
+      const remaining = Math.max(0, total - completed);
+      const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
+
+      return {
+        id: collection.id,
+        name: collection.name,
+        description: collection.description,
+        filters,
+        filterBadges: formatFilterBadges(filters),
+        isBasicRating: isBasicRatingFilters(filters),
+        progress: {
+          completed,
+          total,
+          remaining,
+          percent,
+          isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
         },
-      },
-    }),
-    fetchSessionHistoriesForCollections([collectionId]),
-  ]);
-
-  if (!collection) {
-    throw new CollectionNotFoundError(collectionId);
-  }
-
-  const filters = parseCollectionFilters(collection.filtersJson);
-  const total = collection.sortingSession?.totalPairs ?? 0;
-  const completed = collection.sortingSession?.completedPairs ?? 0;
-  const remaining = Math.max(0, total - completed);
-  const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
-
-  return {
-    id: collection.id,
-    name: collection.name,
-    description: collection.description,
-    filters,
-    filterBadges: formatFilterBadges(filters),
-    isBasicRating: isBasicRatingFilters(filters),
-    progress: {
-      completed,
-      total,
-      remaining,
-      percent,
-      isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
-    },
-    history: historiesMap.get(collection.id) ?? [],
-    items: collection.items.map((item) => ({
-      collectionItemId: item.id,
-      animeEntryId: item.animeEntryId,
-      rankScore: item.rankScore,
-      rankPosition: item.rankPosition,
-      wins: item.wins,
-      losses: item.losses,
-      comparisonCount: item.comparisonCount,
-      anime: item.animeEntry,
-    })),
-  };
+        history: historiesMap.get(collection.id) ?? [],
+        items: collection.items.map((item) => ({
+          collectionItemId: item.id,
+          animeEntryId: item.animeEntryId,
+          rankScore: item.rankScore,
+          rankPosition: item.rankPosition,
+          wins: item.wins,
+          losses: item.losses,
+          comparisonCount: item.comparisonCount,
+          anime: item.animeEntry,
+        })),
+      };
+    }
+  );
 }
 
 async function buildScopedHistoryAndOpponents(
@@ -873,104 +906,110 @@ export async function getCollectionRankedPage(
   topCount = 15,
   bottomCount = 10
 ): Promise<CollectionRankedPageDTO> {
-  const [collection, totalItems, comparedEntryCount, historiesMap] = await Promise.all([
-    db.collection.findFirst({
-      where: { id: collectionId, userId },
-      include: {
-        sortingSession: {
-          select: {
-            totalPairs: true,
-            completedPairs: true,
-            isCompleted: true,
+  return cachedQuery(
+    ["collection-ranked-page", userId, collectionId, String(topCount), String(bottomCount)],
+    [userCacheTag(userId), collectionCacheTag(userId, collectionId)],
+    async () => {
+      const [collection, totalItems, comparedEntryCount, historiesMap] = await Promise.all([
+        db.collection.findFirst({
+          where: { id: collectionId, userId },
+          include: {
+            sortingSession: {
+              select: {
+                totalPairs: true,
+                completedPairs: true,
+                isCompleted: true,
+              },
+            },
           },
+        }),
+        db.collectionItem.count({ where: { collectionId } }),
+        db.collectionItem.count({ where: { collectionId, comparisonCount: { gt: 0 } } }),
+        fetchSessionHistoriesForCollections([collectionId]),
+      ]);
+
+      if (!collection) {
+        throw new CollectionNotFoundError(collectionId);
+      }
+
+      const isCollapsed = totalItems > topCount + bottomCount;
+      const [topRaw, bottomRaw] = isCollapsed
+        ? await Promise.all([
+            db.collectionItem.findMany({
+              where: { collectionId },
+              include: { animeEntry: { select: ANIME_CARD_SELECT } },
+              orderBy: RANKED_ITEM_ORDER_BY,
+              take: topCount,
+            }),
+            db.collectionItem.findMany({
+              where: { collectionId },
+              include: { animeEntry: { select: ANIME_CARD_SELECT } },
+              orderBy: RANKED_ITEM_ORDER_BY,
+              skip: Math.max(0, totalItems - bottomCount),
+              take: bottomCount,
+            }),
+          ])
+        : [
+            await db.collectionItem.findMany({
+              where: { collectionId },
+              include: { animeEntry: { select: ANIME_CARD_SELECT } },
+              orderBy: RANKED_ITEM_ORDER_BY,
+            }),
+            [],
+          ];
+
+      const mapItem = (item: (typeof topRaw)[number]): RankedCollectionItemDTO => ({
+        collectionItemId: item.id,
+        animeEntryId: item.animeEntryId,
+        rankScore: item.rankScore,
+        rankPosition: item.rankPosition,
+        wins: item.wins,
+        losses: item.losses,
+        comparisonCount: item.comparisonCount,
+        anime: item.animeEntry,
+      });
+
+      const topItems = topRaw.map(mapItem);
+      const bottomItems = bottomRaw.map(mapItem);
+      const hiddenMiddleCount = isCollapsed ? Math.max(0, totalItems - topCount - bottomCount) : 0;
+
+      const allHistory = historiesMap.get(collection.id) ?? [];
+      const { history, opponentSummaryById } = await buildScopedHistoryAndOpponents(allHistory, [
+        ...topItems,
+        ...bottomItems,
+      ]);
+
+      const filters = parseCollectionFilters(collection.filtersJson);
+      const total = collection.sortingSession?.totalPairs ?? 0;
+      const completed = collection.sortingSession?.completedPairs ?? 0;
+      const remaining = Math.max(0, total - completed);
+      const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
+
+      return {
+        id: collection.id,
+        name: collection.name,
+        description: collection.description,
+        filters,
+        filterBadges: formatFilterBadges(filters),
+        isBasicRating: isBasicRatingFilters(filters),
+        progress: {
+          completed,
+          total,
+          remaining,
+          percent,
+          isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
         },
-      },
-    }),
-    db.collectionItem.count({ where: { collectionId } }),
-    db.collectionItem.count({ where: { collectionId, comparisonCount: { gt: 0 } } }),
-    fetchSessionHistoriesForCollections([collectionId]),
-  ]);
-
-  if (!collection) {
-    throw new CollectionNotFoundError(collectionId);
-  }
-
-  const isCollapsed = totalItems > topCount + bottomCount;
-  const [topRaw, bottomRaw] = isCollapsed
-    ? await Promise.all([
-        db.collectionItem.findMany({
-          where: { collectionId },
-          include: { animeEntry: { select: ANIME_CARD_SELECT } },
-          orderBy: RANKED_ITEM_ORDER_BY,
-          take: topCount,
-        }),
-        db.collectionItem.findMany({
-          where: { collectionId },
-          include: { animeEntry: { select: ANIME_CARD_SELECT } },
-          orderBy: RANKED_ITEM_ORDER_BY,
-          skip: Math.max(0, totalItems - bottomCount),
-          take: bottomCount,
-        }),
-      ])
-    : [
-        await db.collectionItem.findMany({
-          where: { collectionId },
-          include: { animeEntry: { select: ANIME_CARD_SELECT } },
-          orderBy: RANKED_ITEM_ORDER_BY,
-        }),
-        [],
-      ];
-
-  const mapItem = (item: (typeof topRaw)[number]): RankedCollectionItemDTO => ({
-    collectionItemId: item.id,
-    animeEntryId: item.animeEntryId,
-    rankScore: item.rankScore,
-    rankPosition: item.rankPosition,
-    wins: item.wins,
-    losses: item.losses,
-    comparisonCount: item.comparisonCount,
-    anime: item.animeEntry,
-  });
-
-  const topItems = topRaw.map(mapItem);
-  const bottomItems = bottomRaw.map(mapItem);
-  const hiddenMiddleCount = isCollapsed ? Math.max(0, totalItems - topCount - bottomCount) : 0;
-
-  const allHistory = historiesMap.get(collection.id) ?? [];
-  const { history, opponentSummaryById } = await buildScopedHistoryAndOpponents(allHistory, [
-    ...topItems,
-    ...bottomItems,
-  ]);
-
-  const filters = parseCollectionFilters(collection.filtersJson);
-  const total = collection.sortingSession?.totalPairs ?? 0;
-  const completed = collection.sortingSession?.completedPairs ?? 0;
-  const remaining = Math.max(0, total - completed);
-  const percent = total === 0 ? 100 : Math.round((completed / total) * 100);
-
-  return {
-    id: collection.id,
-    name: collection.name,
-    description: collection.description,
-    filters,
-    filterBadges: formatFilterBadges(filters),
-    isBasicRating: isBasicRatingFilters(filters),
-    progress: {
-      completed,
-      total,
-      remaining,
-      percent,
-      isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
-    },
-    totalItems,
-    comparedEntryCount,
-    topItems,
-    bottomItems,
-    hiddenMiddleCount,
-    history,
-    opponentSummaryById,
-    totalHistoryCount: allHistory.length,
-  };
+        totalItems,
+        comparedEntryCount,
+        topItems,
+        bottomItems,
+        hiddenMiddleCount,
+        history,
+        opponentSummaryById,
+        totalHistoryCount: allHistory.length,
+      };
+    }
+  );
 }
 
 /**
@@ -986,40 +1025,49 @@ export async function getCollectionRankedItemsSlice(
   const safeOffset = Math.max(0, Math.floor(offset));
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
 
-  const [owned, rawItems, historiesMap] = await Promise.all([
-    db.collection.findFirst({
-      where: { id: collectionId, userId },
-      select: { id: true },
-    }),
-    db.collectionItem.findMany({
-      where: { collectionId },
-      include: { animeEntry: { select: ANIME_CARD_SELECT } },
-      orderBy: RANKED_ITEM_ORDER_BY,
-      skip: safeOffset,
-      take: safeLimit,
-    }),
-    fetchSessionHistoriesForCollections([collectionId]),
-  ]);
+  return cachedQuery(
+    ["collection-ranked-slice", userId, collectionId, String(safeOffset), String(safeLimit)],
+    [userCacheTag(userId), collectionCacheTag(userId, collectionId)],
+    async () => {
+      const [owned, rawItems, historiesMap] = await Promise.all([
+        db.collection.findFirst({
+          where: { id: collectionId, userId },
+          select: { id: true },
+        }),
+        db.collectionItem.findMany({
+          where: { collectionId },
+          include: { animeEntry: { select: ANIME_CARD_SELECT } },
+          orderBy: RANKED_ITEM_ORDER_BY,
+          skip: safeOffset,
+          take: safeLimit,
+        }),
+        fetchSessionHistoriesForCollections([collectionId]),
+      ]);
 
-  if (!owned) {
-    throw new CollectionNotFoundError(collectionId);
-  }
+      if (!owned) {
+        throw new CollectionNotFoundError(collectionId);
+      }
 
-  const items: RankedCollectionItemDTO[] = rawItems.map((item) => ({
-    collectionItemId: item.id,
-    animeEntryId: item.animeEntryId,
-    rankScore: item.rankScore,
-    rankPosition: item.rankPosition,
-    wins: item.wins,
-    losses: item.losses,
-    comparisonCount: item.comparisonCount,
-    anime: item.animeEntry,
-  }));
+      const items: RankedCollectionItemDTO[] = rawItems.map((item) => ({
+        collectionItemId: item.id,
+        animeEntryId: item.animeEntryId,
+        rankScore: item.rankScore,
+        rankPosition: item.rankPosition,
+        wins: item.wins,
+        losses: item.losses,
+        comparisonCount: item.comparisonCount,
+        anime: item.animeEntry,
+      }));
 
-  const allHistory = historiesMap.get(collectionId) ?? [];
-  const { history, opponentSummaryById } = await buildScopedHistoryAndOpponents(allHistory, items);
+      const allHistory = historiesMap.get(collectionId) ?? [];
+      const { history, opponentSummaryById } = await buildScopedHistoryAndOpponents(
+        allHistory,
+        items
+      );
 
-  return { items, history, opponentSummaryById };
+      return { items, history, opponentSummaryById };
+    }
+  );
 }
 
 /**
@@ -1033,40 +1081,46 @@ export async function getCollectionFullHistory(
   history: IndexedComparisonRecord[];
   opponentSummaryById: Record<string, OpponentSummaryDTO>;
 }> {
-  const [owned, historiesMap] = await Promise.all([
-    db.collection.findFirst({
-      where: { id: collectionId, userId },
-      select: { id: true },
-    }),
-    fetchSessionHistoriesForCollections([collectionId]),
-  ]);
+  return cachedQuery(
+    ["collection-full-history", userId, collectionId],
+    [userCacheTag(userId), collectionCacheTag(userId, collectionId)],
+    async () => {
+      const [owned, historiesMap] = await Promise.all([
+        db.collection.findFirst({
+          where: { id: collectionId, userId },
+          select: { id: true },
+        }),
+        fetchSessionHistoriesForCollections([collectionId]),
+      ]);
 
-  if (!owned) {
-    throw new CollectionNotFoundError(collectionId);
-  }
+      if (!owned) {
+        throw new CollectionNotFoundError(collectionId);
+      }
 
-  const allHistory = historiesMap.get(collectionId) ?? [];
-  const entryIds = new Set<string>();
-  const indexed: IndexedComparisonRecord[] = allHistory.map((rec, i) => {
-    entryIds.add(rec.leftId);
-    entryIds.add(rec.rightId);
-    return { ...rec, historyIndex: i };
-  });
+      const allHistory = historiesMap.get(collectionId) ?? [];
+      const entryIds = new Set<string>();
+      const indexed: IndexedComparisonRecord[] = allHistory.map((rec, i) => {
+        entryIds.add(rec.leftId);
+        entryIds.add(rec.rightId);
+        return { ...rec, historyIndex: i };
+      });
 
-  const entries =
-    entryIds.size > 0
-      ? await db.animeEntry.findMany({
-          where: { id: { in: [...entryIds] } },
-          select: { id: true, titleEn: true, meanScore: true },
-        })
-      : [];
+      const entries =
+        entryIds.size > 0
+          ? await db.animeEntry.findMany({
+              where: { id: { in: [...entryIds] } },
+              select: { id: true, titleEn: true, meanScore: true },
+            })
+          : [];
 
-  const opponentSummaryById: Record<string, OpponentSummaryDTO> = {};
-  for (const entry of entries) {
-    opponentSummaryById[entry.id] = entry;
-  }
+      const opponentSummaryById: Record<string, OpponentSummaryDTO> = {};
+      for (const entry of entries) {
+        opponentSummaryById[entry.id] = entry;
+      }
 
-  return { history: indexed, opponentSummaryById };
+      return { history: indexed, opponentSummaryById };
+    }
+  );
 }
 
 export async function applyCollectionOperations(
@@ -1074,7 +1128,7 @@ export async function applyCollectionOperations(
   collectionId: string,
   operations: readonly SortingOperation[]
 ): Promise<BatchSyncReceiptDTO> {
-  return db.$transaction(async (tx) => {
+  const receipt = await db.$transaction(async (tx) => {
     const collection = await tx.collection.findFirst({
       where: { id: collectionId, userId },
       include: { sortingSession: true },
@@ -1107,6 +1161,9 @@ export async function applyCollectionOperations(
       canUndo: nextState.history.length > 0,
     };
   }, TRANSACTION_OPTIONS);
+
+  invalidateCollectionCache(userId, collectionId);
+  return receipt;
 }
 
 export async function recordCollectionComparison(
@@ -1128,7 +1185,8 @@ export async function recordCollectionComparison(
     await persistRankingsForCollection(tx, collectionId, nextState);
   }, TRANSACTION_OPTIONS);
 
-  return getCollectionWithDetails(userId, collectionId);
+  invalidateCollectionCache(userId, collectionId);
+  return fetchCollectionWithDetails(userId, collectionId);
 }
 
 export async function undoCollectionComparison(
@@ -1149,7 +1207,8 @@ export async function undoCollectionComparison(
     await persistRankingsForCollection(tx, collectionId, nextState);
   }, TRANSACTION_OPTIONS);
 
-  return getCollectionWithDetails(userId, collectionId);
+  invalidateCollectionCache(userId, collectionId);
+  return fetchCollectionWithDetails(userId, collectionId);
 }
 
 export async function resetCollectionSorting(
@@ -1178,7 +1237,8 @@ export async function resetCollectionSorting(
     await persistRankingsForCollection(tx, collectionId, nextState);
   }, TRANSACTION_OPTIONS);
 
-  return getCollectionWithDetails(userId, collectionId);
+  invalidateCollectionCache(userId, collectionId);
+  return fetchCollectionWithDetails(userId, collectionId);
 }
 
 export async function refreshCollectionMembership(
@@ -1256,7 +1316,8 @@ export async function refreshCollectionMembership(
     await persistRankingsForCollection(tx, collectionId, reconciled);
   }, TRANSACTION_OPTIONS);
 
-  return getCollectionWithDetails(userId, collectionId);
+  invalidateCollectionCache(userId, collectionId);
+  return fetchCollectionWithDetails(userId, collectionId);
 }
 
 function isBasicRatingCollection(filters: CollectionFilters, score: number): boolean {
@@ -1314,73 +1375,83 @@ export async function ensureBasicRatingCollections(
 
   let createdCount = 0;
   let refreshedCount = 0;
+  let attemptedWrite = false;
   const sortedScores = Array.from(entriesByScore.keys()).sort((a, b) => b - a);
 
-  for (const score of sortedScores) {
-    const bucket = entriesByScore.get(score);
-    if (!bucket || bucket.length === 0) {
-      continue;
+  try {
+    for (const score of sortedScores) {
+      const bucket = entriesByScore.get(score);
+      if (!bucket || bucket.length === 0) {
+        continue;
+      }
+
+      const existing = basicByScore.get(score);
+      if (!existing) {
+        const filters = parseCollectionFilters({ scores: [score] });
+        const name = generateCollectionName(filters);
+        const entryIds = bucket.map((e) => e.id);
+        const metadataById = buildMetadataById(bucket);
+        const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}`);
+        const initialState = createSortingSession(entryIds, seed, metadataById);
+        const progress = getProgress(initialState);
+
+        attemptedWrite = true;
+        await db.collection.create({
+          data: {
+            userId,
+            name,
+            description: null,
+            filtersJson: toPrismaJson(filters),
+            items: {
+              createMany: {
+                data: entryIds.map((animeEntryId) => ({
+                  animeEntryId,
+                  rankScore: 0,
+                  rankPosition: null,
+                  wins: 0,
+                  losses: 0,
+                  comparisonCount: 0,
+                })),
+              },
+            },
+            sortingSession: {
+              create: {
+                stateJson: sessionStateToPrismaJson(initialState),
+                totalPairs: progress.total,
+                completedPairs: progress.completed,
+                isCompleted: progress.isCompleted,
+              },
+            },
+          },
+          select: { id: true },
+        });
+        createdCount += 1;
+      } else {
+        const needsRefresh =
+          existing.itemIds.size !== bucket.length ||
+          bucket.some((entry) => !existing.itemIds.has(entry.id));
+        if (needsRefresh) {
+          attemptedWrite = true;
+          await refreshCollectionMembership(userId, existing.id);
+          refreshedCount += 1;
+        }
+      }
     }
 
-    const existing = basicByScore.get(score);
-    if (!existing) {
-      const filters = parseCollectionFilters({ scores: [score] });
-      const name = generateCollectionName(filters);
-      const entryIds = bucket.map((e) => e.id);
-      const metadataById = buildMetadataById(bucket);
-      const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}`);
-      const initialState = createSortingSession(entryIds, seed, metadataById);
-      const progress = getProgress(initialState);
-
-      await db.collection.create({
-        data: {
-          userId,
-          name,
-          description: null,
-          filtersJson: toPrismaJson(filters),
-          items: {
-            createMany: {
-              data: entryIds.map((animeEntryId) => ({
-                animeEntryId,
-                rankScore: 0,
-                rankPosition: null,
-                wins: 0,
-                losses: 0,
-                comparisonCount: 0,
-              })),
-            },
-          },
-          sortingSession: {
-            create: {
-              stateJson: sessionStateToPrismaJson(initialState),
-              totalPairs: progress.total,
-              completedPairs: progress.completed,
-              isCompleted: progress.isCompleted,
-            },
-          },
-        },
-        select: { id: true },
-      });
-      createdCount += 1;
-    } else {
-      const needsRefresh =
-        existing.itemIds.size !== bucket.length ||
-        bucket.some((entry) => !existing.itemIds.has(entry.id));
-      if (needsRefresh) {
+    for (const [score, existing] of basicByScore.entries()) {
+      if (!entriesByScore.has(score) && existing.itemIds.size > 0) {
+        attemptedWrite = true;
         await refreshCollectionMembership(userId, existing.id);
         refreshedCount += 1;
       }
     }
-  }
 
-  for (const [score, existing] of basicByScore.entries()) {
-    if (!entriesByScore.has(score) && existing.itemIds.size > 0) {
-      await refreshCollectionMembership(userId, existing.id);
-      refreshedCount += 1;
+    return { createdCount, refreshedCount };
+  } finally {
+    if (attemptedWrite || createdCount > 0 || refreshedCount > 0) {
+      invalidateUserCache(userId);
     }
   }
-
-  return { createdCount, refreshedCount };
 }
 
 export async function updateUserContentPreferences(
@@ -1391,27 +1462,35 @@ export async function updateUserContentPreferences(
   refreshedCollections: number;
   createdCollections: number;
 }> {
-  await db.user.update({
-    where: { id: userId },
-    data: { excludeHentai: prefs.excludeHentai },
-  });
+  let wroteToDb = false;
+  try {
+    wroteToDb = true;
+    await db.user.update({
+      where: { id: userId },
+      data: { excludeHentai: prefs.excludeHentai },
+    });
 
-  const collections = await db.collection.findMany({
-    where: { userId },
-    select: { id: true },
-  });
+    const collections = await db.collection.findMany({
+      where: { userId },
+      select: { id: true },
+    });
 
-  for (const col of collections) {
-    await refreshCollectionMembership(userId, col.id);
+    for (const col of collections) {
+      await refreshCollectionMembership(userId, col.id);
+    }
+
+    const { createdCount } = await ensureBasicRatingCollections(userId);
+
+    return {
+      excludeHentai: prefs.excludeHentai,
+      refreshedCollections: collections.length,
+      createdCollections: createdCount,
+    };
+  } finally {
+    if (wroteToDb) {
+      invalidateUserCache(userId);
+    }
   }
-
-  const { createdCount } = await ensureBasicRatingCollections(userId);
-
-  return {
-    excludeHentai: prefs.excludeHentai,
-    refreshedCollections: collections.length,
-    createdCollections: createdCount,
-  };
 }
 
 export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {
@@ -1431,6 +1510,7 @@ export async function deleteCollection(userId: string, collectionId: string): Pr
   await db.collection.delete({
     where: { id: collection.id },
   });
+  invalidateCollectionCache(userId, collection.id);
   return true;
 }
 
@@ -1443,118 +1523,128 @@ export async function clearUserSortingData(userId: string): Promise<{
   recreatedCollections: number;
   preservedEntries: number;
 }> {
-  const [deleted, preservedEntries] = await Promise.all([
-    db.collection.deleteMany({ where: { userId } }),
-    db.animeEntry.count({ where: { userId } }),
-  ]);
+  let wroteToDb = false;
+  try {
+    wroteToDb = true;
+    const [deleted, preservedEntries] = await Promise.all([
+      db.collection.deleteMany({ where: { userId } }),
+      db.animeEntry.count({ where: { userId } }),
+    ]);
 
-  const { createdCount } = await ensureBasicRatingCollections(userId);
+    const { createdCount } = await ensureBasicRatingCollections(userId);
 
-  return {
-    deletedCollections: deleted.count,
-    recreatedCollections: createdCount,
-    preservedEntries,
-  };
+    return {
+      deletedCollections: deleted.count,
+      recreatedCollections: createdCount,
+      preservedEntries,
+    };
+  } finally {
+    if (wroteToDb) {
+      invalidateUserCache(userId);
+    }
+  }
 }
 
 export async function getGlobalTierRankings(userId: string): Promise<GlobalRatingTierDTO[]> {
-  const collections = await db.collection.findMany({
-    where: { userId },
-    include: {
-      sortingSession: {
-        select: {
-          totalPairs: true,
-          completedPairs: true,
-          isCompleted: true,
-        },
-      },
-      items: {
-        include: {
-          animeEntry: {
-            select: ANIME_CARD_SELECT,
+  return cachedQuery(["global-tier-rankings", userId], [userCacheTag(userId)], async () => {
+    const collections = await db.collection.findMany({
+      where: { userId },
+      include: {
+        sortingSession: {
+          select: {
+            totalPairs: true,
+            completedPairs: true,
+            isCompleted: true,
           },
         },
-        orderBy: RANKED_ITEM_ORDER_BY,
+        items: {
+          include: {
+            animeEntry: {
+              select: ANIME_CARD_SELECT,
+            },
+          },
+          orderBy: RANKED_ITEM_ORDER_BY,
+        },
       },
-    },
-  });
+    });
 
-  const basicCollections: Array<{
-    score: number;
-    collection: (typeof collections)[number];
-  }> = [];
-  const seenScores = new Set<number>();
+    const basicCollections: Array<{
+      score: number;
+      collection: (typeof collections)[number];
+    }> = [];
+    const seenScores = new Set<number>();
 
-  for (const collection of collections) {
-    const parsed = parseCollectionFilters(collection.filtersJson);
-    const score = parsed.scores[0];
-    if (
-      score == null ||
-      !isBasicRatingCollection(parsed, score) ||
-      seenScores.has(score) ||
-      collection.items.length === 0
-    ) {
-      continue;
-    }
-    seenScores.add(score);
-    basicCollections.push({ score, collection });
-  }
-
-  const historiesMap = await fetchSessionHistoriesForCollections(
-    basicCollections.map((b) => b.collection.id)
-  );
-
-  const tiers: GlobalRatingTierDTO[] = basicCollections.map(({ score, collection }) => {
-    const totalPairs = collection.sortingSession?.totalPairs ?? 0;
-    const completedPairs = collection.sortingSession?.completedPairs ?? 0;
-    const remaining = Math.max(0, totalPairs - completedPairs);
-    const percent = totalPairs === 0 ? 100 : Math.round((completedPairs / totalPairs) * 100);
-    const totalItems = collection.items.length;
-
-    let comparedEntryCount = 0;
-    const items: GlobalRankedItemDTO[] = collection.items.map((item, idx) => {
-      if (item.comparisonCount > 0) {
-        comparedEntryCount += 1;
+    for (const collection of collections) {
+      const parsed = parseCollectionFilters(collection.filtersJson);
+      const score = parsed.scores[0];
+      if (
+        score == null ||
+        !isBasicRatingCollection(parsed, score) ||
+        seenScores.has(score) ||
+        collection.items.length === 0
+      ) {
+        continue;
       }
-      const tierRank = idx + 1;
-      const decimalScore = computeTierDecimalScore(score, tierRank, totalItems);
+      seenScores.add(score);
+      basicCollections.push({ score, collection });
+    }
+
+    const historiesMap = await fetchSessionHistoriesForCollections(
+      basicCollections.map((b) => b.collection.id)
+    );
+
+    const tiers: GlobalRatingTierDTO[] = basicCollections.map(({ score, collection }) => {
+      const totalPairs = collection.sortingSession?.totalPairs ?? 0;
+      const completedPairs = collection.sortingSession?.completedPairs ?? 0;
+      const remaining = Math.max(0, totalPairs - completedPairs);
+      const percent = totalPairs === 0 ? 100 : Math.round((completedPairs / totalPairs) * 100);
+      const totalItems = collection.items.length;
+
+      let comparedEntryCount = 0;
+      const items: GlobalRankedItemDTO[] = collection.items.map((item, idx) => {
+        if (item.comparisonCount > 0) {
+          comparedEntryCount += 1;
+        }
+        const tierRank = idx + 1;
+        const decimalScore = computeTierDecimalScore(score, tierRank, totalItems);
+        return {
+          collectionItemId: item.id,
+          animeEntryId: item.animeEntryId,
+          tierRank,
+          decimalScore,
+          decimalScoreFormatted: formatTierDecimalScore(decimalScore),
+          isSorted: item.rankPosition != null,
+          wins: item.wins,
+          losses: item.losses,
+          comparisonCount: item.comparisonCount,
+          rankScore: item.rankScore,
+          anime: item.animeEntry,
+        };
+      });
+
+      const comparedEntryPercent =
+        totalItems === 0 ? 0 : Math.round((comparedEntryCount / totalItems) * 100);
+
       return {
-        collectionItemId: item.id,
-        animeEntryId: item.animeEntryId,
-        tierRank,
-        decimalScore,
-        decimalScoreFormatted: formatTierDecimalScore(decimalScore),
-        isSorted: item.rankPosition != null,
-        wins: item.wins,
-        losses: item.losses,
-        comparisonCount: item.comparisonCount,
-        rankScore: item.rankScore,
-        anime: item.animeEntry,
+        score,
+        collectionId: collection.id,
+        collectionName: collection.name,
+        progress: {
+          completed: completedPairs,
+          total: totalPairs,
+          remaining,
+          percent,
+          isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
+        },
+        comparedEntryCount,
+        comparedEntryPercent,
+        history: historiesMap.get(collection.id) ?? [],
+        items,
       };
     });
 
-    const comparedEntryPercent =
-      totalItems === 0 ? 0 : Math.round((comparedEntryCount / totalItems) * 100);
-
-    return {
-      score,
-      collectionId: collection.id,
-      collectionName: collection.name,
-      progress: {
-        completed: completedPairs,
-        total: totalPairs,
-        remaining,
-        percent,
-        isCompleted: collection.sortingSession?.isCompleted ?? remaining === 0,
-      },
-      comparedEntryCount,
-      comparedEntryPercent,
-      history: historiesMap.get(collection.id) ?? [],
-      items,
-    };
+    return tiers.sort((a, b) => b.score - a.score);
   });
-
-  return tiers.sort((a, b) => b.score - a.score);
 }
 
 export async function getEndlessSortingData(
@@ -1562,54 +1652,60 @@ export async function getEndlessSortingData(
   excludeHentaiOverride?: boolean
 ): Promise<EndlessSortingDataDTO> {
   const excludeHentai = await getUserExcludeHentai(userId, excludeHentaiOverride);
-  const [animeEntries, collections] = await Promise.all([
-    db.animeEntry.findMany({
-      where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
-      select: ANIME_CARD_SELECT,
-    }),
-    db.collection.findMany({
-      where: { userId },
-      include: {
-        sortingSession: true,
-        items: { select: { animeEntryId: true } },
-      },
-    }),
-  ]);
+  return cachedQuery(
+    ["endless-sorting-data", userId, String(excludeHentai)],
+    [userCacheTag(userId)],
+    async () => {
+      const [animeEntries, collections] = await Promise.all([
+        db.animeEntry.findMany({
+          where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
+          select: ANIME_CARD_SELECT,
+        }),
+        db.collection.findMany({
+          where: { userId },
+          include: {
+            sortingSession: true,
+            items: { select: { animeEntryId: true } },
+          },
+        }),
+      ]);
 
-  const mapped: EndlessCollectionDTO[] = collections.map((collection) => {
-    const filters = parseCollectionFilters(collection.filtersJson);
-    const score = filters.scores[0] ?? null;
-    const isBasic = score != null && isBasicRatingCollection(filters, score);
-    const itemIds = collection.items.map((item) => item.animeEntryId);
-    const sessionState = collection.sortingSession
-      ? deserializeSessionState(collection.sortingSession.stateJson)
-      : createSortingSession(itemIds, deriveSeedFromString(collection.id));
+      const mapped: EndlessCollectionDTO[] = collections.map((collection) => {
+        const filters = parseCollectionFilters(collection.filtersJson);
+        const score = filters.scores[0] ?? null;
+        const isBasic = score != null && isBasicRatingCollection(filters, score);
+        const itemIds = collection.items.map((item) => item.animeEntryId);
+        const sessionState = collection.sortingSession
+          ? deserializeSessionState(collection.sortingSession.stateJson)
+          : createSortingSession(itemIds, deriveSeedFromString(collection.id));
 
-    return {
-      id: collection.id,
-      name: collection.name,
-      score,
-      isBasicRating: isBasic,
-      filterBadges: formatFilterBadges(filters),
-      compactSession: toCompactSessionState(sessionState),
-    };
-  });
+        return {
+          id: collection.id,
+          name: collection.name,
+          score,
+          isBasicRating: isBasic,
+          filterBadges: formatFilterBadges(filters),
+          compactSession: toCompactSessionState(sessionState),
+        };
+      });
 
-  mapped.sort((a, b) => {
-    if (a.isBasicRating !== b.isBasicRating) {
-      return a.isBasicRating ? -1 : 1;
+      mapped.sort((a, b) => {
+        if (a.isBasicRating !== b.isBasicRating) {
+          return a.isBasicRating ? -1 : 1;
+        }
+        const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
+        if (scoreDiff !== 0) {
+          return scoreDiff;
+        }
+        return a.name.localeCompare(b.name);
+      });
+
+      return {
+        animeEntries,
+        collections: mapped,
+      };
     }
-    const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
-    if (scoreDiff !== 0) {
-      return scoreDiff;
-    }
-    return a.name.localeCompare(b.name);
-  });
-
-  return {
-    animeEntries,
-    collections: mapped,
-  };
+  );
 }
 
 export async function getUserProfileStats(
@@ -1617,61 +1713,67 @@ export async function getUserProfileStats(
   excludeHentaiOverride?: boolean
 ): Promise<ProfileStatsSummary> {
   const excludeHentai = await getUserExcludeHentai(userId, excludeHentaiOverride);
-  const [animeEntries, collections] = await Promise.all([
-    db.animeEntry.findMany({
-      where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
-      select: ANIME_CARD_SELECT,
-    }),
-    db.collection.findMany({
-      where: { userId },
-      include: {
-        sortingSession: {
-          select: {
-            totalPairs: true,
-            completedPairs: true,
+  return cachedQuery(
+    ["user-profile-stats", userId, String(excludeHentai)],
+    [userCacheTag(userId)],
+    async () => {
+      const [animeEntries, collections] = await Promise.all([
+        db.animeEntry.findMany({
+          where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
+          select: ANIME_CARD_SELECT,
+        }),
+        db.collection.findMany({
+          where: { userId },
+          include: {
+            sortingSession: {
+              select: {
+                totalPairs: true,
+                completedPairs: true,
+              },
+            },
+            items: {
+              select: {
+                animeEntryId: true,
+                comparisonCount: true,
+              },
+            },
           },
-        },
-        items: {
-          select: {
-            animeEntryId: true,
-            comparisonCount: true,
-          },
-        },
-      },
-    }),
-  ]);
+        }),
+      ]);
 
-  const historiesMap = await fetchSessionHistoriesForCollections(collections.map((c) => c.id));
+      const historiesMap = await fetchSessionHistoriesForCollections(collections.map((c) => c.id));
 
-  const comparisons: ProfileComparisonInput[] = [];
-  const tiers: ProfileTierInput[] = [];
+      const comparisons: ProfileComparisonInput[] = [];
+      const tiers: ProfileTierInput[] = [];
 
-  for (const collection of collections) {
-    const parsed = parseCollectionFilters(collection.filtersJson);
-    const score = parsed.scores[0];
-    const isBasic = score != null && isBasicRatingCollection(parsed, score);
+      for (const collection of collections) {
+        const parsed = parseCollectionFilters(collection.filtersJson);
+        const score = parsed.scores[0];
+        const isBasic = score != null && isBasicRatingCollection(parsed, score);
 
-    const history = historiesMap.get(collection.id) ?? [];
-    for (const record of history) {
-      comparisons.push({
-        winnerId: record.winnerId,
-        loserId: record.loserId,
-      });
+        const history = historiesMap.get(collection.id) ?? [];
+        for (const record of history) {
+          comparisons.push({
+            winnerId: record.winnerId,
+            loserId: record.loserId,
+          });
+        }
+
+        if (isBasic && collection.items.length > 0) {
+          const comparedEntryCount = collection.items.filter((i) => i.comparisonCount > 0).length;
+          tiers.push({
+            score,
+            collectionId: collection.id,
+            collectionName: collection.name,
+            itemCount: collection.items.length,
+            comparedEntryCount,
+            completedPairs: collection.sortingSession?.completedPairs ?? 0,
+            totalPairs: collection.sortingSession?.totalPairs ?? 0,
+          });
+        }
+      }
+
+      return computeProfileStats(animeEntries, comparisons, tiers);
     }
-
-    if (isBasic && collection.items.length > 0) {
-      const comparedEntryCount = collection.items.filter((i) => i.comparisonCount > 0).length;
-      tiers.push({
-        score,
-        collectionId: collection.id,
-        collectionName: collection.name,
-        itemCount: collection.items.length,
-        comparedEntryCount,
-        completedPairs: collection.sortingSession?.completedPairs ?? 0,
-        totalPairs: collection.sortingSession?.totalPairs ?? 0,
-      });
-    }
-  }
-
-  return computeProfileStats(animeEntries, comparisons, tiers);
+  );
 }
