@@ -2,9 +2,9 @@ name: Security Vulnerability Pipeline
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   schedule:
     # Run every day at 06:00 UTC to catch newly disclosed advisories
     - cron: "0 6 * * *"
