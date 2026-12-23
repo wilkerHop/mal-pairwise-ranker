@@ -8,11 +8,16 @@ import {
 import { getServerEnv } from "@/lib/env";
 import { encryptToken } from "@/lib/mal/crypto";
 import { isSecureCookieEnv } from "@/server/auth";
+import { ensureBasicRatingCollections } from "@/server/collections/service";
 import { db } from "@/server/db";
 
 const seedRequestSchema = z.object({
   malUserId: z.number().int().positive().default(999001),
   malUsername: z.string().min(1).default("e2e_otaku"),
+  includeExtended: z.boolean().default(false),
+  createBasicCollections: z.boolean().default(false),
+  seedManyTiers: z.boolean().default(false),
+  extraBulkRated8Count: z.number().int().min(0).max(40).default(0),
 });
 
 const SAMPLE_ANIME = [
@@ -132,6 +137,47 @@ const SAMPLE_ANIME = [
   },
 ] as const;
 
+const EXTENDED_SAMPLE_ANIME = [
+  {
+    malAnimeId: 33502,
+    titleMain: "Shuumatsu Nani Shitemasu ka? Isogashii desu ka? Sukutte Moratte Ii desu ka?",
+    titleEn: "WorldEnd: What Do You Do at the End of the World? Are You Busy? Will You Save Us?",
+    titleJa: "終末なにしてますか？忙しいですか？救ってもらっていいですか？",
+    posterUrl: null,
+    season: "Spring",
+    seasonYear: 2017,
+    studios: ["Satelight", "C2C"],
+    genres: ["Drama", "Fantasy", "Romance", "Sci-Fi"],
+    malScore: 8,
+    malStatus: "completed",
+    meanScore: 7.71,
+    numEpisodes: 12,
+    averageEpisodeDuration: 1440,
+    mediaType: "tv",
+    source: "light_novel",
+    rating: "pg_13",
+  },
+  {
+    malAnimeId: 999888,
+    titleMain: "Sample Rx Entry",
+    titleEn: "Sample Rx Entry For Filter Test",
+    titleJa: "サンプルRxエントリー",
+    posterUrl: null,
+    season: "Winter",
+    seasonYear: 2020,
+    studios: ["Test Studio"],
+    genres: ["Hentai"],
+    malScore: 7,
+    malStatus: "completed",
+    meanScore: 6.5,
+    numEpisodes: 2,
+    averageEpisodeDuration: 1800,
+    mediaType: "ova",
+    source: "original",
+    rating: "rx",
+  },
+] as const;
+
 export async function POST(request: NextRequest) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
   const isCloudOrHttps =
@@ -152,7 +198,14 @@ export async function POST(request: NextRequest) {
   }
 
   const env = getServerEnv();
-  const { malUserId, malUsername } = parsed.data;
+  const {
+    malUserId,
+    malUsername,
+    includeExtended,
+    createBasicCollections,
+    seedManyTiers,
+    extraBulkRated8Count,
+  } = parsed.data;
   const now = new Date();
 
   const user = await db.user.upsert({
@@ -160,10 +213,12 @@ export async function POST(request: NextRequest) {
     create: {
       malUserId,
       malUsername,
+      excludeHentai: false,
       lastSyncedAt: now,
     },
     update: {
       malUsername,
+      excludeHentai: false,
       lastSyncedAt: now,
     },
   });
@@ -183,63 +238,117 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  // Reset test collections for clean E2E runs
+  // Reset test collections and entries for clean isolated E2E runs
   await db.collection.deleteMany({ where: { userId: user.id } });
+  await db.animeEntry.deleteMany({ where: { userId: user.id } });
 
-  for (const anime of SAMPLE_ANIME) {
-    await db.animeEntry.upsert({
-      where: {
-        userId_malAnimeId: {
-          userId: user.id,
-          malAnimeId: anime.malAnimeId,
-        },
-      },
-      create: {
-        userId: user.id,
-        malAnimeId: anime.malAnimeId,
-        titleMain: anime.titleMain,
-        titleEn: anime.titleEn,
-        titleJa: anime.titleJa,
-        posterUrl: anime.posterUrl,
-        season: anime.season,
-        seasonYear: anime.seasonYear,
-        studios: [...anime.studios],
-        genres: [...anime.genres],
-        malScore: anime.malScore,
-        malStatus: anime.malStatus,
-        meanScore: anime.meanScore,
-        numEpisodes: anime.numEpisodes,
-        averageEpisodeDuration: anime.averageEpisodeDuration,
-        mediaType: anime.mediaType,
-        source: anime.source,
-        rating: anime.rating,
-        syncedAt: now,
-      },
-      update: {
-        titleMain: anime.titleMain,
-        titleEn: anime.titleEn,
-        titleJa: anime.titleJa,
-        season: anime.season,
-        seasonYear: anime.seasonYear,
-        studios: [...anime.studios],
-        genres: [...anime.genres],
-        malScore: anime.malScore,
-        meanScore: anime.meanScore,
-        numEpisodes: anime.numEpisodes,
-        averageEpisodeDuration: anime.averageEpisodeDuration,
-        mediaType: anime.mediaType,
-        source: anime.source,
-        rating: anime.rating,
-        syncedAt: now,
-      },
+  const entriesToSeed: Array<{
+    malAnimeId: number;
+    titleMain: string;
+    titleEn: string;
+    titleJa: string;
+    posterUrl: string | null;
+    season: string;
+    seasonYear: number;
+    studios: readonly string[];
+    genres: readonly string[];
+    malScore: number;
+    malStatus: string;
+    meanScore: number;
+    numEpisodes: number;
+    averageEpisodeDuration: number;
+    mediaType: string;
+    source: string;
+    rating: string;
+  }> = includeExtended ? [...SAMPLE_ANIME, ...EXTENDED_SAMPLE_ANIME] : [...SAMPLE_ANIME];
+
+  if (seedManyTiers) {
+    // Seed 2 entries across every missing score tier (10, 9, 6, 5, 4, 3, 2, 1)
+    // so Endless Mode renders 10+ horizontal rate-lock pills on 360px viewports.
+    for (const score of [10, 9, 6, 5, 4, 3, 2, 1]) {
+      for (let k = 1; k <= 2; k += 1) {
+        const malAnimeId = 700000 + score * 10 + k;
+        entriesToSeed.push({
+          malAnimeId,
+          titleMain: `Tier ${score} Entry ${k}`,
+          titleEn:
+            score === 10 && k === 1
+              ? "Extraordinarily Long Title To Stress Test Mobile Cards And Undefeated Profile Badges"
+              : `Tier ${score} Anime Showcase #${k}`,
+          titleJa: `ティア${score}アニメ第${k}作`,
+          posterUrl: null,
+          season: k === 1 ? "Spring" : "Fall",
+          seasonYear: 2010 + score,
+          studios: ["Madhouse"],
+          genres: ["Action", "Drama"],
+          malScore: score,
+          malStatus: "completed",
+          meanScore: Number((6 + score * 0.3).toFixed(2)),
+          numEpisodes: 12,
+          averageEpisodeDuration: 1440,
+          mediaType: "tv",
+          source: "manga",
+          rating: "pg_13",
+        });
+      }
+    }
+  }
+
+  for (let i = 1; i <= extraBulkRated8Count; i += 1) {
+    entriesToSeed.push({
+      malAnimeId: 800000 + i,
+      titleMain: `Bulk Rated 8 Entry ${i}`,
+      titleEn: `Bulk Pagination Anime #${String(i).padStart(2, "0")}`,
+      titleJa: `バルクエントリー${i}`,
+      posterUrl: null,
+      season: i % 2 === 0 ? "Winter" : "Summer",
+      seasonYear: 2015 + (i % 9),
+      studios: ["Bones"],
+      genres: ["Action", "Sci-Fi"],
+      malScore: 8,
+      malStatus: "completed",
+      meanScore: Number((7.5 + (i % 15) * 0.1).toFixed(2)),
+      numEpisodes: 24,
+      averageEpisodeDuration: 1440,
+      mediaType: "tv",
+      source: "manga",
+      rating: "pg_13",
     });
+  }
+
+  await db.animeEntry.createMany({
+    data: entriesToSeed.map((anime) => ({
+      userId: user.id,
+      malAnimeId: anime.malAnimeId,
+      titleMain: anime.titleMain,
+      titleEn: anime.titleEn,
+      titleJa: anime.titleJa,
+      posterUrl: anime.posterUrl,
+      season: anime.season,
+      seasonYear: anime.seasonYear,
+      studios: [...anime.studios],
+      genres: [...anime.genres],
+      malScore: anime.malScore,
+      malStatus: anime.malStatus,
+      meanScore: anime.meanScore,
+      numEpisodes: anime.numEpisodes,
+      averageEpisodeDuration: anime.averageEpisodeDuration,
+      mediaType: anime.mediaType,
+      source: anime.source,
+      rating: anime.rating,
+      syncedAt: now,
+    })),
+  });
+
+  if (createBasicCollections) {
+    await ensureBasicRatingCollections(user.id);
   }
 
   const sessionToken = createSessionToken(user.id, env.SESSION_SECRET);
   const response = NextResponse.json({
     userId: user.id,
     malUsername: user.malUsername,
-    animeCount: SAMPLE_ANIME.length,
+    animeCount: entriesToSeed.length,
   });
 
   response.cookies.set(

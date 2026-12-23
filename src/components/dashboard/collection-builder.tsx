@@ -155,35 +155,35 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
   );
 
   return (
-    <Card className="border-primary/30 bg-card/95" data-testid="collection-builder">
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
+    <Card className="bg-white" data-testid="collection-builder">
+      <CardHeader className="flex flex-row items-start justify-between gap-4 border-b-2 border-black bg-[#FFE600]">
         <div>
-          <CardTitle className="flex items-center gap-2">
-            <Filter className="h-5 w-5 text-primary" />
+          <CardTitle className="flex items-center gap-2 text-black">
+            <Filter className="h-5 w-5 text-black" />
             Create Dynamic Collection
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="font-medium text-black/80">
             Combine MAL score, studio, genre, and release season filters. Each collection tracks its
             own completely isolated rankings.
           </CardDescription>
         </div>
         {onCancel ? (
-          <Button variant="ghost" size="icon" onClick={onCancel} aria-label="Close builder">
+          <Button variant="outline" size="icon" onClick={onCancel} aria-label="Close builder">
             <X className="h-4 w-4" />
           </Button>
         ) : null}
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="pt-6">
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* MAL Score (required, single-select) */}
+          {/* MAL Score */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-foreground">
-                MAL Score <span className="text-xs font-normal text-muted-foreground">(required)</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs font-bold uppercase text-black">
+                MAL Score <span className="text-[#3F3F46]">(required)</span>
               </span>
               {generatedName ? (
-                <Badge variant="secondary" data-testid="generated-collection-name">
+                <Badge variant="default" data-testid="generated-collection-name">
                   {generatedName}
                 </Badge>
               ) : null}
@@ -200,10 +200,10 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                       aria-checked={active}
                       data-testid={`filter-score-${score}`}
                       onClick={() => setSelectedScore(score)}
-                      className={`rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
+                      className={`rounded-[2px] border-2 border-black px-3 py-1.5 font-mono text-xs font-bold transition-all duration-100 cursor-pointer ${
                         active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-secondary/50 text-foreground hover:bg-secondary"
+                          ? "bg-[#FFE600] text-black shadow-[3px_3px_0px_#000000]"
+                          : "bg-white text-black hover:bg-[#00F0FF]"
                       }`}
                     >
                       ★ {score}
@@ -218,7 +218,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
           {facets.studios.length > 0 ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-foreground">
+                <span className="font-mono text-xs font-bold uppercase text-black">
                   Studios {studios.length > 0 ? `(${studios.length} selected)` : ""}
                 </span>
                 {facets.studios.length > 10 ? (
@@ -230,7 +230,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                   />
                 ) : null}
               </div>
-              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-xl border border-border/60 bg-background/40 p-3">
+              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-[2px] border-2 border-black bg-[#F4F0EA] p-3">
                 {visibleStudios.map((studio) => {
                   const active = studios.includes(studio);
                   return (
@@ -239,10 +239,10 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleValue(studios, studio, setStudios)}
-                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`rounded-[2px] border-2 border-black px-2.5 py-1 font-mono text-xs font-bold transition-all cursor-pointer ${
                         active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-secondary/40 text-secondary-foreground hover:bg-secondary"
+                          ? "bg-[#00F0FF] text-black shadow-[2px_2px_0px_#000000]"
+                          : "bg-white text-black hover:bg-[#FFE600]"
                       }`}
                     >
                       {studio}
@@ -257,17 +257,17 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
           {facets.genres.length > 0 ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-foreground">
+                <span className="font-mono text-xs font-bold uppercase text-black">
                   Genres & Tags {genres.length > 0 ? `(${genres.length} selected)` : ""}
                 </span>
-                <div className="flex items-center gap-1 rounded-lg border border-border bg-background/60 p-0.5 text-xs">
+                <div className="flex items-center gap-1 rounded-[2px] border-2 border-black bg-[#F4F0EA] p-0.5 font-mono text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => setGenreMode("all")}
-                    className={`rounded-md px-2 py-1 cursor-pointer ${
+                    className={`rounded-[1px] px-2 py-1 uppercase cursor-pointer ${
                       genreMode === "all"
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
+                        ? "border border-black bg-[#FFE600] text-black"
+                        : "text-[#3F3F46] hover:text-black"
                     }`}
                   >
                     Match ALL
@@ -275,17 +275,17 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                   <button
                     type="button"
                     onClick={() => setGenreMode("any")}
-                    className={`rounded-md px-2 py-1 cursor-pointer ${
+                    className={`rounded-[1px] px-2 py-1 uppercase cursor-pointer ${
                       genreMode === "any"
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
+                        ? "border border-black bg-[#FFE600] text-black"
+                        : "text-[#3F3F46] hover:text-black"
                     }`}
                   >
                     Match ANY
                   </button>
                 </div>
               </div>
-              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-xl border border-border/60 bg-background/40 p-3">
+              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-[2px] border-2 border-black bg-[#F4F0EA] p-3">
                 {facets.genres.map((genre) => {
                   const active = genres.includes(genre);
                   return (
@@ -294,10 +294,10 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleValue(genres, genre, setGenres)}
-                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`rounded-[2px] border-2 border-black px-2.5 py-1 font-mono text-xs font-bold transition-all cursor-pointer ${
                         active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-secondary/40 text-secondary-foreground hover:bg-secondary"
+                          ? "bg-[#FF2E93] text-white shadow-[2px_2px_0px_#000000]"
+                          : "bg-white text-black hover:bg-[#FFE600]"
                       }`}
                     >
                       {genre}
@@ -311,7 +311,9 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
           {/* Seasons, Years & Search */}
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-2">
-              <span className="text-sm font-medium text-foreground">Release Season</span>
+              <span className="font-mono text-xs font-bold uppercase text-black">
+                Release Season
+              </span>
               <div className="flex flex-wrap gap-2">
                 {ANIME_SEASONS.map((season) => {
                   const active = seasons.includes(season);
@@ -321,10 +323,10 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleValue(seasons, season, setSeasons)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`rounded-[2px] border-2 border-black px-2.5 py-1 font-mono text-xs font-bold uppercase transition-all cursor-pointer ${
                         active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-secondary/40 text-secondary-foreground hover:bg-secondary"
+                          ? "bg-[#A3E635] text-black shadow-[2px_2px_0px_#000000]"
+                          : "bg-white text-black hover:bg-[#00F0FF]"
                       }`}
                     >
                       {season}
@@ -335,7 +337,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
             </div>
 
             <div className="space-y-2">
-              <span className="text-sm font-medium text-foreground">Year Range</span>
+              <span className="font-mono text-xs font-bold uppercase text-black">Year Range</span>
               <div className="flex items-center gap-2">
                 <Input
                   type="number"
@@ -343,20 +345,25 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                   value={yearMin}
                   onChange={(e) => setYearMin(e.target.value)}
                   aria-label="Minimum year"
+                  className="min-w-0 flex-1"
                 />
-                <span className="text-xs text-muted-foreground">to</span>
+                <span className="shrink-0 font-mono text-xs font-bold text-black">to</span>
                 <Input
                   type="number"
                   placeholder={facets.yearMax ? String(facets.yearMax) : "To"}
                   value={yearMax}
                   onChange={(e) => setYearMax(e.target.value)}
                   aria-label="Maximum year"
+                  className="min-w-0 flex-1"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="collection-search" className="text-sm font-medium text-foreground">
+              <label
+                htmlFor="collection-search"
+                className="font-mono text-xs font-bold uppercase text-black"
+              >
                 Title Keyword
               </label>
               <Input
@@ -370,13 +377,16 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
 
           {/* Live Preview */}
           <div
-            className="rounded-xl border border-border bg-background/60 p-4"
+            className="rounded-[2px] border-2 border-black bg-[#F4F0EA] p-4 shadow-[3px_3px_0px_#000000]"
             data-testid="collection-preview"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span className="text-sm font-semibold text-foreground" data-testid="preview-count">
+              <div className="flex flex-wrap items-center gap-2">
+                <Sparkles className="h-4 w-4 text-black" />
+                <span
+                  className="font-mono text-sm font-bold uppercase text-black"
+                  data-testid="preview-count"
+                >
                   {activeScore != null && previewLoading
                     ? "Calculating matches..."
                     : `${effectivePreview?.count ?? 0} matching anime`}
@@ -390,7 +400,7 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
               <button
                 type="button"
                 onClick={clearOptionalFilters}
-                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                className="font-mono text-xs font-bold uppercase text-black underline hover:text-[#FF2E93] cursor-pointer"
               >
                 Reset optional filters
               </button>
@@ -399,18 +409,18 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
             {effectivePreview && effectivePreview.sample.length > 0 ? (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {effectivePreview.sample.map((anime) => (
-                  <Badge key={anime.id} variant="outline" className="text-xs font-normal">
+                  <Badge key={anime.id} variant="outline" className="text-[10px]">
                     {anime.titleEn} ({anime.malScore})
                   </Badge>
                 ))}
                 {effectivePreview.count > effectivePreview.sample.length ? (
-                  <Badge variant="secondary">
+                  <Badge variant="default">
                     +{effectivePreview.count - effectivePreview.sample.length} more
                   </Badge>
                 ) : null}
               </div>
             ) : effectivePreview && effectivePreview.count === 0 ? (
-              <p className="mt-2 text-xs text-muted-foreground">
+              <p className="mt-2 font-mono text-xs text-[#3F3F46]">
                 No synced anime match these filters yet. Adjust your criteria to include at least 2
                 anime for pairwise sorting.
               </p>
@@ -418,7 +428,10 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
           </div>
 
           {error ? (
-            <p role="alert" className="text-sm text-red-300">
+            <p
+              role="alert"
+              className="rounded-[2px] border-2 border-black bg-[#FF2E93] px-3 py-2 font-mono text-xs font-bold text-white"
+            >
               {error}
             </p>
           ) : null}

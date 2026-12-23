@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
 import { AppNavbar } from "@/components/layout/app-navbar";
+import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { EndlessArena } from "@/components/sorting/endless-arena";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentUser } from "@/server/auth";
+import { getCurrentUserBasic } from "@/server/auth";
 import { getEndlessSortingData } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
@@ -23,16 +25,28 @@ interface HomePageProps {
   searchParams: Promise<{ authError?: string }>;
 }
 
+async function EndlessArenaStream({
+  userId,
+  excludeHentai,
+}: {
+  userId: string;
+  excludeHentai: boolean;
+}) {
+  const endlessData = await getEndlessSortingData(userId, excludeHentai);
+  return <EndlessArena initialData={endlessData} />;
+}
+
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserBasic();
 
   if (user) {
-    const endlessData = await getEndlessSortingData(user.id);
     return (
-      <div className="min-h-screen">
+      <div className="flex h-dvh w-full max-w-full flex-col overflow-hidden pb-14 md:block md:h-auto md:min-h-screen md:overflow-visible md:pb-0">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
-        <main className="mx-auto max-w-6xl px-6 py-8">
-          <EndlessArena initialData={endlessData} />
+        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2 py-1.5 md:block md:overflow-visible md:px-6 md:py-8">
+          <Suspense fallback={<PageLoadingSkeleton variant="arena" />}>
+            <EndlessArenaStream userId={user.id} excludeHentai={user.excludeHentai} />
+          </Suspense>
         </main>
       </div>
     );
@@ -44,85 +58,93 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     : null;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col justify-between px-6 py-12">
-      <header className="flex items-center justify-between">
+    <main className="mx-auto flex min-h-dvh max-w-6xl flex-col justify-between px-4 py-8 sm:px-6 sm:py-12">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border-[3px] border-black bg-white px-4 py-3 shadow-[6px_6px_0px_#000000]">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20 text-primary ring-1 ring-primary/40">
+          <div className="flex h-10 w-10 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[3px_3px_0px_#000000]">
             <Swords className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold tracking-wide text-foreground">
+            <p className="font-display text-sm uppercase tracking-tight text-black">
               MAL Pairwise Ranker
             </p>
-            <p className="text-xs text-muted-foreground">Exhaustive Head-to-Head Anime Sorting</p>
+            <p className="font-mono text-[11px] font-bold uppercase text-[#3F3F46]">
+              Exhaustive Head-to-Head Anime Zine
+            </p>
           </div>
         </div>
-        <Badge variant="outline">Zero-Cost • MAL API v2</Badge>
+        <Badge variant="secondary">Zero-Cost • MAL API v2</Badge>
       </header>
 
-      <section className="my-16 grid gap-10 lg:grid-cols-12 lg:items-center">
+      <section className="my-12 grid gap-8 lg:grid-cols-12 lg:items-center">
         <div className="space-y-6 lg:col-span-7">
-          <Badge>Built for MyAnimeList Collectors</Badge>
-          <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-            MAL Pairwise Ranker
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="default">Built for MyAnimeList Collectors</Badge>
+            <Badge variant="magenta">ISSUE #01</Badge>
+          </div>
+          <h1 className="font-display text-4xl uppercase leading-[1.02] tracking-tight text-black sm:text-6xl">
+            MAL Pairwise{" "}
+            <span className="inline-block -rotate-1 border-[3px] border-black bg-[#FFE600] px-3 py-0.5 shadow-[5px_5px_0px_#000000]">
+              Ranker
+            </span>
           </h1>
-          <p className="max-w-2xl text-lg leading-relaxed text-muted-foreground">
+          <p className="max-w-2xl text-base font-medium leading-relaxed text-[#27272A] sm:text-lg">
             Break every tie in your MyAnimeList scores. Sync all of your scored anime, slice them
             into dynamic filtered collections, and sort each list independently through fast,
-            resumable head-to-head matchups.
+            tactile head-to-head matchups.
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-2">
-            <Button asChild size="lg">
+            <Button asChild size="lg" className="h-14 px-8 text-base shadow-[6px_6px_0px_#000000]">
               <a href="/api/auth/mal">
                 Connect to MAL
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-5 w-5" />
               </a>
             </Button>
           </div>
           {authErrorMessage ? (
             <div
               role="alert"
-              className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200"
+              className="rounded-[2px] border-[3px] border-black bg-[#FF2E93] px-4 py-3 font-mono text-xs font-bold text-white shadow-[4px_4px_0px_#000000]"
             >
               {authErrorMessage}
             </div>
           ) : null}
         </div>
 
-        <div className="grid gap-4 lg:col-span-5">
-          <Card>
+        <div className="grid gap-5 lg:col-span-5">
+          <Card className="bg-[#FFE600]">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Layers className="h-4 w-4 text-primary" />
+                <Layers className="h-5 w-5 text-black" />
                 Isolated Dynamic Collections
               </CardTitle>
-              <CardDescription>
+              <CardDescription className="font-medium text-black/80">
                 Create unlimited lists by MAL score, studio, genre, or release season. Every
                 collection keeps its own isolated ranking state.
               </CardDescription>
             </CardHeader>
           </Card>
 
-          <Card>
+          <Card className="bg-[#00F0FF]">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Swords className="h-4 w-4 text-primary" />
+                <Swords className="h-5 w-5 text-black" />
                 Exhaustive All-Pairs Engine
               </CardTitle>
-              <CardDescription>
-                Compare every combination head-to-head using click or keyboard shortcuts (← / → / Z
-                to undo), with automatic persistence after every pick.
+              <CardDescription className="font-medium text-black/80">
+                Compare every combination head-to-head using tap or keyboard shortcuts (← / → / Z
+                to undo), with instant optimistic persistence.
               </CardDescription>
             </CardHeader>
           </Card>
 
-          <Card>
+          <Card className="bg-[#A3E635]">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldCheck className="h-4 w-4 text-primary" />
+                <ShieldCheck className="h-5 w-5 text-black" />
                 Encrypted MAL OAuth2 PKCE
               </CardTitle>
-              <CardDescription>
+              <CardDescription className="font-medium text-black/80">
                 Official MAL API v2 OAuth2 login with AES-256-GCM encrypted tokens and HTTP-only
                 session cookies.
               </CardDescription>
@@ -131,8 +153,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
       </section>
 
-      <footer className="border-t border-border/60 pt-6 text-xs text-muted-foreground">
-        Zero-cost full-stack Next.js + Prisma + Supabase application.
+      <footer className="border-t-[3px] border-black pt-4 font-mono text-xs font-bold uppercase text-[#3F3F46]">
+        Zero-cost full-stack Next.js + Prisma + Supabase • v0.1.0
       </footer>
     </main>
   );

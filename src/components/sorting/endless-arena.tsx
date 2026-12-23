@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   CheckCircle2,
   CloudOff,
@@ -45,6 +48,9 @@ import {
   AnimeComparisonCard,
   computeStrengthComparisonTiers,
 } from "./anime-comparison-card";
+import { AnimeDetailSheet } from "./anime-detail-sheet";
+import { ArenaPromptBanner } from "./arena-prompt-banner";
+import { useArenaSwipe } from "./use-arena-swipe";
 
 interface EndlessArenaProps {
   initialData: EndlessSortingDataDTO;
@@ -75,6 +81,10 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
   const [pendingTotal, setPendingTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [syncingMal, setSyncingMal] = useState(false);
+  const [focusedEntry, setFocusedEntry] = useState<{
+    anime: AnimeCardDTO;
+    side: "left" | "right";
+  } | null>(null);
 
   const pendingOpsByCollectionRef = useRef<Map<string, SortingOperation[]>>(new Map());
   const inFlightPromiseRef = useRef<Promise<boolean> | null>(null);
@@ -117,7 +127,6 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     const run = (async (): Promise<boolean> => {
       try {
         while (countPendingOps() > 0) {
-          // Pick the first collection with pending ops
           let targetCollectionId: string | null = null;
           let batch: SortingOperation[] = [];
           for (const [colId, ops] of pendingOpsByCollectionRef.current.entries()) {
@@ -184,7 +193,6 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     [countPendingOps, flushQueues]
   );
 
-  // Flush pending batches via sendBeacon when tab closes or hides
   useEffect(() => {
     function flushBeacons() {
       for (const [colId, ops] of pendingOpsByCollectionRef.current.entries()) {
@@ -241,13 +249,9 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
   );
 
   const currentPair = useMemo(() => {
-    if (!activeSession) {
-      return null;
-    }
+    if (!activeSession) return null;
     const pair = getCurrentPair(activeSession);
-    if (!pair) {
-      return null;
-    }
+    if (!pair) return null;
     const left = animeById.get(pair.leftId);
     const right = animeById.get(pair.rightId);
     return left && right ? { left, right } : null;
@@ -283,7 +287,6 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     return { completed, total, remaining: Math.max(0, total - completed), percent };
   }, [candidates]);
 
-  // Preload upcoming posters for the next few endless/locked matchups
   useEffect(() => {
     const urls = new Set<string>();
     const simulated = candidates.map((c) => ({ ...c }));
@@ -294,9 +297,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
 
     for (let step = 0; step < PRELOAD_AHEAD; step += 1) {
       const nextCand = pickNextEndlessCollection(simulated, lockedCollectionId);
-      if (!nextCand) {
-        break;
-      }
+      if (!nextCand) break;
       const session = sessionsById[nextCand.id];
       const idx = cursorByCol.get(nextCand.id) ?? 0;
       const pair = session?.pairs[idx];
@@ -322,14 +323,10 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
 
   const handleSelectWinner = useCallback(
     (winnerAnimeEntryId: string) => {
-      if (!activeCollection) {
-        return;
-      }
+      if (!activeCollection) return;
       const colId = activeCollection.id;
       const prevSession = sessionsRef.current[colId];
-      if (!prevSession) {
-        return;
-      }
+      if (!prevSession) return;
       const pair = getCurrentPair(prevSession);
       if (!pair || (winnerAnimeEntryId !== pair.leftId && winnerAnimeEntryId !== pair.rightId)) {
         return;
@@ -340,6 +337,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
       const nextMap = { ...sessionsRef.current, [colId]: nextSession };
       sessionsRef.current = nextMap;
       setSessionsById(nextMap);
+      setFocusedEntry(null);
 
       const nextUndo = [...undoStackRef.current, colId];
       undoStackRef.current = nextUndo;
@@ -351,39 +349,31 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
   );
 
   const handleSkip = useCallback(() => {
-    if (!activeCollection) {
-      return;
-    }
+    if (!activeCollection) return;
     const colId = activeCollection.id;
     const prevSession = sessionsRef.current[colId];
-    if (!prevSession || prevSession.currentIndex >= prevSession.pairs.length - 1) {
-      return;
-    }
+    if (!prevSession || prevSession.currentIndex >= prevSession.pairs.length - 1) return;
     const nextSession = skipCurrentPair(prevSession);
-    if (nextSession === prevSession) {
-      return;
-    }
+    if (nextSession === prevSession) return;
     const nextMap = { ...sessionsRef.current, [colId]: nextSession };
     sessionsRef.current = nextMap;
     setSessionsById(nextMap);
+    setFocusedEntry(null);
     enqueueOperation(colId, { type: "skip" });
   }, [activeCollection, enqueueOperation]);
 
   const handleUndo = useCallback(() => {
     const stack = undoStackRef.current;
-    if (stack.length === 0) {
-      return;
-    }
+    if (stack.length === 0) return;
     const targetColId = stack[stack.length - 1]!;
     const prevSession = sessionsRef.current[targetColId];
-    if (!prevSession || prevSession.history.length === 0) {
-      return;
-    }
+    if (!prevSession || prevSession.history.length === 0) return;
 
     const nextSession = undoLastChoice(prevSession);
     const nextMap = { ...sessionsRef.current, [targetColId]: nextSession };
     sessionsRef.current = nextMap;
     setSessionsById(nextMap);
+    setFocusedEntry(null);
 
     const nextUndo = stack.slice(0, -1);
     undoStackRef.current = nextUndo;
@@ -393,11 +383,27 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
   }, [enqueueOperation]);
 
   const canUndo = undoStack.length > 0;
-  const canSkip = activeProgress != null && !activeProgress.isCompleted && activeProgress.remaining > 1;
+  const canSkip =
+    activeProgress != null && !activeProgress.isCompleted && activeProgress.remaining > 1;
+  const isSortingActive = Boolean(activeCollection && activeProgress && currentPair);
+
+  const { swipeState, wasRecentSwipe, handlers: swipeHandlers } = useArenaSwipe({
+    enabled: isSortingActive && focusedEntry == null,
+    canUndo,
+    canSkip,
+    onSwipeLeft: () => {
+      if (currentPair) handleSelectWinner(currentPair.left.id);
+    },
+    onSwipeRight: () => {
+      if (currentPair) handleSelectWinner(currentPair.right.id);
+    },
+    onSwipeDown: handleUndo,
+    onSwipeUp: handleSkip,
+  });
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      if (focusedEntry != null || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -427,7 +433,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canSkip, canUndo, currentPair, handleSelectWinner, handleSkip, handleUndo]);
+  }, [canSkip, canUndo, currentPair, focusedEntry, handleSelectWinner, handleSkip, handleUndo]);
 
   async function handleQuickSync() {
     setSyncingMal(true);
@@ -439,12 +445,13 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     }
   }
 
-  // Empty state: no collections exist yet (e.g. brand new user before syncing)
   if (initialData.collections.length === 0) {
     return (
-      <Card className="mx-auto mt-10 max-w-xl border-dashed">
+      <Card className="mx-auto mt-6 max-w-xl">
         <CardHeader className="items-center text-center">
-          <Swords className="mb-2 h-8 w-8 text-primary" />
+          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] shadow-[3px_3px_0px_#000000]">
+            <Swords className="h-6 w-6 text-black" />
+          </div>
           <CardTitle>Ready to Start Endless Ranking</CardTitle>
           <CardDescription>
             Sync your MyAnimeList scored entries to automatically generate your Rated 10–1 lists
@@ -464,239 +471,345 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     );
   }
 
+  const stageTranslateX = swipeState.active
+    ? Math.max(-22, Math.min(22, swipeState.dx * 0.16))
+    : 0;
+  const stageTranslateY = swipeState.active
+    ? Math.max(-18, Math.min(18, swipeState.dy * 0.14))
+    : 0;
+
   return (
-    <div className="space-y-6">
-      {/* Mode Toggle Bar: Endless vs Lock-in Rate */}
-      <section
-        aria-label="Sorting mode and rate lock"
-        className="rounded-2xl border border-border/70 bg-card/80 p-3.5 shadow-sm"
+    <>
+      <div
+        className={
+          isSortingActive
+            ? "flex h-full min-h-0 w-full min-w-0 max-w-full flex-col gap-1.5 md:h-auto md:gap-5"
+            : "h-full min-h-0 w-full min-w-0 max-w-full space-y-6 overflow-y-auto py-2 md:h-auto md:overflow-visible md:py-0"
+        }
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
+        {/* Top Rate-Lock + Progress Panel */}
+        <section
+          aria-label="Sorting mode and rate lock"
+          className="w-full min-w-0 max-w-full shrink-0 space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
+        >
+        <div className="flex min-w-0 max-w-full items-center gap-1.5">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+            <button
               type="button"
-              size="sm"
-              variant={lockedCollectionId === null ? "default" : "outline"}
               onClick={() => setLockedCollectionId(null)}
               data-testid="mode-endless-button"
+              className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black px-2 py-1 font-mono text-[10px] font-bold uppercase cursor-pointer md:px-2.5 md:text-[11px] ${
+                lockedCollectionId === null
+                  ? "bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
+                  : "bg-white text-black hover:bg-[#00F0FF]"
+              }`}
             >
-              <InfinityIcon className="h-4 w-4" />
-              Endless Mode
-            </Button>
+              <InfinityIcon className="h-3 w-3" />
+              <span>Endless</span>
+            </button>
 
-            <span className="hidden text-xs text-muted-foreground sm:inline">or lock rate:</span>
+            {initialData.collections.map((col) => {
+              const session = sessionsById[col.id];
+              const prog = session ? getProgress(session) : null;
+              const isLocked = lockedCollectionId === col.id;
+              const isActive = activeCollection?.id === col.id;
+              const isDone = prog?.isCompleted ?? true;
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {initialData.collections.map((col) => {
-                const session = sessionsById[col.id];
-                const prog = session ? getProgress(session) : null;
-                const isLocked = lockedCollectionId === col.id;
-                const isActive = activeCollection?.id === col.id;
-                const isDone = prog?.isCompleted ?? true;
-
-                return (
-                  <button
-                    key={col.id}
-                    type="button"
-                    data-testid={`lock-collection-${col.id}`}
-                    onClick={() =>
-                      setLockedCollectionId((prev) => (prev === col.id ? null : col.id))
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                      isLocked
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : isActive && lockedCollectionId === null
-                          ? "border-primary/60 bg-primary/15 text-foreground"
-                          : isDone
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 opacity-75 hover:opacity-100"
-                            : "border-border bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    {isLocked ? (
-                      <Lock className="h-3 w-3" />
-                    ) : (
-                      <Unlock className="h-3 w-3 opacity-50" />
-                    )}
-                    <span>{col.name}</span>
-                    {prog ? (
-                      <span className="font-mono text-[10px] opacity-80">
-                        {prog.completed}/{prog.total}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+              return (
+                <button
+                  key={col.id}
+                  type="button"
+                  data-testid={`lock-collection-${col.id}`}
+                  onClick={() =>
+                    setLockedCollectionId((prev) => (prev === col.id ? null : col.id))
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black px-2 py-1 font-mono text-[10px] font-bold uppercase cursor-pointer md:text-[11px] ${
+                    isLocked
+                      ? "bg-[#FF2E93] text-white shadow-[2px_2px_0px_#000000]"
+                      : isActive && lockedCollectionId === null
+                        ? "bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
+                        : isDone
+                          ? "bg-[#A3E635] text-black opacity-85"
+                          : "bg-[#F4F0EA] text-black hover:bg-[#00F0FF]"
+                  }`}
+                >
+                  {isLocked ? (
+                    <Lock className="h-2.5 w-2.5" />
+                  ) : (
+                    <Unlock className="h-2.5 w-2.5 opacity-60" />
+                  )}
+                  <span>{col.name}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Sync Status + Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant="outline"
-              className={`gap-1.5 text-xs font-normal ${
-                syncState === "error"
-                  ? "border-destructive/50 bg-destructive/15 text-red-200"
-                  : ""
-              }`}
-              data-testid="sync-status"
-              data-sync-state={syncState}
-            >
-              {syncState === "saving" ? (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Saving{pendingTotal > 0 ? ` (${pendingTotal})` : "..."}
-                </>
-              ) : syncState === "error" ? (
-                <>
-                  <CloudOff className="h-3 w-3" />
-                  Unsaved ({pendingTotal})
-                </>
-              ) : (
-                <>
-                  <Check className="h-3 w-3 text-emerald-400" />
-                  Saved
-                </>
-              )}
-            </Badge>
+          <Badge
+            variant={
+              syncState === "error"
+                ? "magenta"
+                : syncState === "saving"
+                  ? "default"
+                  : "success"
+            }
+            className="shrink-0 gap-1 px-1.5 py-0.5 text-[10px]"
+            data-testid="sync-status"
+            data-sync-state={syncState}
+          >
+            {syncState === "saving" ? (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {pendingTotal > 0 ? pendingTotal : "..."}
+              </>
+            ) : syncState === "error" ? (
+              <>
+                <CloudOff className="h-3 w-3" />
+                Err
+              </>
+            ) : (
+              <>
+                <Check className="h-3 w-3" />
+                Saved
+              </>
+            )}
+          </Badge>
+        </div>
 
-            {syncState === "error" ? (
-              <Button variant="secondary" size="sm" onClick={() => void flushQueues()}>
-                Retry
-              </Button>
-            ) : null}
+        {activeCollection && activeProgress ? (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase text-black md:text-[11px]">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Badge
+                  variant={lockedCollectionId ? "magenta" : "default"}
+                  className="shrink-0 gap-1 px-1.5 py-0 text-[10px]"
+                >
+                  {lockedCollectionId ? (
+                    <Lock className="h-2.5 w-2.5" />
+                  ) : (
+                    <InfinityIcon className="h-2.5 w-2.5" />
+                  )}
+                  {activeCollection.name}
+                </Badge>
+                <span className="truncate">
+                  {activeProgress.completed}/{activeProgress.total} ({activeProgress.percent}%)
+                </span>
+                <span className="hidden text-[#3F3F46] sm:inline">
+                  • All: {overallStats.completed}/{overallStats.total} ({overallStats.percent}%)
+                </span>
+              </div>
 
+              <div className="hidden items-center gap-3 md:flex">
+                <Link
+                  href={`/collections/${activeCollection.id}/constellation`}
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Constellation
+                </Link>
+                <Link
+                  href={`/collections/${activeCollection.id}`}
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
+                  <ListOrdered className="h-3.5 w-3.5" />
+                  Rankings
+                </Link>
+              </div>
+            </div>
+            <Progress value={activeProgress.percent} className="h-2.5 md:h-4" />
+          </div>
+        ) : null}
+
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FF2E93] px-2.5 py-1.5 font-mono text-[11px] font-bold text-white"
+          >
+            <span className="min-w-0 flex-1 truncate">{error}</span>
             <Button
-              variant="secondary"
+              variant="default"
               size="sm"
+              className="h-7 shrink-0 px-2 text-[10px]"
+              onClick={() => void flushQueues()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Side-by-Side Floating Cards Stage with 4-Way Swipe */}
+      {isSortingActive && activeCollection && currentPair ? (
+        <>
+          <section
+            {...swipeHandlers}
+            data-testid="endless-arena"
+            className="arena-gesture-stage relative flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col justify-center gap-1.5 overflow-hidden px-0.5 py-1 md:mx-auto md:max-w-5xl md:flex-none md:gap-3 md:overflow-visible md:px-0 md:py-3"
+          >
+            <ArenaPromptBanner
+              promptKey={`${activeCollection.id}:${currentPair.left.id}:${currentPair.right.id}`}
+            />
+
+            <AnimatePresence>
+              {swipeState.intent !== "none" ? (
+                <motion.div
+                  key={swipeState.intent}
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  transition={{ duration: 0.1 }}
+                  data-testid="swipe-intent-hud"
+                  className="pointer-events-none absolute inset-x-0 top-1 z-40 flex justify-center"
+                >
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-[2px] border-[3px] border-black px-3 py-1 font-display text-xs uppercase tracking-wider shadow-[4px_4px_0px_#000000] ${
+                      swipeState.intent === "undo"
+                        ? "bg-[#FF2E93] text-white"
+                        : swipeState.intent === "skip"
+                          ? "bg-[#00F0FF] text-black"
+                          : "bg-[#A3E635] text-black"
+                    }`}
+                  >
+                    {swipeState.intent === "pick-left" ? "← SWIPE: PICK LEFT" : null}
+                    {swipeState.intent === "pick-right" ? "SWIPE: PICK RIGHT →" : null}
+                    {swipeState.intent === "undo" ? (
+                      <>
+                        <ArrowDown className="h-3.5 w-3.5" />
+                        RELEASE TO UNDO
+                      </>
+                    ) : null}
+                    {swipeState.intent === "skip" ? (
+                      <>
+                        <ArrowUp className="h-3.5 w-3.5" />
+                        RELEASE TO SKIP
+                      </>
+                    ) : null}
+                  </span>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+
+            <div
+              style={{
+                transform: `translate3d(${stageTranslateX}px, ${stageTranslateY}px, 0)`,
+                transition: swipeState.active ? "none" : "transform 160ms ease-out",
+              }}
+              className="relative grid w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 sm:gap-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch md:gap-7"
+            >
+              <div className="min-w-0">
+                <AnimeComparisonCard
+                  key={`${activeCollection.id}-left-${currentPair.left.id}-${activeSession?.currentIndex ?? 0}`}
+                  anime={currentPair.left}
+                  side="left"
+                  disabled={false}
+                  japaneseTitleMode={preferences.japaneseTitleMode}
+                  displayFields={preferences.cardFields}
+                  strengthTier={strengthTiers.left}
+                  isSwipeTarget={swipeState.intent === "pick-left"}
+                  isFocused={focusedEntry?.anime.id === currentPair.left.id}
+                  shouldSuppressClick={wasRecentSwipe}
+                  onSelect={handleSelectWinner}
+                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                />
+              </div>
+
+              <div className="hidden items-center justify-center md:flex">
+                <div
+                  aria-hidden="true"
+                  className="flex h-14 w-16 -rotate-6 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#FF2E93] font-display text-2xl uppercase tracking-wider text-white shadow-[4px_4px_0px_#000000]"
+                >
+                  VS
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <AnimeComparisonCard
+                  key={`${activeCollection.id}-right-${currentPair.right.id}-${activeSession?.currentIndex ?? 0}`}
+                  anime={currentPair.right}
+                  side="right"
+                  disabled={false}
+                  japaneseTitleMode={preferences.japaneseTitleMode}
+                  displayFields={preferences.cardFields}
+                  strengthTier={strengthTiers.right}
+                  isSwipeTarget={swipeState.intent === "pick-right"}
+                  isFocused={focusedEntry?.anime.id === currentPair.right.id}
+                  shouldSuppressClick={wasRecentSwipe}
+                  onSelect={handleSelectWinner}
+                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 pt-0.5 font-mono text-[9px] font-bold uppercase text-[#3F3F46] md:hidden">
+              <span className="rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+                ←/→ PICK
+              </span>
+              <span className="rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                TAP DETAILS
+              </span>
+              <span className="rounded-[2px] border border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+                ↑ SKIP
+              </span>
+              <span className="rounded-[2px] border border-black bg-[#FF2E93] px-1.5 py-0.5 text-white">
+                ↓ UNDO
+              </span>
+            </div>
+          </section>
+
+          {/* Bottom Controls */}
+          <footer className="flex w-full min-w-0 max-w-full shrink-0 items-center justify-between gap-2 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-1.5 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
+            <Button
+              type="button"
+              variant="secondary"
               onClick={handleSkip}
               disabled={!canSkip}
               data-testid="endless-skip-button"
+              className="min-h-[40px] px-3 text-[11px] md:text-xs"
             >
               <SkipForward className="h-4 w-4" />
               Skip
-              <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
+              <kbd className="hidden rounded-[2px] border border-black bg-white px-1 py-0.5 font-mono text-[10px] md:inline">
                 S
               </kbd>
             </Button>
 
+            <p className="hidden font-mono text-xs font-bold uppercase text-[#3F3F46] lg:block">
+              <kbd className="rounded-[2px] border-2 border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+                ←
+              </kbd>{" "}
+              /{" "}
+              <kbd className="rounded-[2px] border-2 border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+                →
+              </kbd>{" "}
+              RANK •{" "}
+              <kbd className="rounded-[2px] border-2 border-black bg-[#FF2E93] px-1.5 py-0.5 text-white">
+                Z
+              </kbd>{" "}
+              UNDO • LEAST-ACTIVE LISTS FIRST
+            </p>
+
             <Button
-              variant="secondary"
-              size="sm"
+              type="button"
+              variant="destructive"
               onClick={handleUndo}
               disabled={!canUndo}
               data-testid="endless-undo-button"
+              className="min-h-[40px] px-3 text-[11px] md:text-xs"
             >
               <Undo2 className="h-4 w-4" />
               Undo
-              <kbd className="ml-1 rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
+              <kbd className="hidden rounded-[2px] border border-black bg-black px-1 py-0.5 font-mono text-[10px] text-white md:inline">
                 Z
               </kbd>
             </Button>
-          </div>
-        </div>
-      </section>
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {/* Active Matchup Arena OR Completion State */}
-      {activeCollection && activeProgress && currentPair ? (
-        <section className="space-y-5" data-testid="endless-arena">
-          {/* Active Collection Pill + Progress */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="default" className="gap-1.5 text-xs">
-                  {lockedCollectionId ? (
-                    <Lock className="h-3 w-3" />
-                  ) : (
-                    <InfinityIcon className="h-3 w-3" />
-                  )}
-                  {activeCollection.name}
-                </Badge>
-                <span className="font-medium text-foreground">
-                  {activeProgress.completed} / {activeProgress.total} pairs in this list (
-                  {activeProgress.percent}%)
-                </span>
-                <span className="text-muted-foreground">
-                  • All lists: {overallStats.completed} / {overallStats.total} ({overallStats.percent}
-                  %)
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Link
-                  href={`/collections/${activeCollection.id}/constellation`}
-                  className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  Constellation
-                </Link>
-                <span className="text-border">|</span>
-                <Link
-                  href={`/collections/${activeCollection.id}`}
-                  className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ListOrdered className="h-3.5 w-3.5 text-primary" />
-                  List Rankings
-                </Link>
-              </div>
-            </div>
-            <Progress value={activeProgress.percent} />
-          </div>
-
-          {/* Matchup Cards */}
-          <div className="mx-auto grid max-w-4xl grid-cols-1 items-stretch gap-6 md:grid-cols-[1fr_auto_1fr]">
-            <AnimeComparisonCard
-              key={`${activeCollection.id}-left-${currentPair.left.id}`}
-              anime={currentPair.left}
-              side="left"
-              disabled={false}
-              japaneseTitleMode={preferences.japaneseTitleMode}
-              displayFields={preferences.cardFields}
-              strengthTier={strengthTiers.left}
-              onSelect={handleSelectWinner}
-            />
-
-            <div className="flex items-center justify-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-primary/40 bg-primary/15 text-sm font-bold text-primary shadow-md">
-                <Swords className="h-5 w-5" />
-              </div>
-            </div>
-
-            <AnimeComparisonCard
-              key={`${activeCollection.id}-right-${currentPair.right.id}`}
-              anime={currentPair.right}
-              side="right"
-              disabled={false}
-              japaneseTitleMode={preferences.japaneseTitleMode}
-              displayFields={preferences.cardFields}
-              strengthTier={strengthTiers.right}
-              onSelect={handleSelectWinner}
-            />
-          </div>
-
-          <p className="text-center text-xs text-muted-foreground">
-            Click a card or press <kbd className="rounded border px-1.5 py-0.5 font-mono">←</kbd> /{" "}
-            <kbd className="rounded border px-1.5 py-0.5 font-mono">→</kbd> to rank •{" "}
-            <kbd className="rounded border px-1.5 py-0.5 font-mono">S</kbd> to skip •{" "}
-            <kbd className="rounded border px-1.5 py-0.5 font-mono">Z</kbd> to undo • Least-active
-            collections prioritized automatically
-          </p>
-        </section>
+          </footer>
+        </>
       ) : (
-        <Card className="mx-auto max-w-xl border-emerald-500/30" data-testid="endless-complete">
+        <Card className="mx-auto max-w-xl" data-testid="endless-complete">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">
-              <CheckCircle2 className="h-6 w-6" />
+            <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#A3E635] shadow-[4px_4px_0px_#000000]">
+              <CheckCircle2 className="h-7 w-7 text-black" />
             </div>
-            <CardTitle className="text-2xl">
+            <CardTitle className="text-xl sm:text-2xl">
               {lockedCollectionId
                 ? `${collectionsById.get(lockedCollectionId)?.name ?? "Collection"} Completed!`
                 : "All Comparisons Completed!"}
@@ -708,6 +821,17 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap justify-center gap-3">
+            {canUndo ? (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleUndo}
+                data-testid="endless-complete-undo-button"
+              >
+                <Undo2 className="h-4 w-4" />
+                Undo Last Choice
+              </Button>
+            ) : null}
             {lockedCollectionId ? (
               <Button onClick={() => setLockedCollectionId(null)}>
                 <InfinityIcon className="h-4 w-4" />
@@ -723,6 +847,16 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
           </CardContent>
         </Card>
       )}
-    </div>
+      </div>
+
+      {/* Tap-to-Focus Spotlight Card (rendered outside active flex layout) */}
+      <AnimeDetailSheet
+        anime={focusedEntry?.anime ?? null}
+        side={focusedEntry?.side ?? null}
+        japaneseTitleMode={preferences.japaneseTitleMode}
+        onClose={() => setFocusedEntry(null)}
+        onPickWinner={handleSelectWinner}
+      />
+    </>
   );
 }

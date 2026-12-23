@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -9,6 +9,8 @@ import {
   BookOpen,
   Calendar,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Eye,
@@ -16,12 +18,12 @@ import {
   History,
   Languages,
   Layers,
+  Loader2,
   RefreshCw,
   RotateCcw,
   Sparkles,
   Star,
   Swords,
-  Trophy,
   Tv,
   Users,
   X,
@@ -36,23 +38,52 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FloatingUndoToast } from "@/components/ui/floating-undo-toast";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import {
-  computeRankings,
-  deserializeSessionState,
-  editComparison,
-  toCompactSessionState,
-} from "@/core/sorting";
+import { deserializeSessionState } from "@/core/sorting";
 import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
-import type { CollectionDetailDTO } from "@/server/collections/service";
+import type {
+  CollectionDetailDTO,
+  CollectionRankedPageDTO,
+  CollectionRankedSliceDTO,
+  IndexedComparisonRecord,
+  OpponentSummaryDTO,
+  RankedCollectionItemDTO,
+} from "@/server/collections/service";
 
 interface RankedListViewProps {
-  initialCollection: CollectionDetailDTO;
+  initialCollection: CollectionRankedPageDTO;
 }
 
+interface FlipUndoEntry {
+  historyIndex: number;
+  previousWinnerId: string;
+  label: string;
+}
+
+const SERVER_PAGE_BATCH = 20;
+
 export function RankedListView({ initialCollection }: RankedListViewProps) {
-  const [collection, setCollection] = useState<CollectionDetailDTO>(initialCollection);
+  const [collection, setCollection] = useState<CollectionRankedPageDTO>(initialCollection);
+  const [middleItems, setMiddleItems] = useState<RankedCollectionItemDTO[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const [historyByIndex, setHistoryByIndex] = useState<Map<number, IndexedComparisonRecord>>(() => {
+    const map = new Map<number, IndexedComparisonRecord>();
+    for (const rec of initialCollection.history) {
+      map.set(rec.historyIndex, rec);
+    }
+    return map;
+  });
+  const [opponentsById, setOpponentsById] = useState<Record<string, OpponentSummaryDTO>>(
+    initialCollection.opponentSummaryById
+  );
+  const [fullHistoryLoaded, setFullHistoryLoaded] = useState(
+    initialCollection.hiddenMiddleCount === 0
+  );
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
   const [copied, setCopied] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -60,28 +91,24 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
   const [showHistory, setShowHistory] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [flipUndoStack, setFlipUndoStack] = useState<FlipUndoEntry[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
+  const pendingFlipRef = useRef(0);
 
-  const sessionState = useMemo(
-    () => deserializeSessionState(collection.compactSession),
-    [collection.compactSession]
-  );
+  const remainingHiddenCount = Math.max(0, collection.hiddenMiddleCount - middleItems.length);
+  const hasCollapsedMiddle = collection.hiddenMiddleCount > 0;
 
-  const animeById = useMemo(
-    () => new Map(collection.items.map((item) => [item.animeEntryId, item.anime])),
-    [collection.items]
-  );
-
-  const comparedEntriesCount = useMemo(
-    () => collection.items.filter((item) => item.comparisonCount > 0).length,
-    [collection.items]
-  );
   const comparedEntriesPercent =
-    collection.items.length === 0
+    collection.totalItems === 0
       ? 0
-      : Math.round((comparedEntriesCount / collection.items.length) * 100);
+      : Math.round((collection.comparedEntryCount / collection.totalItems) * 100);
+
+  const sortedHistory = useMemo(
+    () =>
+      [...historyByIndex.values()].sort((a, b) => b.historyIndex - a.historyIndex),
+    [historyByIndex]
+  );
 
   const matchupsByEntryId = useMemo(() => {
     const map = new Map<
@@ -95,14 +122,13 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
       }>
     >();
 
-    for (let i = sessionState.history.length - 1; i >= 0; i -= 1) {
-      const record = sessionState.history[i]!;
-      const winner = animeById.get(record.winnerId);
-      const loser = animeById.get(record.loserId);
+    for (const record of sortedHistory) {
+      const winner = opponentsById[record.winnerId];
+      const loser = opponentsById[record.loserId];
       if (!winner || !loser) continue;
 
       const winItem = {
-        historyIndex: i,
+        historyIndex: record.historyIndex,
         opponentId: loser.id,
         opponentTitle: loser.titleEn,
         opponentMeanScore: loser.meanScore,
@@ -113,7 +139,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
       else map.set(record.winnerId, [winItem]);
 
       const lossItem = {
-        historyIndex: i,
+        historyIndex: record.historyIndex,
         opponentId: winner.id,
         opponentTitle: winner.titleEn,
         opponentMeanScore: winner.meanScore,
@@ -124,7 +150,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
       else map.set(record.loserId, [lossItem]);
     }
     return map;
-  }, [animeById, sessionState.history]);
+  }, [opponentsById, sortedHistory]);
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
@@ -136,10 +162,9 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
       rightId: string;
       winnerId: string;
     }> = [];
-    for (let i = sessionState.history.length - 1; i >= 0; i -= 1) {
-      const record = sessionState.history[i]!;
-      const left = animeById.get(record.leftId);
-      const right = animeById.get(record.rightId);
+    for (const record of sortedHistory) {
+      const left = opponentsById[record.leftId];
+      const right = opponentsById[record.rightId];
       if (!left || !right) continue;
       if (
         q.length > 0 &&
@@ -149,7 +174,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         continue;
       }
       rows.push({
-        historyIndex: i,
+        historyIndex: record.historyIndex,
         leftTitle: left.titleEn,
         rightTitle: right.titleEn,
         leftId: left.id,
@@ -158,67 +183,264 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
       });
     }
     return rows;
-  }, [animeById, historySearch, sessionState.history]);
+  }, [historySearch, opponentsById, sortedHistory]);
 
-  async function handleEditHistory(historyIndex: number, newWinnerId: string) {
-    const record = sessionState.history[historyIndex];
-    if (!record || record.winnerId === newWinnerId) {
-      return;
-    }
-    setEditingIndex(historyIndex);
+  function mergeHistoryAndOpponents(
+    records: readonly IndexedComparisonRecord[],
+    opponents: Record<string, OpponentSummaryDTO>
+  ) {
+    setHistoryByIndex((prev) => {
+      const next = new Map(prev);
+      for (const rec of records) {
+        next.set(rec.historyIndex, rec);
+      }
+      return next;
+    });
+    setOpponentsById((prev) => ({ ...prev, ...opponents }));
+  }
+
+  async function handleLoadNextBatch() {
+    if (loadingMore || remainingHiddenCount <= 0) return;
+    setLoadingMore(true);
     setMessage(null);
-    const timestamp = record.timestamp;
     try {
-      const res = await fetch(`/api/collections/${collection.id}/compare`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
-        }),
-      });
+      const offset = collection.topItems.length + middleItems.length;
+      const limit = Math.min(SERVER_PAGE_BATCH, remainingHiddenCount);
+      const res = await fetch(
+        `/api/collections/${collection.id}/items?offset=${offset}&limit=${limit}`
+      );
       if (!res.ok) {
-        setMessage("Could not save edited comparison.");
+        setMessage("Could not load next entries.");
         return;
       }
-      const nextSession = editComparison(sessionState, historyIndex, newWinnerId, timestamp);
-      const nextRankings = computeRankings(nextSession.itemIds, nextSession.history);
-      const rankMap = new Map(nextRankings.map((r) => [r.itemId, r]));
-      const nextItems = collection.items
-        .map((item) => {
-          const stats = rankMap.get(item.animeEntryId);
-          return stats
-            ? {
-                ...item,
-                rankPosition: nextSession.history.length > 0 ? stats.rankPosition : null,
-                rankScore: stats.rankScore,
-                wins: stats.wins,
-                losses: stats.losses,
-                comparisonCount: stats.comparisonCount,
-              }
-            : item;
-        })
-        .sort((a, b) => {
-          const posA = a.rankPosition ?? Number.MAX_SAFE_INTEGER;
-          const posB = b.rankPosition ?? Number.MAX_SAFE_INTEGER;
-          return posA - posB || b.rankScore - a.rankScore;
-        });
-
-      setCollection((prev) => ({
-        ...prev,
-        compactSession: toCompactSessionState(nextSession),
-        items: nextItems,
-      }));
-      setMessage("Comparison updated and rankings recalculated.");
+      const data = (await res.json()) as CollectionRankedSliceDTO;
+      setMiddleItems((prev) => {
+        const existingIds = new Set(prev.map((item) => item.collectionItemId));
+        const fresh = data.items.filter((item) => !existingIds.has(item.collectionItemId));
+        return [...prev, ...fresh];
+      });
+      mergeHistoryAndOpponents(data.history, data.opponentSummaryById);
+    } catch {
+      setMessage("Network error while loading more entries.");
     } finally {
-      setEditingIndex(null);
+      setLoadingMore(false);
     }
   }
 
+  function handleCollapseMiddle() {
+    setMiddleItems([]);
+  }
+
+  async function handleToggleHistoryDrawer() {
+    const nextOpen = !showHistory;
+    setShowHistory(nextOpen);
+    if (nextOpen && !fullHistoryLoaded && !loadingHistory) {
+      setLoadingHistory(true);
+      try {
+        const res = await fetch(`/api/collections/${collection.id}/items?mode=history`);
+        if (res.ok) {
+          const data = (await res.json()) as {
+            history: IndexedComparisonRecord[];
+            opponentSummaryById: Record<string, OpponentSummaryDTO>;
+          };
+          mergeHistoryAndOpponents(data.history, data.opponentSummaryById);
+          setFullHistoryLoaded(true);
+        }
+      } finally {
+        setLoadingHistory(false);
+      }
+    }
+  }
+
+  function adjustItemRecordOptimistically(
+    items: RankedCollectionItemDTO[],
+    newWinnerId: string,
+    previousWinnerId: string
+  ): RankedCollectionItemDTO[] {
+    return items.map((item) => {
+      if (item.animeEntryId === newWinnerId) {
+        return {
+          ...item,
+          wins: item.wins + 1,
+          losses: Math.max(0, item.losses - 1),
+        };
+      }
+      if (item.animeEntryId === previousWinnerId) {
+        return {
+          ...item,
+          wins: Math.max(0, item.wins - 1),
+          losses: item.losses + 1,
+        };
+      }
+      return item;
+    });
+  }
+
+  /**
+   * 100% Optimistic Flip: updates history, wins/losses, and floating Undo Flip toast
+   * immediately in <1ms, then persists to PostgreSQL asynchronously (rolling back only on error).
+   */
+  function applyHistoryEditOptimistic(
+    historyIndex: number,
+    newWinnerId: string,
+    recordForUndo: boolean
+  ) {
+    const record = historyByIndex.get(historyIndex);
+    if (!record || record.winnerId === newWinnerId) {
+      return;
+    }
+
+    const previousWinnerId = record.winnerId;
+    const updatedRecord: IndexedComparisonRecord = {
+      ...record,
+      winnerId: newWinnerId,
+      loserId: newWinnerId === record.leftId ? record.rightId : record.leftId,
+    };
+
+    // Optimistic state update (instant!)
+    setHistoryByIndex((prev) => {
+      const next = new Map(prev);
+      next.set(historyIndex, updatedRecord);
+      return next;
+    });
+    setCollection((prev) => ({
+      ...prev,
+      topItems: adjustItemRecordOptimistically(prev.topItems, newWinnerId, previousWinnerId),
+      bottomItems: adjustItemRecordOptimistically(prev.bottomItems, newWinnerId, previousWinnerId),
+    }));
+    setMiddleItems((prev) =>
+      adjustItemRecordOptimistically(prev, newWinnerId, previousWinnerId)
+    );
+
+    if (recordForUndo) {
+      const winnerTitle = opponentsById[newWinnerId]?.titleEn ?? "entry";
+      setFlipUndoStack((prev) => [
+        ...prev,
+        {
+          historyIndex,
+          previousWinnerId,
+          label: `Flipped #${historyIndex + 1} → ${winnerTitle}`,
+        },
+      ]);
+    }
+    setMessage(null);
+
+    // Persist asynchronously in background
+    pendingFlipRef.current += 1;
+    void fetch(`/api/collections/${collection.id}/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
+      }),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Save failed");
+        }
+      })
+      .catch(() => {
+        // Rollback on failure
+        setHistoryByIndex((prev) => {
+          const next = new Map(prev);
+          next.set(historyIndex, record);
+          return next;
+        });
+        setCollection((prev) => ({
+          ...prev,
+          topItems: adjustItemRecordOptimistically(prev.topItems, previousWinnerId, newWinnerId),
+          bottomItems: adjustItemRecordOptimistically(
+            prev.bottomItems,
+            previousWinnerId,
+            newWinnerId
+          ),
+        }));
+        setMiddleItems((prev) =>
+          adjustItemRecordOptimistically(prev, previousWinnerId, newWinnerId)
+        );
+        setMessage("Could not save flipped comparison — change was rolled back.");
+      })
+      .finally(() => {
+        pendingFlipRef.current = Math.max(0, pendingFlipRef.current - 1);
+      });
+  }
+
+  function handleUndoFlip() {
+    if (flipUndoStack.length === 0) return;
+    const last = flipUndoStack[flipUndoStack.length - 1]!;
+    setFlipUndoStack((prev) => prev.slice(0, -1));
+    applyHistoryEditOptimistic(last.historyIndex, last.previousWinnerId, false);
+  }
+
+  function replaceFromFullDetail(updated: CollectionDetailDTO) {
+    const session = deserializeSessionState(updated.compactSession);
+    const totalItems = updated.items.length;
+    const topCount = 15;
+    const bottomCount = 10;
+    const isCollapsed = totalItems > topCount + bottomCount;
+    const topItems = isCollapsed ? updated.items.slice(0, topCount) : updated.items;
+    const bottomItems = isCollapsed ? updated.items.slice(totalItems - bottomCount) : [];
+    const hiddenMiddleCount = isCollapsed ? Math.max(0, totalItems - topCount - bottomCount) : 0;
+
+    const nextHistoryMap = new Map<number, IndexedComparisonRecord>();
+    session.history.forEach((rec, idx) => {
+      nextHistoryMap.set(idx, { ...rec, historyIndex: idx });
+    });
+    const nextOpponents: Record<string, OpponentSummaryDTO> = {};
+    for (const item of updated.items) {
+      nextOpponents[item.animeEntryId] = {
+        id: item.anime.id,
+        titleEn: item.anime.titleEn,
+        meanScore: item.anime.meanScore,
+      };
+    }
+
+    setCollection({
+      id: updated.id,
+      name: updated.name,
+      description: updated.description,
+      filters: updated.filters,
+      filterBadges: updated.filterBadges,
+      isBasicRating: updated.isBasicRating,
+      progress: updated.progress,
+      totalItems,
+      comparedEntryCount: updated.items.filter((i) => i.comparisonCount > 0).length,
+      topItems,
+      bottomItems,
+      hiddenMiddleCount,
+      history: [...nextHistoryMap.values()],
+      opponentSummaryById: nextOpponents,
+      totalHistoryCount: session.history.length,
+    });
+    setMiddleItems([]);
+    setHistoryByIndex(nextHistoryMap);
+    setOpponentsById(nextOpponents);
+    setFullHistoryLoaded(true);
+  }
+
   async function handleCopyMarkdown() {
+    let exportItems: RankedCollectionItemDTO[] = [
+      ...collection.topItems,
+      ...middleItems,
+      ...collection.bottomItems,
+    ];
+    if (remainingHiddenCount > 0) {
+      try {
+        const res = await fetch(`/api/collections/${collection.id}/items?mode=all`);
+        if (res.ok) {
+          const data = (await res.json()) as { items: RankedCollectionItemDTO[] };
+          exportItems = data.items;
+        }
+      } catch {
+        // Fallback to currently loaded entries
+      }
+    }
+
     const lines = [
       `# ${collection.name}`,
       "",
-      ...collection.items.map((item, idx) => {
+      ...exportItems.map((item, idx) => {
         const rank = item.rankPosition ?? idx + 1;
         const season = formatReleasedSeason(item.anime.season, item.anime.seasonYear);
         const malScoreLabel =
@@ -226,510 +448,594 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         return `${rank}. **${item.anime.titleEn}** (${item.anime.titleJa}) — ${season} | Score: ${item.rankScore} (${item.wins}W-${item.losses}L) | MAL ${malScoreLabel}`;
       }),
     ];
-    await navigator.clipboard.writeText(lines.join("\n"));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setMessage("Clipboard unavailable in this browser context.");
+    }
   }
 
-  async function handleRefreshMembership() {
+  async function handleSyncCollection() {
     setSyncing(true);
     setMessage(null);
     try {
-      const res = await fetch(`/api/collections/${collection.id}/sync`, {
-        method: "POST",
-      });
-      if (res.ok) {
-        const updated = (await res.json()) as CollectionDetailDTO;
-        setCollection(updated);
-        setMessage("Collection items refreshed while preserving existing comparisons.");
+      const res = await fetch(`/api/collections/${collection.id}/sync`, { method: "POST" });
+      const data = (await res.json()) as CollectionDetailDTO & { error?: string };
+      if (!res.ok) {
+        setMessage(data.error ?? "Failed to reconcile collection.");
+        return;
       }
+      replaceFromFullDetail(data);
+      setMessage("Reconciled with your latest MAL entries while preserving existing decisions.");
+    } catch {
+      setMessage("Network error while reconciling collection.");
     } finally {
       setSyncing(false);
     }
   }
 
-  async function handleReset() {
+  async function handleResetRankings() {
     setResetting(true);
     setMessage(null);
     try {
-      const res = await fetch(`/api/collections/${collection.id}/reset`, {
-        method: "POST",
-      });
-      if (res.ok) {
-        const updated = (await res.json()) as CollectionDetailDTO;
-        setCollection(updated);
-        setConfirmReset(false);
-        setMessage("Sorting session reset for this collection only.");
+      const res = await fetch(`/api/collections/${collection.id}/reset`, { method: "POST" });
+      const data = (await res.json()) as CollectionDetailDTO & { error?: string };
+      if (!res.ok) {
+        setMessage(data.error ?? "Failed to reset collection rankings.");
+        return;
       }
+      replaceFromFullDetail(data);
+      setFlipUndoStack([]);
+      setConfirmReset(false);
+      setMessage("Sorting session reset to 0%.");
+    } catch {
+      setMessage("Network error while resetting rankings.");
     } finally {
       setResetting(false);
     }
   }
 
-  const { progress } = collection;
+  function renderRankedCard(item: RankedCollectionItemDTO, displayRank: number) {
+    const rank = item.rankPosition ?? displayRank;
+    const rankFormatted = `#${String(rank).padStart(2, "0")}`;
+    const seasonLabel = formatReleasedSeason(item.anime.season, item.anime.seasonYear);
+
+    const rankBadgeStyle =
+      rank === 1
+        ? "bg-[#FFE600] text-black"
+        : rank === 2
+          ? "bg-[#00F0FF] text-black"
+          : rank === 3
+            ? "bg-[#FF2E93] text-white"
+            : "bg-[#F4F0EA] text-black";
+
+    const entryMatchups = matchupsByEntryId.get(item.animeEntryId) ?? [];
+    const isExpanded = expandedEntryId === item.animeEntryId;
+    const entryWins = entryMatchups.filter((m) => m.outcome === "win");
+    const entryLosses = entryMatchups.filter((m) => m.outcome === "loss");
+
+    return (
+      <div
+        key={item.collectionItemId}
+        data-testid={`ranked-item-${displayRank}`}
+        data-anime-title={item.anime.titleEn}
+        className="min-w-0 max-w-full overflow-hidden rounded-[2px] border-[3px] border-black bg-white shadow-[4px_4px_0px_#000000] sm:shadow-[5px_5px_0px_#000000]"
+      >
+        <div className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-4">
+          {/* Rank Badge + Poster */}
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div
+              className={`flex h-11 w-12 shrink-0 items-center justify-center rounded-[2px] border-2 border-black font-display text-base shadow-[2px_2px_0px_#000000] sm:h-12 sm:w-14 sm:text-lg sm:shadow-[3px_3px_0px_#000000] ${rankBadgeStyle}`}
+              data-testid={`ranked-position-${displayRank}`}
+            >
+              <span>{rankFormatted}</span>
+            </div>
+
+            <div className="relative aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] sm:w-12">
+              {item.anime.posterUrl ? (
+                <Image
+                  src={item.anime.posterUrl}
+                  alt={item.anime.titleEn}
+                  fill
+                  unoptimized
+                  sizes="48px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center">
+                  <Film className="h-4 w-4 text-black" />
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 sm:hidden">
+              <h2 className="line-clamp-2 break-words font-sans text-sm font-extrabold leading-snug text-black">
+                {item.anime.titleEn}
+              </h2>
+              <p className="truncate text-[11px] font-medium text-[#3F3F46]">
+                {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
+              </p>
+            </div>
+          </div>
+
+          {/* Titles & Tags */}
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="hidden min-w-0 flex-wrap items-baseline gap-2 sm:flex">
+              <h2 className="break-words font-sans text-base font-extrabold text-black">
+                {item.anime.titleEn}
+              </h2>
+              <span className="truncate text-xs font-medium text-[#3F3F46]">
+                {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
+              </span>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-[10px] font-bold sm:gap-1.5 sm:text-[11px]">
+              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-[2px] border border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+                <Calendar className="h-3 w-3 shrink-0" />
+                <span className="truncate">{seasonLabel}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+                <Star className="h-3 w-3 shrink-0 fill-black" />
+                MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5 text-black">
+                <Tv className="h-3 w-3 shrink-0" />
+                {formatMediaType(item.anime.mediaType)}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                <BookOpen className="h-3 w-3 shrink-0" />
+                {formatSource(item.anime.source)}
+              </span>
+              {formatEpisodeCount(item.anime.numEpisodes) ? (
+                <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                  <Layers className="h-3 w-3 shrink-0" />
+                  {formatEpisodeCount(item.anime.numEpisodes)}
+                </span>
+              ) : null}
+              {formatTotalRuntime(item.anime.averageEpisodeDuration, item.anime.numEpisodes) ? (
+                <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5 text-black">
+                  <Clock className="h-3 w-3 shrink-0" />
+                  {formatTotalRuntime(item.anime.averageEpisodeDuration, item.anime.numEpisodes)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Stats & Inspect */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-2 border-black pt-2.5 sm:justify-end sm:gap-3 sm:border-t-0 sm:pt-0">
+            <div className="flex items-center gap-2.5">
+              <div className="text-left sm:text-right">
+                <p className="font-mono text-[9px] font-bold uppercase text-[#3F3F46]">Record</p>
+                <p
+                  className="font-mono text-xs font-bold text-black sm:text-sm"
+                  data-testid={`ranked-record-${displayRank}`}
+                >
+                  {item.wins}W – {item.losses}L
+                </p>
+              </div>
+              <div className="rounded-[2px] border-2 border-black bg-[#F4F0EA] px-2 py-1 text-right">
+                <p className="font-mono text-[9px] font-bold uppercase text-[#3F3F46]">Score</p>
+                <p className="font-mono text-xs font-bold text-black sm:text-sm">
+                  {item.rankScore.toFixed(1)}
+                </p>
+              </div>
+            </div>
+            {entryMatchups.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={isExpanded ? "default" : "outline"}
+                onClick={() =>
+                  setExpandedEntryId((prev) =>
+                    prev === item.animeEntryId ? null : item.animeEntryId
+                  )
+                }
+                data-testid={`inspect-ranked-entry-${item.animeEntryId}`}
+                className="min-h-[34px] gap-1.5 px-2.5 text-[11px]"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                {isExpanded ? "Close" : `Inspect (${entryMatchups.length})`}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        {isExpanded ? (
+          <div className="min-w-0 max-w-full overflow-hidden border-t-2 border-black bg-[#F4F0EA] p-3 text-xs sm:px-4 sm:py-3.5">
+            <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 flex-1 break-words font-mono text-[11px] font-bold text-black">
+                Comparisons for {item.anime.titleEn} — instant optimistic Flip with floating Undo.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-[30px] shrink-0 px-2 text-[11px]"
+                onClick={() => setExpandedEntryId(null)}
+              >
+                <X className="h-3.5 w-3.5" />
+                Close
+              </Button>
+            </div>
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="min-w-0 space-y-1.5 rounded-[2px] border-2 border-black bg-[#A3E635]/25 p-2.5">
+                <p className="font-mono font-bold uppercase text-black">
+                  Defeated ({entryWins.length})
+                </p>
+                {entryWins.length > 0 ? (
+                  <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                    {entryWins.map((m) => (
+                      <div
+                        key={m.historyIndex}
+                        className="flex min-w-0 items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-white px-2 py-1.5"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-bold text-black">
+                          {m.opponentTitle}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-[30px] shrink-0 gap-1 px-2 text-[10px]"
+                          data-testid={`flip-ranked-match-${m.historyIndex}`}
+                          onClick={() =>
+                            applyHistoryEditOptimistic(m.historyIndex, m.opponentId, true)
+                          }
+                        >
+                          <ArrowLeftRight className="h-3 w-3" />
+                          Flip
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="font-mono text-[11px] text-[#3F3F46]">No wins yet.</p>
+                )}
+              </div>
+
+              <div className="min-w-0 space-y-1.5 rounded-[2px] border-2 border-black bg-[#FF2E93]/15 p-2.5">
+                <p className="font-mono font-bold uppercase text-black">
+                  Lost To ({entryLosses.length})
+                </p>
+                {entryLosses.length > 0 ? (
+                  <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                    {entryLosses.map((m) => (
+                      <div
+                        key={m.historyIndex}
+                        className="flex min-w-0 items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-white px-2 py-1.5"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-bold text-black">
+                          {m.opponentTitle}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-[30px] shrink-0 gap-1 px-2 text-[10px]"
+                          data-testid={`flip-ranked-match-${m.historyIndex}`}
+                          onClick={() =>
+                            applyHistoryEditOptimistic(m.historyIndex, item.animeEntryId, true)
+                          }
+                        >
+                          <ArrowLeftRight className="h-3 w-3" />
+                          Flip
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="font-mono text-[11px] text-[#3F3F46]">Undefeated so far.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  const bottomStartRank = collection.totalItems - collection.bottomItems.length + 1;
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-6">
-        <div className="space-y-2">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Dashboard
-          </Link>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+    <div className="min-w-0 max-w-full space-y-6">
+      <header className="min-w-0 max-w-full space-y-4 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-6 sm:shadow-[6px_6px_0px_#000000]">
+        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-2">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1 font-mono text-xs font-bold uppercase text-[#3F3F46] hover:text-black hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Collections
+            </Link>
+            <h1 className="break-words font-display text-2xl uppercase tracking-tight text-black sm:text-3xl">
               {collection.name}
             </h1>
-            {progress.isCompleted ? (
-              <Badge variant="success">Complete</Badge>
-            ) : (
-              <Badge variant="secondary">{progress.percent}% sorted</Badge>
-            )}
-          </div>
-          {collection.description ? (
-            <p className="text-sm text-muted-foreground">{collection.description}</p>
-          ) : null}
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {collection.filterBadges.map((badge) => (
-              <Badge key={badge} variant="outline" className="text-xs font-normal">
-                {badge}
+            {collection.description ? (
+              <p className="break-words text-sm font-medium text-[#3F3F46]">
+                {collection.description}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {collection.filterBadges.map((badge) => (
+                <Badge key={badge} variant="secondary">
+                  {badge}
+                </Badge>
+              ))}
+              <Badge variant="outline">{collection.totalItems} anime</Badge>
+              <Badge variant="default" className="gap-1">
+                <Users className="h-3 w-3" />
+                {comparedEntriesPercent}% compared
               </Badge>
-            ))}
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!progress.isCompleted ? (
-            <Button asChild>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm">
               <Link href={`/collections/${collection.id}/sort`}>
                 <Swords className="h-4 w-4" />
-                {progress.completed > 0 ? "Resume Sorting" : "Start Sorting"}
+                {collection.progress.isCompleted
+                  ? "Review Sorting"
+                  : collection.progress.completed > 0
+                    ? "Resume Sorting"
+                    : "Start Sorting"}
               </Link>
             </Button>
-          ) : null}
-          <Button variant="outline" size="sm" onClick={toggleJapaneseTitleMode}>
-            <Languages className="h-4 w-4" />
-            {japaneseTitleMode === "kanji" ? "日本語 (Kanji)" : "Romaji"}
-          </Button>
-          <Button asChild variant="secondary" size="sm">
-            <Link href={`/collections/${collection.id}/constellation`}>
-              <Sparkles className="h-4 w-4" />
-              Constellation
-            </Link>
-          </Button>
-          {sessionState.history.length > 0 ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={`/collections/${collection.id}/constellation`} prefetch={false}>
+                <Sparkles className="h-4 w-4" />
+                Constellation
+              </Link>
+            </Button>
             <Button
-              variant={showHistory ? "default" : "outline"}
+              variant="outline"
               size="sm"
-              onClick={() => setShowHistory((prev) => !prev)}
+              onClick={toggleJapaneseTitleMode}
+              data-testid="ranked-toggle-jp-title-mode"
             >
-              <History className="h-4 w-4" />
-              Edit Comparisons ({sessionState.history.length})
+              <Languages className="h-4 w-4" />
+              {japaneseTitleMode === "kanji" ? "日本語" : "Romaji"}
             </Button>
-          ) : null}
-          <Button variant="secondary" size="sm" onClick={handleCopyMarkdown}>
-            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-            {copied ? "Copied!" : "Copy Markdown"}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleRefreshMembership()}
-            disabled={syncing}
-          >
-            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-            Refresh Matches
-          </Button>
-          {confirmReset ? (
-            <div className="flex items-center gap-1.5">
+            {collection.totalHistoryCount > 0 ? (
               <Button
-                variant="destructive"
+                variant={showHistory ? "default" : "outline"}
                 size="sm"
-                onClick={() => void handleReset()}
-                disabled={resetting}
+                onClick={() => void handleToggleHistoryDrawer()}
+                data-testid="ranked-edit-history-toggle"
               >
-                Confirm Reset
+                <History className="h-4 w-4" />
+                Edit ({collection.totalHistoryCount})
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => setConfirmReset(true)}>
-              <RotateCcw className="h-4 w-4" />
-              Reset
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => void handleCopyMarkdown()}>
+              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copied ? "Copied!" : "Markdown"}
             </Button>
-          )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSyncCollection()}
+              disabled={syncing || resetting}
+            >
+              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+              Sync
+            </Button>
+            {confirmReset ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => void handleResetRankings()}
+                  disabled={resetting}
+                >
+                  {resetting ? "Resetting..." : "Confirm Reset"}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setConfirmReset(false)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirmReset(true)}
+                disabled={resetting || syncing}
+              >
+                <RotateCcw className="h-4 w-4" />
+                Reset
+              </Button>
+            )}
+          </div>
         </div>
+
+        <div className="space-y-1.5 border-t-2 border-black pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs font-bold uppercase text-black">
+            <span>
+              Sorting progress: {collection.progress.completed} / {collection.progress.total} pairs
+            </span>
+            <span>{collection.progress.percent}%</span>
+          </div>
+          <Progress value={collection.progress.percent} className="h-4" />
+        </div>
+
+        {message ? (
+          <p className="rounded-[2px] border-2 border-black bg-[#A3E635] px-3 py-2 font-mono text-xs font-bold text-black">
+            {message}
+          </p>
+        ) : null}
       </header>
 
-      {/* Progress Banner */}
-      <Card>
-        <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <Users className="h-3.5 w-3.5 text-cyan-300" />
-                Unique entries compared
-              </span>
-              <span className="font-mono text-cyan-200">
-                {comparedEntriesCount} / {collection.items.length} ({comparedEntriesPercent}%)
-              </span>
-            </div>
-            <Progress value={comparedEntriesPercent} />
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-foreground">Pairwise matchups completed</span>
-              <span className="font-mono text-muted-foreground">
-                {progress.completed} / {progress.total} ({progress.percent}%)
-              </span>
-            </div>
-            <Progress value={progress.percent} />
-          </div>
-        </CardContent>
-      </Card>
-
-      {message ? (
-        <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground">
-          {message}
-        </div>
-      ) : null}
-
-      {showHistory && sessionState.history.length > 0 ? (
-        <Card className="border-primary/30">
+      {/* Edit Past Comparisons Drawer (lazy-loaded on demand) */}
+      {showHistory && collection.totalHistoryCount > 0 ? (
+        <Card data-testid="ranked-edit-history-panel" className="min-w-0 max-w-full overflow-hidden">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
-            <div>
+            <div className="min-w-0">
               <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4 text-primary" />
-                Edit Past Comparisons ({sessionState.history.length})
+                <History className="h-4 w-4 shrink-0" />
+                Edit Past Comparisons ({collection.totalHistoryCount})
               </CardTitle>
               <CardDescription>
-                Flip any matchup below to update this collection&apos;s rankings immediately.
+                Instant optimistic Flip — floating Undo button stays visible at the bottom.
               </CardDescription>
             </div>
             <Input
               value={historySearch}
               onChange={(e) => setHistorySearch(e.target.value)}
               placeholder="Filter comparisons..."
-              className="h-8 w-56 text-xs"
+              className="h-9 w-full text-xs sm:w-56"
             />
           </CardHeader>
           <CardContent>
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-              {filteredHistory.map((row) => {
-                const flippedWinnerId = row.winnerId === row.leftId ? row.rightId : row.leftId;
-                return (
-                  <div
-                    key={row.historyIndex}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-xs"
-                  >
-                    <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        #{row.historyIndex + 1}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={editingIndex === row.historyIndex}
-                        onClick={() => void handleEditHistory(row.historyIndex, row.leftId)}
-                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
-                          row.winnerId === row.leftId
-                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        }`}
-                      >
-                        {row.leftTitle}
-                      </button>
-                      <span className="text-muted-foreground">vs</span>
-                      <button
-                        type="button"
-                        disabled={editingIndex === row.historyIndex}
-                        onClick={() => void handleEditHistory(row.historyIndex, row.rightId)}
-                        className={`truncate rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
-                          row.winnerId === row.rightId
-                            ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        }`}
-                      >
-                        {row.rightTitle}
-                      </button>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-xs"
-                      disabled={editingIndex === row.historyIndex}
-                      onClick={() => void handleEditHistory(row.historyIndex, flippedWinnerId)}
+            {loadingHistory ? (
+              <div className="flex items-center justify-center gap-2 py-6 font-mono text-xs font-bold text-[#3F3F46]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading full comparison history...
+              </div>
+            ) : (
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {filteredHistory.map((row) => {
+                  const flippedWinnerId = row.winnerId === row.leftId ? row.rightId : row.leftId;
+                  return (
+                    <div
+                      key={row.historyIndex}
+                      className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-3 py-2 text-xs"
                     >
-                      <ArrowLeftRight className="h-3.5 w-3.5" />
-                      Flip
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-bold text-[#3F3F46]">
+                          #{row.historyIndex + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            applyHistoryEditOptimistic(row.historyIndex, row.leftId, true)
+                          }
+                          className={`max-w-full truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
+                            row.winnerId === row.leftId
+                              ? "border-black bg-[#A3E635] text-black"
+                              : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
+                          }`}
+                        >
+                          {row.leftTitle}
+                        </button>
+                        <span className="font-display text-[11px] text-[#FF2E93]">VS</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            applyHistoryEditOptimistic(row.historyIndex, row.rightId, true)
+                          }
+                          className={`max-w-full truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
+                            row.winnerId === row.rightId
+                              ? "border-black bg-[#A3E635] text-black"
+                              : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
+                          }`}
+                        >
+                          {row.rightTitle}
+                        </button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 shrink-0 px-2 text-[11px]"
+                        onClick={() =>
+                          applyHistoryEditOptimistic(row.historyIndex, flippedWinnerId, true)
+                        }
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                        Flip
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : null}
 
-      {/* Ranked Table / Cards */}
-      {collection.items.length === 0 ? (
-        <Card className="border-dashed">
-          <CardHeader className="items-center text-center">
-            <CardTitle>No anime in this collection</CardTitle>
-            <CardDescription>
-              Sync your MAL list and click &ldquo;Refresh Matches&rdquo; to populate entries.
-            </CardDescription>
-          </CardHeader>
+      {/* Ranked Leaderboard with Server-Side Top 15 / Bottom 10 (+20) Pagination */}
+      {collection.totalItems === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center font-mono text-sm font-bold text-[#3F3F46]">
+            No anime entries currently match this collection&apos;s filters.
+          </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3" data-testid="ranked-list">
-          {collection.items.map((item, idx) => {
-            const displayRank = item.rankPosition ?? idx + 1;
-            const seasonLabel = formatReleasedSeason(item.anime.season, item.anime.seasonYear);
-            const medalStyle =
-              item.rankPosition === 1
-                ? "border-amber-400/50 bg-amber-400/15 text-amber-300"
-                : item.rankPosition === 2
-                  ? "border-slate-300/40 bg-slate-300/15 text-slate-200"
-                  : item.rankPosition === 3
-                    ? "border-orange-400/40 bg-orange-400/15 text-orange-300"
-                    : "border-border bg-secondary/60 text-muted-foreground";
+        <div className="min-w-0 max-w-full space-y-3" data-testid="ranked-list">
+          {/* Top 15 (or all items if <= 25) */}
+          {collection.topItems.map((item, idx) => renderRankedCard(item, idx + 1))}
 
-            const entryMatchups = matchupsByEntryId.get(item.animeEntryId) ?? [];
-            const isExpanded = expandedEntryId === item.animeEntryId;
-            const entryWins = entryMatchups.filter((m) => m.outcome === "win");
-            const entryLosses = entryMatchups.filter((m) => m.outcome === "loss");
+          {/* Expanded Middle Pages (fetched server-side in batches of 20) */}
+          {middleItems.map((item, idx) =>
+            renderRankedCard(item, collection.topItems.length + idx + 1)
+          )}
 
-            return (
-              <div
-                key={item.collectionItemId}
-                data-testid={`ranked-item-${idx + 1}`}
-                data-anime-title={item.anime.titleEn}
-                className={`rounded-2xl border bg-card shadow-sm transition-colors ${
-                  isExpanded ? "border-primary/60" : "border-border hover:border-primary/40"
-                }`}
-              >
-                <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                  {/* Rank Position */}
-                  <div className="flex items-center gap-4">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold ${medalStyle}`}
-                      data-testid={`ranked-position-${idx + 1}`}
-                    >
-                      {item.rankPosition === 1 ? (
-                        <Trophy className="h-5 w-5" />
-                      ) : (
-                        <span>#{displayRank}</span>
-                      )}
-                    </div>
-
-                    {/* Poster thumbnail */}
-                    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-secondary">
-                      {item.anime.posterUrl ? (
-                        <Image
-                          src={item.anime.posterUrl}
-                          alt={item.anime.titleEn}
-                          fill
-                          sizes="56px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <Film className="h-5 w-5 text-muted-foreground" />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Titles & Metadata */}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <h2 className="truncate text-base font-bold text-foreground">
-                        {item.anime.titleEn}
-                      </h2>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {getJapaneseSubtitle(item.anime, japaneseTitleMode)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 text-primary" />
-                        {seasonLabel}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-amber-300">
-                        <Star className="h-3.5 w-3.5 fill-amber-300" />
-                        MAL {item.anime.meanScore != null ? item.anime.meanScore.toFixed(2) : "N/A"}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Tv className="h-3.5 w-3.5 text-primary/80" />
-                        {formatMediaType(item.anime.mediaType)}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <BookOpen className="h-3.5 w-3.5 text-primary/80" />
-                        {formatSource(item.anime.source)}
-                      </span>
-                      {formatEpisodeCount(item.anime.numEpisodes) ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Layers className="h-3.5 w-3.5 text-primary/80" />
-                          {formatEpisodeCount(item.anime.numEpisodes)}
-                        </span>
-                      ) : null}
-                      {formatTotalRuntime(
-                        item.anime.averageEpisodeDuration,
-                        item.anime.numEpisodes
-                      ) ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-primary/80" />
-                          {formatTotalRuntime(
-                            item.anime.averageEpisodeDuration,
-                            item.anime.numEpisodes
-                          )}
-                        </span>
-                      ) : null}
-                      {item.anime.studios.length > 0 ? (
-                        <span>{item.anime.studios.join(", ")}</span>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Isolated Collection Stats + Inspect */}
-                  <div className="flex shrink-0 items-center gap-4 border-t border-border/60 pt-3 sm:border-t-0 sm:pt-0">
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Record</p>
-                      <p
-                        className="text-sm font-semibold text-foreground"
-                        data-testid={`ranked-record-${idx + 1}`}
-                      >
-                        {item.wins}W – {item.losses}L
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Rank Score</p>
-                      <p className="font-mono text-sm font-bold text-primary">
-                        {item.rankScore.toFixed(1)}
-                      </p>
-                    </div>
-                    {entryMatchups.length > 0 ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={isExpanded ? "default" : "outline"}
-                        onClick={() =>
-                          setExpandedEntryId((prev) =>
-                            prev === item.animeEntryId ? null : item.animeEntryId
-                          )
-                        }
-                        className="h-8 gap-1.5 px-2.5 text-xs"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        {isExpanded ? "Close" : `Inspect (${entryMatchups.length})`}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-
-                {isExpanded ? (
-                  <div className="border-t border-border/70 bg-background/60 px-4 py-3.5 text-xs">
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-muted-foreground">
-                        Comparisons for{" "}
-                        <span className="font-semibold text-foreground">{item.anime.titleEn}</span>{" "}
-                        — inspect freely and click Flip only if you want to edit a result.
-                      </p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-xs"
-                        onClick={() => setExpandedEntryId(null)}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Close
-                      </Button>
-                    </div>
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <div className="space-y-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5">
-                        <p className="font-semibold text-emerald-300">
-                          Defeated ({entryWins.length})
-                        </p>
-                        {entryWins.length > 0 ? (
-                          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
-                            {entryWins.map((m) => (
-                              <div
-                                key={m.historyIndex}
-                                className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/25 bg-background/70 px-2.5 py-1.5"
-                              >
-                                <span className="truncate font-medium text-foreground">
-                                  {m.opponentTitle}
-                                </span>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  className="h-6 shrink-0 gap-1 px-2 text-[11px]"
-                                  disabled={editingIndex === m.historyIndex}
-                                  onClick={() =>
-                                    void handleEditHistory(m.historyIndex, m.opponentId)
-                                  }
-                                >
-                                  <ArrowLeftRight className="h-3 w-3" />
-                                  Flip
-                                </Button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground">No wins yet.</p>
-                        )}
-                      </div>
-
-                      <div className="space-y-1.5 rounded-lg border border-rose-500/20 bg-rose-500/5 p-2.5">
-                        <p className="font-semibold text-rose-300">
-                          Lost To ({entryLosses.length})
-                        </p>
-                        {entryLosses.length > 0 ? (
-                          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
-                            {entryLosses.map((m) => (
-                              <div
-                                key={m.historyIndex}
-                                className="flex items-center justify-between gap-2 rounded-md border border-rose-500/25 bg-background/70 px-2.5 py-1.5"
-                              >
-                                <span className="truncate font-medium text-foreground">
-                                  {m.opponentTitle}
-                                </span>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  className="h-6 shrink-0 gap-1 px-2 text-[11px]"
-                                  disabled={editingIndex === m.historyIndex}
-                                  onClick={() =>
-                                    void handleEditHistory(m.historyIndex, item.animeEntryId)
-                                  }
-                                >
-                                  <ArrowLeftRight className="h-3 w-3" />
-                                  Flip
-                                </Button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground">Undefeated so far.</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+          {/* Server-Side Expand / Collapse Bar */}
+          {hasCollapsedMiddle ? (
+            <div
+              data-testid="collection-pagination-bar"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-[3px] border-dashed border-black bg-[#FFE600] px-3 py-3 shadow-[4px_4px_0px_#000000] sm:px-4"
+            >
+              <span className="font-mono text-xs font-bold uppercase text-black">
+                {remainingHiddenCount > 0
+                  ? `${remainingHiddenCount} middle ${remainingHiddenCount === 1 ? "entry" : "entries"} collapsed (Top ${collection.topItems.length} • Bottom ${collection.bottomItems.length})`
+                  : `All ${collection.totalItems} entries loaded`}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {remainingHiddenCount > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={loadingMore}
+                    onClick={() => void handleLoadNextBatch()}
+                    data-testid="collection-load-more-20"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Loading...
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        Show Next {Math.min(SERVER_PAGE_BATCH, remainingHiddenCount)} ({remainingHiddenCount} left)
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+                {middleItems.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCollapseMiddle}
+                    data-testid="collection-collapse-middle"
+                  >
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    Collapse
+                  </Button>
                 ) : null}
               </div>
-            );
-          })}
+            </div>
+          ) : null}
+
+          {/* Bottom 10 */}
+          {collection.bottomItems.map((item, idx) =>
+            renderRankedCard(item, bottomStartRank + idx)
+          )}
         </div>
       )}
+
+      {/* Floating Always-Visible Undo Flip Toast */}
+      <FloatingUndoToast
+        count={flipUndoStack.length}
+        label={flipUndoStack.length > 0 ? flipUndoStack[flipUndoStack.length - 1]!.label : null}
+        onUndo={handleUndoFlip}
+        onDismiss={() => setFlipUndoStack([])}
+      />
     </div>
   );
 }

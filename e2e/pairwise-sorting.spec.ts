@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 test("full pairwise sorting loop with keyboard shortcuts, undo, reload persistence, and isolated collection rankings", async ({
   page,
 }) => {
-  const seedRes = await page.request.post("/api/test/seed", { data: {} });
+  const seedRes = await page.request.post("/api/test/seed", {
+    data: { malUserId: 999003, malUsername: "e2e_sorter" },
+  });
   test.skip(seedRes.status() === 404, "Test auth seed endpoint is disabled outside E2E DB mode");
   expect(seedRes.ok()).toBe(true);
 
@@ -80,6 +82,13 @@ test("full pairwise sorting loop with keyboard shortcuts, undo, reload persisten
   await expect(page.getByTestId("progress-text")).toHaveText("1 / 3 pairs completed");
 
   await pickStep(true, 2);
+  await pickStep(true, 3);
+
+  await expect(page.getByTestId("sorting-complete")).toBeVisible();
+  // Verify Undo Last Choice works from the completion screen too
+  await expect(page.getByTestId("complete-undo-button")).toBeVisible();
+  await page.getByTestId("complete-undo-button").click();
+  await expect(page.getByTestId("progress-text")).toHaveText("2 / 3 pairs completed");
   await pickStep(true, 3);
 
   await expect(page.getByTestId("sorting-complete")).toBeVisible();

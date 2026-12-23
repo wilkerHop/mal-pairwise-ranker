@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { BookOpen, Calendar, Clock, Film, Layers, Star, Tv } from "lucide-react";
+import { motion } from "framer-motion";
+import { BookOpen, Calendar, Clock, Film, Info, Layers, Star, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getJapaneseSubtitle, type JapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
 import {
@@ -34,7 +35,13 @@ interface AnimeComparisonCardProps {
   japaneseTitleMode?: JapaneseTitleMode;
   displayFields?: CardDisplayPreferences;
   strengthTier?: StrengthComparisonTier;
+  isWinnerFlash?: boolean;
+  isSwipeTarget?: boolean;
+  isFocused?: boolean;
+  floatAnimation?: boolean;
   onSelect: (animeEntryId: string) => void;
+  onInspect?: (anime: AnimeCardDTO, side: "left" | "right") => void;
+  shouldSuppressClick?: () => boolean;
 }
 
 export function formatReleasedSeason(season: string | null, year: number | null): string {
@@ -107,177 +114,69 @@ export function formatSource(source: string | null): string {
   return SOURCE_LABELS[normalized] ?? toTitleCase(normalized);
 }
 
-function CardFrameOrnaments({ tier }: { tier: StrengthComparisonTier }) {
+function CardCornerStamps({ tier }: { tier: StrengthComparisonTier }) {
   if (tier === "none") {
     return null;
   }
 
   switch (tier) {
     case "sovereign":
-      // Royal molten gold diamond crown gems + gilded crest bar + inner golden hairline
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <div className="absolute inset-[5px] rounded-[11px] border border-amber-300/35" />
-          <div className="absolute left-1/2 top-0 h-[3px] w-24 -translate-x-1/2 rounded-b-full bg-gradient-to-r from-transparent via-amber-200 to-transparent shadow-[0_0_12px_#fde047]" />
-          {(["left-1.5 top-1.5", "right-1.5 top-1.5", "left-1.5 bottom-1.5", "right-1.5 bottom-1.5"] as const).map(
-            (pos) => (
-              <span
-                key={pos}
-                className={`absolute ${pos} h-2.5 w-2.5 rotate-45 border border-amber-100 bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 shadow-[0_0_8px_rgba(251,191,36,0.9)]`}
-              />
-            )
-          )}
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="absolute left-1 top-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
+          <span className="absolute right-1 top-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 left-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 right-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
         </div>
       );
-
     case "ascendant":
-      // Aurora cyber-tech L-brackets with glowing cyan nodes in all four corners
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <span className="absolute left-2 top-2 h-5 w-5 rounded-tl-md border-l-2 border-t-2 border-cyan-300/90 shadow-[-2px_-2px_8px_rgba(34,211,238,0.65)]" />
-          <span className="absolute right-2 top-2 h-5 w-5 rounded-tr-md border-r-2 border-t-2 border-emerald-300/90 shadow-[2px_-2px_8px_rgba(52,211,153,0.65)]" />
-          <span className="absolute bottom-2 left-2 h-5 w-5 rounded-bl-md border-b-2 border-l-2 border-emerald-300/90 shadow-[-2px_2px_8px_rgba(52,211,153,0.65)]" />
-          <span className="absolute bottom-2 right-2 h-5 w-5 rounded-br-md border-b-2 border-r-2 border-cyan-300/90 shadow-[2px_2px_8px_rgba(34,211,238,0.65)]" />
-          <div className="absolute inset-x-10 bottom-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-300/80 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="absolute left-1 top-1 h-3 w-3 border-l-[3px] border-t-[3px] border-black" />
+          <span className="absolute right-1 top-1 h-3 w-3 border-r-[3px] border-t-[3px] border-black" />
+          <span className="absolute bottom-1 left-1 h-3 w-3 border-b-[3px] border-l-[3px] border-black" />
+          <span className="absolute bottom-1 right-1 h-3 w-3 border-b-[3px] border-r-[3px] border-black" />
         </div>
       );
-
     case "contender":
-      // Celestial amethyst curved filigree arcs + dotted inner starlight border
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <div className="absolute inset-[6px] rounded-[10px] border border-dotted border-fuchsia-300/45" />
-          <svg
-            className="absolute left-1.5 top-1.5 h-6 w-6 text-fuchsia-300/90 drop-shadow-[0_0_6px_rgba(232,121,249,0.75)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 14C2 7.373 7.373 2 14 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="5" cy="5" r="2" fill="currentColor" />
-          </svg>
-          <svg
-            className="absolute right-1.5 top-1.5 h-6 w-6 -scale-x-100 text-purple-300/90 drop-shadow-[0_0_6px_rgba(192,132,252,0.75)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 14C2 7.373 7.373 2 14 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="5" cy="5" r="2" fill="currentColor" />
-          </svg>
-          <svg
-            className="absolute bottom-1.5 left-1.5 h-6 w-6 -scale-y-100 text-purple-300/90 drop-shadow-[0_0_6px_rgba(192,132,252,0.75)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 14C2 7.373 7.373 2 14 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="5" cy="5" r="2" fill="currentColor" />
-          </svg>
-          <svg
-            className="absolute bottom-1.5 right-1.5 h-6 w-6 -scale-x-100 -scale-y-100 text-fuchsia-300/90 drop-shadow-[0_0_6px_rgba(232,121,249,0.75)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 14C2 7.373 7.373 2 14 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="5" cy="5" r="2" fill="currentColor" />
-          </svg>
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="absolute left-1 top-1 h-2 w-2 border-2 border-black bg-[#FF2E93] md:h-2.5 md:w-2.5" />
+          <span className="absolute right-1 top-1 h-2 w-2 border-2 border-black bg-[#00F0FF] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 left-1 h-2 w-2 border-2 border-black bg-[#00F0FF] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 right-1 h-2 w-2 border-2 border-black bg-[#FF2E93] md:h-2.5 md:w-2.5" />
         </div>
       );
-
     case "eclipse":
-      // Crystalline sapphire chamfered double diagonal corner chevrons
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <div className="absolute inset-[5px] rounded-[11px] border border-sky-300/25" />
-          <svg
-            className="absolute left-1.5 top-1.5 h-6 w-6 text-sky-300/90 drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 12L12 2M2 18L18 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <svg
-            className="absolute right-1.5 top-1.5 h-6 w-6 -scale-x-100 text-sky-300/90 drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 12L12 2M2 18L18 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <svg
-            className="absolute bottom-1.5 left-1.5 h-6 w-6 -scale-y-100 text-sky-300/90 drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 12L12 2M2 18L18 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <svg
-            className="absolute bottom-1.5 right-1.5 h-6 w-6 -scale-x-100 -scale-y-100 text-sky-300/90 drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path d="M2 12L12 2M2 18L18 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="absolute left-1.5 top-1.5 h-1.5 w-3.5 border border-black bg-[#00F0FF] md:h-2 md:w-4 md:border-2" />
+          <span className="absolute bottom-1.5 right-1.5 h-1.5 w-3.5 border border-black bg-[#00F0FF] md:h-2 md:w-4 md:border-2" />
         </div>
       );
-
     case "underdog":
-      // Crimson ember forged fangs + inner dashed ruby trim
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <div className="absolute inset-[6px] rounded-[10px] border border-dashed border-rose-400/45" />
-          <svg
-            className="absolute left-1.5 top-1.5 h-5 w-5 text-orange-300/90 drop-shadow-[0_0_6px_rgba(244,63,94,0.85)]"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <polygon points="1,1 14,1 1,14" />
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <svg className="absolute left-0 top-0 h-3.5 w-3.5 text-black md:h-4 md:w-4" viewBox="0 0 16 16" fill="currentColor">
+            <polygon points="0,0 14,0 0,14" />
           </svg>
-          <svg
-            className="absolute right-1.5 top-1.5 h-5 w-5 -scale-x-100 text-orange-300/90 drop-shadow-[0_0_6px_rgba(244,63,94,0.85)]"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <polygon points="1,1 14,1 1,14" />
-          </svg>
-          <svg
-            className="absolute bottom-1.5 left-1.5 h-5 w-5 -scale-y-100 text-rose-400/90 drop-shadow-[0_0_6px_rgba(244,63,94,0.85)]"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <polygon points="1,1 14,1 1,14" />
-          </svg>
-          <svg
-            className="absolute bottom-1.5 right-1.5 h-5 w-5 -scale-x-100 -scale-y-100 text-rose-400/90 drop-shadow-[0_0_6px_rgba(244,63,94,0.85)]"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <polygon points="1,1 14,1 1,14" />
+          <svg className="absolute bottom-0 right-0 h-3.5 w-3.5 rotate-180 text-black md:h-4 md:w-4" viewBox="0 0 16 16" fill="currentColor">
+            <polygon points="0,0 14,0 0,14" />
           </svg>
         </div>
       );
-
     case "prism-left":
-      // Distinct Cobalt Horizon geometric brackets
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <span className="absolute left-2 top-2 h-4 w-4 border-l-2 border-t-2 border-blue-300/80" />
-          <span className="absolute right-2 top-2 h-4 w-4 border-r-2 border-t-2 border-indigo-300/80" />
-          <span className="absolute bottom-2 left-2 h-4 w-4 border-b-2 border-l-2 border-indigo-300/80" />
-          <span className="absolute bottom-2 right-2 h-4 w-4 border-b-2 border-r-2 border-blue-300/80" />
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="absolute left-1 top-1 h-2 w-2 bg-black" />
+          <span className="absolute bottom-1 right-1 h-2 w-2 bg-black" />
         </div>
       );
-
     case "prism-right":
-      // Distinct Jade Mirage angled diamond corner pips + subtle inner double frame
       return (
-        <div className="pointer-events-none absolute inset-0 z-20 rounded-[15px]">
-          <div className="absolute inset-[5px] rounded-[11px] border border-teal-300/30" />
-          {(["left-2 top-2", "right-2 top-2", "left-2 bottom-2", "right-2 bottom-2"] as const).map(
-            (pos) => (
-              <span
-                key={pos}
-                className={`absolute ${pos} h-2 w-2 rotate-45 bg-teal-300/90 shadow-[0_0_6px_rgba(45,212,191,0.85)]`}
-              />
-            )
-          )}
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="absolute right-1 top-1 h-2 w-2 rotate-45 border-2 border-black bg-white" />
+          <span className="absolute bottom-1 left-1 h-2 w-2 rotate-45 border-2 border-black bg-white" />
         </div>
       );
   }
@@ -290,7 +189,13 @@ export function AnimeComparisonCard({
   japaneseTitleMode = "kanji",
   displayFields = DEFAULT_USER_PREFERENCES.cardFields,
   strengthTier = side === "left" ? "prism-left" : "prism-right",
+  isWinnerFlash = false,
+  isSwipeTarget = false,
+  isFocused = false,
+  floatAnimation = true,
   onSelect,
+  onInspect,
+  shouldSuppressClick,
 }: AnimeComparisonCardProps) {
   const keyHint = side === "left" ? "←" : "→";
   const seasonLabel = formatReleasedSeason(anime.season, anime.seasonYear);
@@ -304,165 +209,227 @@ export function AnimeComparisonCard({
 
   const showRuntimeItem = displayFields.showRuntime && runtimeLabel != null;
   const showEpisodesItem = displayFields.showEpisodes && episodeCountLabel != null;
-  const showMetaRow =
-    displayFields.showSeason ||
-    displayFields.showMediaType ||
-    displayFields.showSource ||
-    showRuntimeItem ||
-    showEpisodesItem;
   const showBadgesRow =
     (displayFields.showStudios && anime.studios.length > 0) ||
     (displayFields.showGenres && anime.genres.length > 0);
 
+  function handleCardClick() {
+    if (shouldSuppressClick?.()) {
+      return;
+    }
+    const isMobileViewport =
+      typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+    if (isMobileViewport && onInspect) {
+      onInspect(anime, side);
+      return;
+    }
+    onSelect(anime.id);
+  }
+
+  const floatClass =
+    floatAnimation && !isSwipeTarget && !isWinnerFlash && !isFocused
+      ? side === "left"
+        ? "zine-card-float-left"
+        : "zine-card-float-right"
+      : "";
+
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => onSelect(anime.id)}
-      data-testid={`card-${side}`}
-      data-anime-id={anime.id}
-      data-anime-title={anime.titleEn}
-      data-strength-tier={strengthTier}
-      className={`${frameClass} group relative flex h-full w-full rounded-[18px] p-[3px] text-left transition-all duration-200 hover:-translate-y-1.5 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60 cursor-pointer`}
+    <motion.div
+      className="relative w-full min-w-0 max-w-full"
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.16, ease: "easeOut" }}
     >
-      <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[15px] bg-card">
-        <CardFrameOrnaments tier={strengthTier} />
+      {/* Strictly width-constrained stationary hit-target button */}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={handleCardClick}
+        data-testid={`card-${side}`}
+        data-anime-id={anime.id}
+        data-anime-title={anime.titleEn}
+        data-strength-tier={strengthTier}
+        className="group relative block w-full min-w-0 max-w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4F0EA] disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
+      >
+        {/* Inner visual Neo-Brutalist card frame carries the gentle hovering animation */}
+        <div
+          className={`${
+            isWinnerFlash || isSwipeTarget
+              ? "border-[3px] border-black bg-[#A3E635] shadow-[4px_4px_0px_#000000] md:shadow-[6px_6px_0px_#000000] -translate-y-1.5 scale-[1.02]"
+              : isFocused
+                ? `${frameClass} -translate-y-1 scale-[1.01]`
+                : `${frameClass} ${floatClass}`
+          } zine-press relative flex w-full min-w-0 max-w-full flex-col rounded-[2px] p-[3px] md:p-[5px]`}
+        >
+          <div className="relative flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-[1px] border-2 border-black bg-white">
+            <CardCornerStamps tier={strengthTier} />
 
-        {/* Top shortcut pill */}
-        <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm">
-          <kbd className="font-mono text-primary">{keyHint}</kbd>
-          <span>Pick {side === "left" ? "Left" : "Right"}</span>
-        </div>
-
-        {/* MAL Community Score badge */}
-        {displayFields.showMalScore ? (
-          <div
-            className="absolute right-3.5 top-3.5 z-10 flex items-center gap-1 rounded-lg border border-amber-400/35 bg-black/75 px-2.5 py-1 text-xs font-semibold text-amber-300 backdrop-blur-sm"
-            data-testid={`card-${side}-mal-score`}
-          >
-            <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-            <span>MAL {malCommunityScore}</span>
-          </div>
-        ) : null}
-
-        {/* Poster */}
-        <div className="relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900">
-          {anime.posterUrl ? (
-            <Image
-              key={anime.posterUrl}
-              src={anime.posterUrl}
-              alt={anime.titleEn}
-              fill
-              unoptimized
-              sizes="(max-width: 768px) 100vw, 420px"
-              className="object-cover transition-transform duration-300 group-hover:scale-105"
-              priority
-            />
-          ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
-              <Film className="h-12 w-12 text-primary/60" />
-              <p className="text-lg font-bold text-slate-200">{anime.titleEn}</p>
-              {displayFields.showJapaneseTitle ? (
-                <p className="text-sm text-slate-400">{japaneseTitle}</p>
-              ) : null}
-            </div>
-          )}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-card via-card/60 to-transparent" />
-        </div>
-
-        {/* Anime Details */}
-        <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-          <div className="space-y-1.5">
-            <h2
-              className="line-clamp-2 text-xl font-bold tracking-tight text-foreground group-hover:text-primary transition-colors"
-              data-testid={`card-${side}-title-en`}
-            >
-              {anime.titleEn}
-            </h2>
-            {displayFields.showJapaneseTitle ? (
-              <p
-                className="line-clamp-1 text-sm font-medium text-muted-foreground"
-                data-testid={`card-${side}-title-ja`}
-              >
-                {japaneseTitle}
-              </p>
+            {/* Swipe / Winner Acid Lime Overlay Stamp */}
+            {isWinnerFlash || isSwipeTarget ? (
+              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#A3E635]/35">
+                <span className="-rotate-6 border-[3px] border-black bg-[#A3E635] px-2 py-1 font-display text-[11px] uppercase tracking-wider text-black shadow-[3px_3px_0px_#000000] md:px-4 md:py-1.5 md:text-lg">
+                  {isWinnerFlash ? "PICKED!" : side === "left" ? "← PICK" : "PICK →"}
+                </span>
+              </div>
             ) : null}
-          </div>
 
-          {showMetaRow || showBadgesRow ? (
-            <div className="space-y-3 border-t border-border/60 pt-3">
-              {showMetaRow ? (
-                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-sm font-medium text-secondary-foreground">
+            {/* Poster: capped cleanly to 32dvh on mobile so both cards never eclipse the viewport */}
+            <div className="relative aspect-[2/3] max-h-[32dvh] w-full shrink-0 overflow-hidden border-b-2 border-black bg-[#F4F0EA] zine-halftone sm:max-h-[36dvh] md:max-h-[400px] md:border-b-[3px]">
+              {/* Desktop Keycap Pill */}
+              <div className="hidden md:flex absolute left-2 top-2 z-10 items-center gap-1 rounded-[2px] border-2 border-black bg-[#FFE600] px-2 py-0.5 font-mono text-xs font-bold uppercase text-black shadow-[2px_2px_0px_#000000]">
+                <kbd className="font-mono font-bold">[{keyHint}]</kbd>
+                <span>Pick</span>
+              </div>
+
+              {/* MAL Community Score Pill */}
+              {displayFields.showMalScore ? (
+                <div
+                  className="absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-[2px] border border-black bg-white px-1 py-0.5 font-mono text-[9px] font-bold text-black shadow-[1px_1px_0px_#000000] md:right-2 md:top-2 md:gap-1 md:border-2 md:px-2 md:text-xs md:shadow-[2px_2px_0px_#000000]"
+                  data-testid={`card-${side}-mal-score`}
+                >
+                  <Star className="h-2.5 w-2.5 fill-[#FFE600] text-black md:h-3.5 md:w-3.5" />
+                  <span>{malCommunityScore}</span>
+                </div>
+              ) : null}
+
+              {/* Mobile Tap-to-Focus cue */}
+              {onInspect ? (
+                <div className="absolute bottom-1 left-1 z-10 inline-flex items-center gap-0.5 rounded-[2px] border border-black bg-white/95 px-1 py-0.5 font-mono text-[8px] font-bold uppercase text-black md:hidden">
+                  <Info className="h-2.5 w-2.5 shrink-0" />
+                  <span>Details</span>
+                </div>
+              ) : null}
+
+              {anime.posterUrl ? (
+                <Image
+                  key={anime.posterUrl}
+                  src={anime.posterUrl}
+                  alt={anime.titleEn}
+                  fill
+                  unoptimized
+                  sizes="(max-width: 768px) 44vw, 420px"
+                  className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                  priority
+                />
+              ) : (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center md:p-4">
+                  <Film className="h-6 w-6 text-black md:h-10 md:w-10" />
+                  <p className="line-clamp-3 break-words font-display text-[10px] uppercase leading-tight text-black md:text-sm">
+                    {anime.titleEn}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Details Block: strictly min-w-0 + break-words so long titles NEVER stretch width */}
+            <div className="flex w-full min-w-0 max-w-full flex-col justify-between gap-1.5 overflow-hidden p-1.5 sm:p-2 md:gap-3 md:p-4">
+              <div className="min-w-0 max-w-full space-y-0.5 md:space-y-1">
+                <h2
+                  className="line-clamp-2 break-words font-sans text-[11px] font-extrabold leading-tight tracking-tight text-black group-hover:underline decoration-2 underline-offset-2 sm:text-xs md:text-xl"
+                  data-testid={`card-${side}-title-en`}
+                >
+                  {anime.titleEn}
+                </h2>
+                {displayFields.showJapaneseTitle ? (
+                  <p
+                    className="truncate font-sans text-[9px] font-medium text-[#3F3F46] sm:text-[10px] md:text-sm"
+                    data-testid={`card-${side}-title-ja`}
+                  >
+                    {japaneseTitle}
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Season & Compact Metadata */}
+              <div className="min-w-0 max-w-full space-y-1 border-t-2 border-black pt-1 md:space-y-2.5 md:pt-2.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-1 md:gap-1.5">
                   {displayFields.showSeason ? (
                     <span
-                      className="inline-flex items-center gap-1.5"
+                      className="inline-flex max-w-full items-center gap-0.5 truncate rounded-[2px] border border-black bg-[#00F0FF] px-1 py-0.5 font-mono text-[8px] font-bold uppercase text-black sm:text-[9px] md:border-2 md:px-1.5 md:text-xs"
                       data-testid={`card-${side}-season`}
                     >
-                      <Calendar className="h-4 w-4 text-primary" />
-                      <span>{seasonLabel}</span>
+                      <Calendar className="h-2.5 w-2.5 shrink-0 md:h-3 md:w-3" />
+                      <span className="truncate">{seasonLabel}</span>
                     </span>
                   ) : null}
+
+                  {showRuntimeItem ? (
+                    <span
+                      className="inline-flex max-w-full items-center gap-0.5 truncate rounded-[2px] border border-black bg-[#A3E635] px-1 py-0.5 font-mono text-[8px] font-bold uppercase text-black sm:text-[9px] md:px-1.5 md:text-[11px]"
+                      data-testid={`card-${side}-runtime`}
+                    >
+                      <Clock className="h-2.5 w-2.5 shrink-0 md:h-3 md:w-3" />
+                      <span className="truncate">{runtimeLabel}</span>
+                    </span>
+                  ) : null}
+
                   {displayFields.showMediaType ? (
                     <span
-                      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                      className="hidden md:inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black"
                       data-testid={`card-${side}-media-type`}
                     >
-                      <Tv className="h-3.5 w-3.5 text-primary/80" />
+                      <Tv className="h-3 w-3 shrink-0" />
                       <span>{mediaTypeLabel}</span>
                     </span>
                   ) : null}
                   {displayFields.showSource ? (
                     <span
-                      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                      className="hidden md:inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black"
                       data-testid={`card-${side}-source`}
                     >
-                      <BookOpen className="h-3.5 w-3.5 text-primary/80" />
+                      <BookOpen className="h-3 w-3 shrink-0" />
                       <span>{sourceLabel}</span>
                     </span>
                   ) : null}
                   {showEpisodesItem ? (
                     <span
-                      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                      className="hidden md:inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black"
                       data-testid={`card-${side}-episodes`}
                     >
-                      <Layers className="h-3.5 w-3.5 text-primary/80" />
+                      <Layers className="h-3 w-3 shrink-0" />
                       <span>{episodeCountLabel}</span>
                     </span>
                   ) : null}
-                  {showRuntimeItem ? (
-                    <span
-                      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-                      data-testid={`card-${side}-runtime`}
-                    >
-                      <Clock className="h-3.5 w-3.5 text-primary/80" />
-                      <span>{runtimeLabel}</span>
-                    </span>
-                  ) : null}
                 </div>
-              ) : null}
 
-              {showBadgesRow ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {displayFields.showStudios
-                    ? anime.studios.slice(0, 2).map((studio) => (
-                        <Badge key={studio} variant="secondary" className="text-xs">
-                          {studio}
-                        </Badge>
-                      ))
-                    : null}
-                  {displayFields.showGenres
-                    ? anime.genres.slice(0, 3).map((genre) => (
-                        <Badge key={genre} variant="outline" className="text-xs font-normal">
-                          {genre}
-                        </Badge>
-                      ))
-                    : null}
-                </div>
-              ) : null}
+                {showBadgesRow ? (
+                  <div className="hidden flex-wrap gap-1.5 md:flex">
+                    {displayFields.showStudios
+                      ? anime.studios.slice(0, 2).map((studio) => (
+                          <Badge key={studio} variant="outline" className="text-[10px]">
+                            {studio}
+                          </Badge>
+                        ))
+                      : null}
+                    {displayFields.showGenres
+                      ? anime.genres.slice(0, 3).map((genre) => (
+                          <Badge key={genre} variant="default" className="text-[10px]">
+                            {genre}
+                          </Badge>
+                        ))
+                      : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
-          ) : null}
+          </div>
         </div>
-      </div>
-    </button>
+      </button>
+
+      {/* Desktop secondary inspect trigger */}
+      {onInspect ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onInspect(anime, side);
+          }}
+          aria-label={`Inspect ${anime.titleEn}`}
+          className="hidden md:flex absolute bottom-3.5 right-3.5 z-20 h-7 w-7 items-center justify-center rounded-[2px] border-2 border-black bg-white text-black shadow-[2px_2px_0px_#000000] hover:bg-[#00F0FF] cursor-pointer"
+        >
+          <Info className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
+    </motion.div>
   );
 }

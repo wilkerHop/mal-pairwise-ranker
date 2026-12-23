@@ -35,18 +35,14 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FloatingUndoToast } from "@/components/ui/floating-undo-toast";
 import { Input } from "@/components/ui/input";
-import {
-  computeRankings,
-  deserializeSessionState,
-  editComparison,
-  type SortingSessionState,
-} from "@/core/sorting";
+import { computeRankings, type ComparisonRecord } from "@/core/sorting";
 import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
-import type { AnimeCardDTO, CollectionDetailDTO } from "@/server/collections/service";
+import type { AnimeCardDTO, CollectionHistoryDetailDTO } from "@/server/collections/service";
 
 interface ConstellationViewProps {
-  collection: CollectionDetailDTO;
+  collection: CollectionHistoryDetailDTO;
 }
 
 interface StarNode {
@@ -102,15 +98,15 @@ const BACKGROUND_STARS = Array.from({ length: 110 }, (_, idx) => ({
 }));
 
 export function ConstellationView({ collection }: ConstellationViewProps) {
-  const [sessionState, setSessionState] = useState<SortingSessionState>(() =>
-    deserializeSessionState(collection.compactSession)
-  );
+  const [history, setHistory] = useState<ComparisonRecord[]>(collection.history);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showUncompared, setShowUncompared] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [editingHistoryIndex, setEditingHistoryIndex] = useState<number | null>(null);
+  const [flipUndoStack, setFlipUndoStack] = useState<
+    Array<{ historyIndex: number; previousWinnerId: string; label: string }>
+  >([]);
   const [editMessage, setEditMessage] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -124,13 +120,14 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
   const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
 
   const { nodes, edges, nodesById, winsByNode, lossesByNode, comparedCount } = useMemo(() => {
-    const rankings = computeRankings(sessionState.itemIds, sessionState.history);
+    const itemIds = collection.items.map((item) => item.animeEntryId);
+    const rankings = computeRankings(itemIds, history);
     const rankMap = new Map(rankings.map((r) => [r.itemId, r]));
     const animeMap = new Map<string, AnimeCardDTO>(
       collection.items.map((item) => [item.animeEntryId, item.anime])
     );
 
-    const directedEdges: DirectedEdge[] = sessionState.history.map((record, idx) => ({
+    const directedEdges: DirectedEdge[] = history.map((record, idx) => ({
       key: `${record.winnerId}->${record.loserId}-${idx}`,
       historyIndex: idx,
       winnerId: record.winnerId,
@@ -338,7 +335,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
       lossesByNode: lossesMap,
       comparedCount: comparedItems.length,
     };
-  }, [collection.items, sessionState]);
+  }, [collection.items, history]);
 
   const activeId = selectedId ?? hoveredId;
   const activeNode = activeId ? nodesById.get(activeId) ?? null : null;
@@ -384,37 +381,64 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
 
   const defaultEdgeOpacity = edges.length > 300 ? 0.14 : edges.length > 100 ? 0.24 : 0.42;
 
-  async function handleFlipComparison(historyIndex: number, newWinnerId: string) {
-    const existing = sessionState.history[historyIndex];
+  function handleFlipComparison(
+    historyIndex: number,
+    newWinnerId: string,
+    recordForUndo = true
+  ) {
+    const existing = history[historyIndex];
     if (!existing || existing.winnerId === newWinnerId) {
       return;
     }
 
-    setEditingHistoryIndex(historyIndex);
+    const previousWinnerId = existing.winnerId;
+    const prevHistory = history;
     setEditMessage(null);
-    const nextState = editComparison(sessionState, historyIndex, newWinnerId, existing.timestamp);
-    setSessionState(nextState);
 
-    try {
-      const res = await fetch(`/api/collections/${collection.id}/compare`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
-        }),
-      });
-      if (!res.ok) {
-        setSessionState(sessionState);
-        setEditMessage("Failed to save edited comparison.");
-        return;
-      }
-      setEditMessage("Comparison flipped — constellation and rankings updated.");
-    } catch {
-      setSessionState(sessionState);
-      setEditMessage("Network error while saving edited comparison.");
-    } finally {
-      setEditingHistoryIndex(null);
+    const nextHistory: ComparisonRecord[] = history.map((rec, idx) =>
+      idx === historyIndex
+        ? {
+            ...rec,
+            winnerId: newWinnerId,
+            loserId: newWinnerId === rec.leftId ? rec.rightId : rec.leftId,
+          }
+        : rec
+    );
+    // 100% Optimistic update (0ms wait!)
+    setHistory(nextHistory);
+
+    if (recordForUndo) {
+      const winnerTitle = nodesById.get(newWinnerId)?.anime.titleEn ?? "star";
+      setFlipUndoStack((prev) => [
+        ...prev,
+        { historyIndex, previousWinnerId, label: `Flipped #${historyIndex + 1} → ${winnerTitle}` },
+      ]);
     }
+
+    void fetch(`/api/collections/${collection.id}/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operations: [{ type: "edit", historyIndex, winnerAnimeEntryId: newWinnerId }],
+      }),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Save failed");
+        }
+      })
+      .catch(() => {
+        setHistory(prevHistory);
+        setEditMessage("Failed to save flipped comparison — change was rolled back.");
+      });
+  }
+
+  function handleUndoFlip() {
+    if (flipUndoStack.length === 0) return;
+    const last = flipUndoStack[flipUndoStack.length - 1]!;
+    setFlipUndoStack((prev) => prev.slice(0, -1));
+    handleFlipComparison(last.historyIndex, last.previousWinnerId, false);
   }
 
   function focusNode(nodeId: string) {
@@ -478,39 +502,33 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
-            >
+          <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-[#3F3F46]">
+            <Link href="/dashboard" className="inline-flex items-center gap-1 hover:text-black hover:underline">
               <ArrowLeft className="h-3.5 w-3.5" />
               Dashboard
             </Link>
             <span>/</span>
-            <Link
-              href={`/collections/${collection.id}`}
-              className="hover:text-foreground transition-colors"
-            >
+            <Link href={`/collections/${collection.id}`} className="hover:text-black hover:underline">
               {collection.name}
             </Link>
             <span>/</span>
-            <span className="text-foreground">Constellation</span>
+            <span className="text-black">Constellation</span>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              <Sparkles className="h-6 w-6 text-primary" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="flex items-center gap-2 font-display text-2xl uppercase tracking-tight text-black sm:text-3xl">
+              <Sparkles className="h-6 w-6" />
               {collection.name} Constellation
             </h1>
-            <Badge variant="secondary">
-              {edges.length} comparison{edges.length === 1 ? "" : "s"} mapped
+            <Badge variant="default">
+              {edges.length} comparison{edges.length === 1 ? "" : "s"}
             </Badge>
-            <Badge variant="outline">
+            <Badge variant="secondary">
               {comparedCount} / {nodes.length} stars charted
             </Badge>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-[#3F3F46]">
             Neighbor-clustered star map: entries that lost to a star orbit closer to it. Click any
             star to inspect or flip its comparisons directly.
           </p>
@@ -540,73 +558,73 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
 
       {/* Main Constellation Canvas + Inspector */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Star Map */}
-        <Card className="overflow-hidden border-primary/25 bg-[#060918] lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/30 px-4 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-3 text-slate-300">
+        {/* Star Map (Manga Dark-Ink Starfield Panel) */}
+        <Card className="overflow-hidden bg-[#060918] text-white lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-black bg-[#FFE600] px-4 py-2.5 font-mono text-xs font-bold text-black">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
+                <span className="h-2.5 w-2.5 rounded-full border border-black bg-amber-400" />
                 Top 3
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 shadow-[0_0_8px_#818cf8]" />
+                <span className="h-2.5 w-2.5 rounded-full border border-black bg-indigo-500" />
                 Charted
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-slate-500" />
+                <span className="h-2 w-2 rounded-full border border-black bg-slate-400" />
                 Uncompared
               </span>
-              <span className="inline-flex items-center gap-1.5 text-emerald-300">
-                <span className="h-0.5 w-4 bg-emerald-400" />
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1 w-4 bg-emerald-600" />
                 Beat
               </span>
-              <span className="inline-flex items-center gap-1.5 text-rose-300">
-                <span className="h-0.5 w-4 bg-rose-400" />
-                Lost to
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1 w-4 bg-rose-600" />
+                Lost
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="h-7 px-2 text-xs text-slate-300"
+                className="h-7 px-2 text-[11px]"
                 onClick={() => setShowUncompared((prev) => !prev)}
               >
                 {showUncompared ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                 Uncompared
               </Button>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="h-7 px-2 text-xs text-slate-300"
+                className="h-7 px-2 text-[11px]"
                 onClick={() => setShowLabels((prev) => !prev)}
               >
                 <Tag className="h-3.5 w-3.5" />
                 Labels
               </Button>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
-                className="h-7 w-7 text-slate-300"
+                className="h-7 w-7"
                 onClick={() => setZoom((z) => Math.min(4, Number((z * 1.25).toFixed(2))))}
                 aria-label="Zoom in"
               >
                 <ZoomIn className="h-3.5 w-3.5" />
               </Button>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
-                className="h-7 w-7 text-slate-300"
+                className="h-7 w-7"
                 onClick={() => setZoom((z) => Math.max(0.5, Number((z * 0.8).toFixed(2))))}
                 aria-label="Zoom out"
               >
                 <ZoomOut className="h-3.5 w-3.5" />
               </Button>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
-                className="h-7 w-7 text-slate-300"
+                className="h-7 w-7"
                 onClick={handleResetView}
                 aria-label="Reset view"
               >
@@ -885,7 +903,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
           </Card>
 
           {editMessage ? (
-            <div className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground">
+            <div className="rounded-[2px] border-2 border-black bg-[#A3E635] px-3 py-2 font-mono text-xs font-bold text-black">
               {editMessage}
             </div>
           ) : null}
@@ -924,8 +942,8 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                           Uncompared
                         </Badge>
                       )}
-                      <Badge variant="secondary" className="gap-1 text-xs text-amber-300">
-                        <Star className="h-3 w-3 fill-amber-300" />
+                      <Badge variant="default" className="gap-1 text-xs">
+                        <Star className="h-3 w-3 fill-black" />
                         MAL{" "}
                         {activeNode.anime.meanScore != null
                           ? activeNode.anime.meanScore.toFixed(2)
@@ -943,22 +961,22 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
               </CardHeader>
 
               <CardContent className="space-y-4 text-xs">
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-primary" />
+                <div className="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold text-black">
+                  <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#00F0FF] px-1.5 py-0.5">
+                    <Calendar className="h-3 w-3" />
                     {formatReleasedSeason(activeNode.anime.season, activeNode.anime.seasonYear)}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Tv className="h-3.5 w-3.5 text-primary" />
+                  <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5">
+                    <Tv className="h-3 w-3" />
                     {formatMediaType(activeNode.anime.mediaType)}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <BookOpen className="h-3.5 w-3.5 text-primary" />
+                  <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5">
+                    <BookOpen className="h-3 w-3" />
                     {formatSource(activeNode.anime.source)}
                   </span>
                   {formatEpisodeCount(activeNode.anime.numEpisodes) ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Layers className="h-3.5 w-3.5 text-primary" />
+                    <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5">
+                      <Layers className="h-3 w-3" />
                       {formatEpisodeCount(activeNode.anime.numEpisodes)}
                     </span>
                   ) : null}
@@ -966,8 +984,8 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                     activeNode.anime.averageEpisodeDuration,
                     activeNode.anime.numEpisodes
                   ) ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-primary" />
+                    <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5">
+                      <Clock className="h-3 w-3" />
                       {formatTotalRuntime(
                         activeNode.anime.averageEpisodeDuration,
                         activeNode.anime.numEpisodes
@@ -976,31 +994,31 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                   ) : null}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/70 bg-background/50 p-2.5 text-center">
+                <div className="grid grid-cols-3 gap-2 rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 text-center font-mono">
                   <div>
-                    <p className="text-[11px] text-muted-foreground">Record</p>
-                    <p className="font-semibold text-foreground">
+                    <p className="text-[10px] font-bold uppercase text-[#3F3F46]">Record</p>
+                    <p className="font-bold text-black">
                       {activeNode.wins}W – {activeNode.losses}L
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground">Win Rate</p>
-                    <p className="font-semibold text-foreground">
+                    <p className="text-[10px] font-bold uppercase text-[#3F3F46]">Win Rate</p>
+                    <p className="font-bold text-black">
                       {activeNode.comparisonCount > 0
                         ? `${Math.round(activeNode.winRate * 100)}%`
                         : "—"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted-foreground">Strength</p>
-                    <p className="font-mono font-semibold text-primary">
+                    <p className="text-[10px] font-bold uppercase text-[#3F3F46]">Strength</p>
+                    <p className="font-bold text-black">
                       {activeNode.rankScore.toFixed(1)}
                     </p>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="font-semibold text-emerald-300">
+                  <p className="font-mono font-bold uppercase text-black">
                     Defeated ({activeWins.length})
                   </p>
                   {activeWins.length > 0 ? (
@@ -1011,24 +1029,23 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                         return (
                           <div
                             key={`${match.historyIndex}-${match.opponentId}`}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1"
+                            className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#A3E635]/35 px-2.5 py-1"
                           >
                             <button
                               type="button"
                               onClick={() => focusNode(match.opponentId)}
-                              className="truncate text-left text-[11px] font-medium text-emerald-100 hover:underline cursor-pointer"
+                              className="truncate text-left text-[11px] font-bold text-black hover:underline cursor-pointer"
                             >
                               {opp.anime.titleEn}
                             </button>
                             <button
                               type="button"
-                              disabled={editingHistoryIndex === match.historyIndex}
                               onClick={() =>
-                                void handleFlipComparison(match.historyIndex, match.opponentId)
+                                handleFlipComparison(match.historyIndex, match.opponentId)
                               }
                               title={`Flip result so ${opp.anime.titleEn} wins`}
                               data-testid={`flip-constellation-${match.historyIndex}`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-primary hover:text-primary-foreground cursor-pointer disabled:opacity-50"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black hover:bg-[#FFE600] cursor-pointer"
                             >
                               <ArrowLeftRight className="h-3 w-3" />
                               Flip
@@ -1038,12 +1055,14 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                       })}
                     </div>
                   ) : (
-                    <p className="text-muted-foreground">No wins recorded yet.</p>
+                    <p className="font-mono text-[#3F3F46]">No wins recorded yet.</p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="font-semibold text-rose-300">Lost To ({activeLosses.length})</p>
+                  <p className="font-mono font-bold uppercase text-black">
+                    Lost To ({activeLosses.length})
+                  </p>
                   {activeLosses.length > 0 ? (
                     <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
                       {activeLosses.map((match) => {
@@ -1052,24 +1071,23 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                         return (
                           <div
                             key={`${match.historyIndex}-${match.opponentId}`}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1"
+                            className="flex items-center justify-between gap-2 rounded-[2px] border-2 border-black bg-[#FF2E93]/20 px-2.5 py-1"
                           >
                             <button
                               type="button"
                               onClick={() => focusNode(match.opponentId)}
-                              className="truncate text-left text-[11px] font-medium text-rose-100 hover:underline cursor-pointer"
+                              className="truncate text-left text-[11px] font-bold text-black hover:underline cursor-pointer"
                             >
                               {opp.anime.titleEn}
                             </button>
                             <button
                               type="button"
-                              disabled={editingHistoryIndex === match.historyIndex}
                               onClick={() =>
-                                void handleFlipComparison(match.historyIndex, activeNode.id)
+                                handleFlipComparison(match.historyIndex, activeNode.id)
                               }
                               title={`Flip result so ${activeNode.anime.titleEn} wins`}
                               data-testid={`flip-constellation-${match.historyIndex}`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded border border-white/15 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-primary hover:text-primary-foreground cursor-pointer disabled:opacity-50"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black hover:bg-[#FFE600] cursor-pointer"
                             >
                               <ArrowLeftRight className="h-3 w-3" />
                               Flip
@@ -1079,7 +1097,7 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
                       })}
                     </div>
                   ) : (
-                    <p className="text-muted-foreground">Undefeated so far.</p>
+                    <p className="font-mono text-[#3F3F46]">Undefeated so far.</p>
                   )}
                 </div>
               </CardContent>
@@ -1097,6 +1115,14 @@ export function ConstellationView({ collection }: ConstellationViewProps) {
           )}
         </div>
       </div>
+
+      {/* Always-Visible Floating Undo Flip Toast */}
+      <FloatingUndoToast
+        count={flipUndoStack.length}
+        label={flipUndoStack.length > 0 ? flipUndoStack[flipUndoStack.length - 1]!.label : null}
+        onUndo={handleUndoFlip}
+        onDismiss={() => setFlipUndoStack([])}
+      />
     </div>
   );
 }

@@ -44,35 +44,12 @@ interface ProfileStatsViewProps {
   stats: ProfileStatsSummary;
 }
 
-const PERSONA_STYLE: Record<
-  ProfileStatsSummary["persona"]["accent"],
-  { border: string; pill: string; glow: string }
-> = {
-  amber: {
-    border: "border-amber-400/45",
-    pill: "border-amber-300/60 bg-amber-400/15 text-amber-200",
-    glow: "from-amber-500/15 via-card to-card",
-  },
-  cyan: {
-    border: "border-cyan-400/45",
-    pill: "border-cyan-300/60 bg-cyan-400/15 text-cyan-200",
-    glow: "from-cyan-500/15 via-card to-card",
-  },
-  fuchsia: {
-    border: "border-fuchsia-400/45",
-    pill: "border-fuchsia-300/60 bg-fuchsia-400/15 text-fuchsia-200",
-    glow: "from-fuchsia-500/15 via-card to-card",
-  },
-  emerald: {
-    border: "border-emerald-400/45",
-    pill: "border-emerald-300/60 bg-emerald-400/15 text-emerald-200",
-    glow: "from-emerald-500/15 via-card to-card",
-  },
-  rose: {
-    border: "border-rose-400/45",
-    pill: "border-rose-300/60 bg-rose-400/15 text-rose-200",
-    glow: "from-rose-500/15 via-card to-card",
-  },
+const PERSONA_BG: Record<ProfileStatsSummary["persona"]["accent"], string> = {
+  amber: "bg-[#FFE600] text-black",
+  cyan: "bg-[#00F0FF] text-black",
+  fuchsia: "bg-[#FF2E93] text-white",
+  emerald: "bg-[#A3E635] text-black",
+  rose: "bg-[#FF2E93] text-white",
 };
 
 function formatMinutesShort(minutes: number): string {
@@ -86,7 +63,7 @@ function formatMinutesShort(minutes: number): string {
 function CategoryBarList({
   items,
   formatLabel = (k) => k,
-  accentClass = "bg-primary",
+  accentClass = "bg-[#FFE600]",
   emptyText = "Make pairwise comparisons to populate this breakdown.",
 }: {
   items: readonly CategoryStat[];
@@ -95,39 +72,37 @@ function CategoryBarList({
   emptyText?: string;
 }) {
   if (items.length === 0) {
-    return <p className="text-xs text-muted-foreground">{emptyText}</p>;
+    return <p className="font-mono text-xs text-[#3F3F46]">{emptyText}</p>;
   }
 
   const maxWins = Math.max(1, ...items.map((item) => item.wins));
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 max-w-full space-y-3">
       {items.map((item) => {
         const barWidth =
           item.wins > 0 ? Math.max(8, Math.round((item.wins / maxWins) * 100)) : 0;
         return (
-          <div key={item.key} className="space-y-1">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-semibold text-foreground">
-                  {formatLabel(item.key)}
-                </span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  ({item.entryCount} {item.entryCount === 1 ? "title" : "titles"})
+          <div key={item.key} className="min-w-0 max-w-full space-y-1">
+            <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="truncate font-bold text-black">{formatLabel(item.key)}</span>
+                <span className="shrink-0 font-mono text-[10px] text-[#3F3F46]">
+                  ({item.entryCount})
                 </span>
               </div>
-              <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
-                <span className="text-foreground">
+              <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold sm:gap-1.5 sm:text-[11px]">
+                <span className="text-black">
                   {item.wins}W–{item.losses}L
                 </span>
                 <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                  {item.winRate}% win
+                  {item.winRate}%
                 </Badge>
               </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-secondary/70">
+            <div className="h-3 w-full overflow-hidden border-2 border-black bg-[#F4F0EA]">
               <div
-                className={`h-full rounded-full transition-all ${accentClass}`}
+                className={`h-full border-r-2 border-black transition-all ${accentClass}`}
                 style={{ width: `${barWidth}%` }}
               />
             </div>
@@ -145,64 +120,57 @@ export function ProfileStatsView({
   stats,
 }: ProfileStatsViewProps) {
   const { mode: japaneseTitleMode } = useJapaneseTitleMode();
-  const personaTheme = PERSONA_STYLE[stats.persona.accent];
+  const personaBg = PERSONA_BG[stats.persona.accent];
 
   return (
-    <div className="space-y-8" data-testid="profile-page">
-      {/* Hero Profile Banner + Dynamic Taste Persona */}
-      <section
-        className={`relative overflow-hidden rounded-3xl border ${personaTheme.border} bg-gradient-to-br ${personaTheme.glow} p-6 shadow-xl sm:p-8`}
-      >
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-5">
-            <div className="card-frame-sovereign rounded-full p-[3px]">
-              <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary">
-                {avatarUrl ? (
-                  <Image
-                    src={avatarUrl}
-                    alt={username}
-                    fill
-                    unoptimized
-                    sizes="80px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <User className="h-8 w-8 text-muted-foreground" />
-                )}
-              </div>
+    <div className="w-full min-w-0 max-w-full space-y-6 sm:space-y-8" data-testid="profile-page">
+      {/* Hero Profile Banner */}
+      <section className="min-w-0 max-w-full overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-8 sm:shadow-[6px_6px_0px_#000000]">
+        <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
+            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-[3px] border-black bg-[#FFE600] shadow-[3px_3px_0px_#000000] sm:h-20 sm:w-20 sm:shadow-[4px_4px_0px_#000000]">
+              {avatarUrl ? (
+                <Image
+                  src={avatarUrl}
+                  alt={username}
+                  fill
+                  unoptimized
+                  sizes="80px"
+                  className="object-cover"
+                />
+              ) : (
+                <User className="h-8 w-8 text-black" />
+              )}
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <div className="min-w-0 max-w-full space-y-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="max-w-full break-words font-display text-xl uppercase tracking-tight text-black sm:text-3xl">
                   {username}
                 </h1>
-                <Badge
-                  variant="outline"
-                  className={`gap-1.5 text-xs font-semibold ${personaTheme.pill}`}
+                <span
+                  className={`inline-flex max-w-full items-center gap-1.5 rounded-[2px] border-2 border-black px-2 py-0.5 font-mono text-[11px] font-bold uppercase shadow-[2px_2px_0px_#000000] sm:px-2.5 sm:text-xs ${personaBg}`}
                   data-testid="profile-persona"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {stats.persona.title}
-                </Badge>
-                {excludeHentai ? (
-                  <Badge variant="secondary" className="text-[11px]">
-                    Hentai Filtered
-                  </Badge>
-                ) : null}
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{stats.persona.title}</span>
+                </span>
+                {excludeHentai ? <Badge variant="outline">Hentai Filtered</Badge> : null}
               </div>
-              <p className="max-w-xl text-sm text-muted-foreground">{stats.persona.tagline}</p>
+              <p className="max-w-xl break-words text-xs font-medium text-[#3F3F46] sm:text-sm">
+                {stats.persona.tagline}
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Button asChild size="sm">
               <Link href="/">
                 <InfinityIcon className="h-4 w-4" />
                 Keep Sorting
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" variant="secondary">
               <Link href="/rankings">
                 <Trophy className="h-4 w-4" />
                 Global Rankings
@@ -212,149 +180,145 @@ export function ProfileStatsView({
         </div>
 
         {/* 4 Headline KPI Tiles */}
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-border/70 bg-background/60 p-4 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Unique Entries Compared</span>
-              <Users className="h-4 w-4 text-cyan-300" />
+        <div className="mt-5 grid min-w-0 grid-cols-2 gap-2.5 sm:mt-6 sm:gap-4 lg:grid-cols-4">
+          <div className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#00F0FF] p-2.5 shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between gap-1 font-mono text-[10px] font-bold uppercase text-black sm:text-[11px]">
+              <span className="truncate">Compared</span>
+              <Users className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold text-foreground">
+            <p className="mt-1 font-display text-2xl text-black sm:mt-1.5 sm:text-3xl">
               {stats.uniqueComparedPercent}%
             </p>
-            <p className="text-xs text-muted-foreground">
-              {stats.uniqueComparedEntries} of {stats.totalEntries} anime
+            <p className="truncate font-mono text-[10px] font-bold text-black/80 sm:text-[11px]">
+              {stats.uniqueComparedEntries} / {stats.totalEntries} anime
             </p>
-            <Progress value={stats.uniqueComparedPercent} className="mt-2 h-1.5" />
+            <Progress value={stats.uniqueComparedPercent} className="mt-2 h-2.5 sm:h-3" indicatorClassName="bg-black" />
           </div>
 
-          <div className="rounded-2xl border border-border/70 bg-background/60 p-4 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Pairwise Decisions Made</span>
-              <Swords className="h-4 w-4 text-primary" />
+          <div className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#FFE600] p-2.5 shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between gap-1 font-mono text-[10px] font-bold uppercase text-black sm:text-[11px]">
+              <span className="truncate">Decisions</span>
+              <Swords className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold text-foreground">
+            <p className="mt-1 font-display text-2xl text-black sm:mt-1.5 sm:text-3xl">
               {stats.totalComparisons.toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground">
-              {stats.overallCompletionPercent}% of {stats.totalPossiblePairs.toLocaleString()} tier
-              pairs
+            <p className="truncate font-mono text-[10px] font-bold text-black/80 sm:text-[11px]">
+              {stats.overallCompletionPercent}% of {stats.totalPossiblePairs.toLocaleString()}
             </p>
-            <Progress value={stats.overallCompletionPercent} className="mt-2 h-1.5" />
+            <Progress value={stats.overallCompletionPercent} className="mt-2 h-2.5 sm:h-3" indicatorClassName="bg-black" />
           </div>
 
-          <div className="rounded-2xl border border-border/70 bg-background/60 p-4 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>MAL Consensus vs Hot Takes</span>
-              <Scale className="h-4 w-4 text-fuchsia-300" />
+          <div className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#FF2E93] p-2.5 text-white shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between gap-1 font-mono text-[10px] font-bold uppercase sm:text-[11px]">
+              <span className="truncate">Hot-Take</span>
+              <Scale className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold text-foreground">
+            <p className="mt-1 font-display text-2xl sm:mt-1.5 sm:text-3xl">
               {stats.contrarian.evaluatedComparisons > 0
                 ? `${stats.contrarian.contrarianPercent}%`
                 : "—"}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="truncate font-mono text-[10px] font-bold opacity-90 sm:text-[11px]">
               {stats.contrarian.evaluatedComparisons > 0
-                ? `${stats.contrarian.contrarianWins} upsets • ${stats.contrarian.consensusPercent}% consensus`
-                : "Pick matchups to measure hot takes"}
+                ? `${stats.contrarian.contrarianWins} upsets • ${stats.contrarian.consensusPercent}% MAL`
+                : "Pick matchups"}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-border/70 bg-background/60 p-4 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Library Watch Volume</span>
-              <Clock className="h-4 w-4 text-amber-300" />
+          <div className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#A3E635] p-2.5 shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between gap-1 font-mono text-[10px] font-bold uppercase text-black sm:text-[11px]">
+              <span className="truncate">Watch Time</span>
+              <Clock className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-mono text-2xl font-bold text-foreground">
+            <p className="mt-1 font-display text-2xl text-black sm:mt-1.5 sm:text-3xl">
               {stats.totalLibraryHours.toLocaleString()}h
             </p>
-            <p className="text-xs text-muted-foreground">
-              {stats.totalComparedHours.toLocaleString()}h compared so far
+            <p className="truncate font-mono text-[10px] font-bold text-black/80 sm:text-[11px]">
+              {stats.totalComparedHours.toLocaleString()}h compared
             </p>
           </div>
         </div>
       </section>
 
-      {/* Hall of Fame: Top Chosen Cards + Undefeated Champions */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+      {/* Hall of Fame + Giant Slayers */}
+      <div className="grid min-w-0 grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
+        <Card className="min-w-0 max-w-full overflow-hidden lg:col-span-7">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Crown className="h-5 w-5 text-amber-300" />
+            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+              <Crown className="h-5 w-5 shrink-0" />
               Most Chosen Cards (Hall of Fame)
             </CardTitle>
             <CardDescription>
               Your highest-winning anime cards across all pairwise battles.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0">
             {stats.topChosenCards.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+              <div className="rounded-[2px] border-2 border-dashed border-black bg-[#F4F0EA] p-6 text-center font-mono text-xs font-bold text-[#3F3F46] sm:p-8">
                 No comparisons recorded yet. Jump into Endless Mode to crown your top cards!
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="min-w-0 space-y-2.5">
                 {stats.topChosenCards.map((entry, index) => (
                   <div
                     key={entry.anime.id}
-                    className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/50 p-2.5 transition-colors hover:border-primary/40"
+                    className="flex min-w-0 flex-wrap items-center gap-2.5 rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 shadow-[3px_3px_0px_#000000] sm:flex-nowrap sm:gap-3"
                   >
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
-                        index === 0
-                          ? "bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/50"
-                          : index === 1
-                            ? "bg-slate-300/20 text-slate-200"
-                            : index === 2
-                              ? "bg-orange-400/20 text-orange-200"
-                              : "bg-secondary text-muted-foreground"
-                      }`}
-                    >
-                      #{index + 1}
-                    </span>
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span
+                        className={`flex h-8 w-9 shrink-0 items-center justify-center rounded-[2px] border-2 border-black font-display text-xs sm:w-10 ${
+                          index === 0
+                            ? "bg-[#FFE600] text-black"
+                            : index === 1
+                              ? "bg-[#00F0FF] text-black"
+                              : index === 2
+                                ? "bg-[#FF2E93] text-white"
+                                : "bg-white text-black"
+                        }`}
+                      >
+                        #{String(index + 1).padStart(2, "0")}
+                      </span>
 
-                    <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded border border-border bg-secondary">
-                      {entry.anime.posterUrl ? (
-                        <Image
-                          src={entry.anime.posterUrl}
-                          alt={entry.anime.titleEn}
-                          fill
-                          unoptimized
-                          sizes="36px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <Film className="h-3.5 w-3.5 text-muted-foreground" />
-                        </div>
-                      )}
+                      <div className="relative aspect-[2/3] w-9 shrink-0 overflow-hidden rounded-[2px] border-2 border-black bg-white">
+                        {entry.anime.posterUrl ? (
+                          <Image
+                            src={entry.anime.posterUrl}
+                            alt={entry.anime.titleEn}
+                            fill
+                            unoptimized
+                            sizes="36px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <Film className="h-3.5 w-3.5 text-black" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-extrabold text-black">
+                          {entry.anime.titleEn}
+                        </p>
+                        <p className="truncate font-mono text-[10px] font-bold text-[#3F3F46]">
+                          {getJapaneseSubtitle(entry.anime, japaneseTitleMode)} • Rated{" "}
+                          {entry.anime.malScore}
+                          {formatTotalRuntime(
+                            entry.anime.averageEpisodeDuration,
+                            entry.anime.numEpisodes
+                          )
+                            ? ` • ${formatTotalRuntime(entry.anime.averageEpisodeDuration, entry.anime.numEpisodes)}`
+                            : ""}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {entry.anime.titleEn}
-                      </p>
-                      <p className="truncate text-[11px] text-muted-foreground">
-                        {getJapaneseSubtitle(entry.anime, japaneseTitleMode)} • Rated{" "}
-                        {entry.anime.malScore}
-                        {formatTotalRuntime(
-                          entry.anime.averageEpisodeDuration,
-                          entry.anime.numEpisodes
-                        )
-                          ? ` • ${formatTotalRuntime(entry.anime.averageEpisodeDuration, entry.anime.numEpisodes)}`
-                          : ""}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge variant="secondary" className="font-mono text-xs">
+                    <div className="flex w-full shrink-0 items-center justify-end gap-1.5 border-t border-black/20 pt-1.5 sm:w-auto sm:border-t-0 sm:pt-0">
+                      <Badge variant="outline">
                         {entry.wins}W–{entry.losses}L
                       </Badge>
-                      <Badge
-                        variant="outline"
-                        className="border-emerald-400/40 bg-emerald-400/10 font-mono text-xs text-emerald-200"
-                      >
-                        {entry.winRate}%
-                      </Badge>
+                      <Badge variant="success">{entry.winRate}%</Badge>
                     </div>
                   </div>
                 ))}
@@ -363,45 +327,40 @@ export function ProfileStatsView({
           </CardContent>
         </Card>
 
-        {/* Giant Slayers (Biggest Upsets) & Undefeated Streak */}
-        <div className="space-y-6 lg:col-span-5">
-          <Card className="border-rose-400/30">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Flame className="h-4 w-4 text-rose-400" />
+        <div className="min-w-0 max-w-full space-y-5 sm:space-y-6 lg:col-span-5">
+          <Card className="min-w-0 max-w-full overflow-hidden">
+            <CardHeader className="border-b-2 border-black bg-[#FF2E93] text-white">
+              <CardTitle className="flex items-center gap-2 text-base text-white">
+                <Flame className="h-4 w-4 shrink-0" />
                 Biggest Giant Slayers (Hot Takes)
               </CardTitle>
-              <CardDescription>
-                Matchups where you picked a lower MAL-rated underdog over a higher-rated heavyweight.
+              <CardDescription className="text-white/90">
+                Lower MAL-rated underdogs that beat higher-rated heavyweights.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2.5">
+            <CardContent className="min-w-0 space-y-2.5 pt-4">
               {stats.contrarian.biggestUpsets.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  No MAL score upsets recorded yet — your picks have matched community ratings so
-                  far.
+                <p className="font-mono text-xs text-[#3F3F46]">
+                  No MAL score upsets recorded yet.
                 </p>
               ) : (
                 stats.contrarian.biggestUpsets.map((upset, idx) => (
                   <div
                     key={`${upset.winner.id}-${upset.loser.id}-${idx}`}
-                    className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3 text-xs"
+                    className="min-w-0 max-w-full overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] p-3 text-xs shadow-[3px_3px_0px_#000000]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-semibold text-foreground">
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="min-w-0 flex-1 truncate font-extrabold text-black">
                         {upset.winner.titleEn}
                       </span>
-                      <Badge
-                        variant="outline"
-                        className="shrink-0 border-rose-400/50 bg-rose-500/15 font-mono text-[10px] text-rose-200"
-                      >
-                        +{upset.upsetMargin.toFixed(2)} upset
+                      <Badge variant="magenta" className="shrink-0 text-[10px]">
+                        +{upset.upsetMargin.toFixed(2)}
                       </Badge>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      MAL <span className="text-amber-200">{upset.winnerMeanScore.toFixed(2)}</span>{" "}
-                      beat <span className="text-foreground">{upset.loser.titleEn}</span> (MAL{" "}
-                      <span className="text-amber-200">{upset.loserMeanScore.toFixed(2)}</span>)
+                    <p className="mt-1 break-words font-mono text-[11px] text-[#3F3F46]">
+                      MAL {upset.winnerMeanScore.toFixed(2)} beat{" "}
+                      <strong className="text-black">{upset.loser.titleEn}</strong> (MAL{" "}
+                      {upset.loserMeanScore.toFixed(2)})
                     </p>
                   </div>
                 ))
@@ -409,29 +368,29 @@ export function ProfileStatsView({
             </CardContent>
           </Card>
 
-          <Card className="border-emerald-400/30">
-            <CardHeader>
+          <Card className="min-w-0 max-w-full overflow-hidden">
+            <CardHeader className="border-b-2 border-black bg-[#A3E635]">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Zap className="h-4 w-4 text-emerald-300" />
-                Undefeated Champions (2+ Wins, 0 Losses)
+                <Zap className="h-4 w-4 shrink-0" />
+                Undefeated Champions (2+ Wins)
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="min-w-0 pt-4">
               {stats.undefeatedCards.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="font-mono text-xs text-[#3F3F46]">
                   No anime has achieved an undefeated 2+ win streak yet.
                 </p>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                   {stats.undefeatedCards.map((card) => (
                     <Badge
                       key={card.anime.id}
-                      variant="outline"
-                      className="gap-1.5 border-emerald-400/40 bg-emerald-400/10 py-1 text-xs text-emerald-200"
+                      variant="success"
+                      className="max-w-full gap-1.5 overflow-hidden py-1"
                     >
-                      <Award className="h-3.5 w-3.5" />
-                      <span>{card.anime.titleEn}</span>
-                      <span className="font-mono opacity-80">({card.wins}–0)</span>
+                      <Award className="h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 truncate">{card.anime.titleEn}</span>
+                      <span className="shrink-0">({card.wins}–0)</span>
                     </Badge>
                   ))}
                 </div>
@@ -441,48 +400,48 @@ export function ProfileStatsView({
         </div>
       </div>
 
-      {/* Years, Eras, & Seasons */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <Card>
+      {/* Years, Eras, Seasons & Runtime */}
+      <div className="grid min-w-0 grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Calendar className="h-4 w-4 text-primary" />
+              <Calendar className="h-4 w-4 shrink-0" />
               Top Favorite Years
             </CardTitle>
             <CardDescription>Release years winning the most head-to-head picks.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <CategoryBarList items={stats.topYears} accentClass="bg-amber-400" />
+          <CardContent className="min-w-0">
+            <CategoryBarList items={stats.topYears} accentClass="bg-[#FFE600]" />
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="h-4 w-4 text-primary" />
+              <TrendingUp className="h-4 w-4 shrink-0" />
               Release Era Affinity
             </CardTitle>
             <CardDescription>Win rate across anime decades from Pre-2000s to 2020s.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5">
-            <CategoryBarList items={stats.eraBreakdown} accentClass="bg-cyan-400" />
+          <CardContent className="min-w-0 space-y-5">
+            <CategoryBarList items={stats.eraBreakdown} accentClass="bg-[#00F0FF]" />
 
-            <div className="border-t border-border/60 pt-4">
-              <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="border-t-2 border-black pt-4">
+              <p className="mb-2.5 font-mono text-xs font-bold uppercase text-black">
                 Seasonal Bias
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid min-w-0 grid-cols-2 gap-2">
                 {stats.seasonAffinity.map((season) => (
                   <div
                     key={season.key}
-                    className="rounded-xl border border-border/70 bg-background/50 px-3 py-2 text-xs"
+                    className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] px-2.5 py-2 text-xs shadow-[2px_2px_0px_#000000]"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-foreground">{season.key}</span>
-                      <span className="font-mono text-primary">{season.winRate}%</span>
+                    <div className="flex items-center justify-between gap-1 font-mono font-bold">
+                      <span className="truncate text-black">{season.key}</span>
+                      <span className="shrink-0 bg-[#FFE600] px-1 text-black">{season.winRate}%</span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {season.wins}W–{season.losses}L ({season.entryCount} titles)
+                    <p className="mt-1 truncate font-mono text-[10px] text-[#3F3F46]">
+                      {season.wins}W–{season.losses}L ({season.entryCount})
                     </p>
                   </div>
                 ))}
@@ -491,149 +450,144 @@ export function ProfileStatsView({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Clock className="h-4 w-4 text-primary" />
+              <Clock className="h-4 w-4 shrink-0" />
               Runtime & Length Taste
             </CardTitle>
-            <CardDescription>
-              Do you favor quick movies and 1-cour sprints or sprawling multi-cour epics?
-            </CardDescription>
+            <CardDescription>Quick movies & 1-cour sprints vs long-running epics.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="min-w-0 space-y-4">
             {stats.lengthProfile.avgWinnerRuntimeMinutes != null &&
             stats.lengthProfile.avgLoserRuntimeMinutes != null ? (
-              <div className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Avg Winning Runtime</span>
-                  <span className="font-mono font-bold text-foreground">
-                    {formatMinutesShort(stats.lengthProfile.avgWinnerRuntimeMinutes)}
-                  </span>
+              <div className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#FFE600] p-3 font-mono text-xs font-bold text-black shadow-[3px_3px_0px_#000000]">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Avg Winner</span>
+                  <span>{formatMinutesShort(stats.lengthProfile.avgWinnerRuntimeMinutes)}</span>
                 </div>
-                <div className="mt-1 flex items-center justify-between">
-                  <span className="text-muted-foreground">Avg Losing Runtime</span>
-                  <span className="font-mono text-muted-foreground">
-                    {formatMinutesShort(stats.lengthProfile.avgLoserRuntimeMinutes)}
-                  </span>
+                <div className="mt-1 flex items-center justify-between gap-2 opacity-80">
+                  <span>Avg Loser</span>
+                  <span>{formatMinutesShort(stats.lengthProfile.avgLoserRuntimeMinutes)}</span>
                 </div>
                 {stats.lengthProfile.runtimeDiffMinutes != null ? (
-                  <p className="mt-2 border-t border-primary/20 pt-2 text-[11px] text-primary-foreground/90">
+                  <p className="mt-2 break-words border-t-2 border-black pt-2 text-[11px]">
                     {stats.lengthProfile.runtimeDiffMinutes > 15
-                      ? `Winners run ~${formatMinutesShort(stats.lengthProfile.runtimeDiffMinutes)} longer on average.`
+                      ? `Winners run ~${formatMinutesShort(stats.lengthProfile.runtimeDiffMinutes)} longer on avg.`
                       : stats.lengthProfile.runtimeDiffMinutes < -15
-                        ? `Winners run ~${formatMinutesShort(Math.abs(stats.lengthProfile.runtimeDiffMinutes))} shorter on average.`
-                        : "Balanced taste — runtime doesn't heavily sway your picks."}
+                        ? `Winners run ~${formatMinutesShort(Math.abs(stats.lengthProfile.runtimeDiffMinutes))} shorter on avg.`
+                        : "Balanced taste across short & long anime."}
                   </p>
                 ) : null}
               </div>
             ) : null}
 
-            <CategoryBarList items={stats.lengthProfile.buckets} accentClass="bg-fuchsia-400" />
+            <CategoryBarList items={stats.lengthProfile.buckets} accentClass="bg-[#FF2E93]" />
           </CardContent>
         </Card>
       </div>
 
-      {/* Media Types, Adapted Sources, Studios, Genres */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
+      {/* Media Types, Sources, Studios, Genres */}
+      <div className="grid min-w-0 grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2">
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Tv className="h-4 w-4 text-primary" />
+              <Tv className="h-4 w-4 shrink-0" />
               Most Chosen Media Types
             </CardTitle>
-            <CardDescription>TV series, movies, OVAs, ONAs, and specials ranked by wins.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0">
             <CategoryBarList
               items={stats.mediaTypeStats}
               formatLabel={(k) => formatMediaType(k)}
-              accentClass="bg-blue-400"
+              accentClass="bg-[#00F0FF]"
             />
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BookOpen className="h-4 w-4 text-primary" />
+              <BookOpen className="h-4 w-4 shrink-0" />
               Most Chosen Adapted Sources
             </CardTitle>
-            <CardDescription>Original anime vs Manga, Light Novels, Visual Novels & more.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0">
             <CategoryBarList
               items={stats.sourceStats}
               formatLabel={(k) => formatSource(k)}
-              accentClass="bg-emerald-400"
+              accentClass="bg-[#A3E635]"
             />
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Layers className="h-4 w-4 text-primary" />
+              <Layers className="h-4 w-4 shrink-0" />
               Top Favorite Studios
             </CardTitle>
-            <CardDescription>Animation studios with the most pairwise victories.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <CategoryBarList items={stats.topStudios} accentClass="bg-indigo-400" />
+          <CardContent className="min-w-0">
+            <CategoryBarList items={stats.topStudios} accentClass="bg-[#FFE600]" />
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Tag className="h-4 w-4 text-primary" />
+              <Tag className="h-4 w-4 shrink-0" />
               Top Favorite Genres & Themes
             </CardTitle>
-            <CardDescription>Genres that dominate your pairwise wins.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <CategoryBarList items={stats.topGenres} accentClass="bg-rose-400" />
+          <CardContent className="min-w-0">
+            <CategoryBarList items={stats.topGenres} accentClass="bg-[#FF2E93]" />
           </CardContent>
         </Card>
       </div>
 
       {/* Rating Tier Coverage Matrix */}
       {stats.tierSummaries.length > 0 ? (
-        <Card>
+        <Card className="min-w-0 max-w-full overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="h-4 w-4 text-primary" />
+              <BarChart3 className="h-4 w-4 shrink-0" />
               Rating Tier Coverage Matrix
             </CardTitle>
             <CardDescription>
               Unique entries compared and total pairwise completion across every Rated N tier.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <CardContent className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
             {stats.tierSummaries.map((tier) => (
               <Link
                 key={tier.collectionId}
                 href={`/collections/${tier.collectionId}/sort`}
-                className="group rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                prefetch={false}
+                className="zine-press min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 shadow-[3px_3px_0px_#000000] hover:bg-[#FFE600] sm:p-3"
               >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1 text-sm font-bold text-foreground">
+                <div className="flex min-w-0 items-center justify-between gap-1">
+                  <span className="inline-flex min-w-0 items-center gap-1 font-display text-xs uppercase text-black sm:text-sm">
                     {tier.score === 10 ? (
-                      <Crown className="h-3.5 w-3.5 text-amber-300" />
+                      <Crown className="h-3.5 w-3.5 shrink-0" />
                     ) : (
-                      <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                      <Star className="h-3.5 w-3.5 shrink-0 fill-[#FFE600]" />
                     )}
-                    {tier.collectionName}
+                    <span className="truncate">{tier.collectionName}</span>
                   </span>
-                  <span className="font-mono text-xs text-cyan-300">
+                  <span className="shrink-0 font-mono text-[11px] font-bold text-black sm:text-xs">
                     {tier.comparedEntryPercent}%
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {tier.comparedEntryCount}/{tier.itemCount} unique entries
+                <p className="mt-1 truncate font-mono text-[10px] font-bold text-[#3F3F46] sm:text-[11px]">
+                  {tier.comparedEntryCount}/{tier.itemCount} entries
                 </p>
-                <Progress value={tier.comparedEntryPercent} className="mt-2 h-1.5" />
-                <p className="mt-1.5 font-mono text-[10px] text-muted-foreground">
+                <Progress
+                  value={tier.comparedEntryPercent}
+                  className="mt-2 h-2.5"
+                  indicatorClassName="bg-[#00F0FF]"
+                />
+                <p className="mt-1.5 truncate font-mono text-[10px] font-bold text-[#3F3F46]">
                   {tier.completedPairs}/{tier.totalPairs} pairs ({tier.pairsPercent}%)
                 </p>
               </Link>

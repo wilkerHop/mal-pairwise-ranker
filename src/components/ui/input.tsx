@@ -10,7 +10,7 @@ export function Input({
     <input
       type={type}
       className={cn(
-        "flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-10 w-full rounded-[2px] border-2 border-black bg-white px-3 py-2 font-mono text-sm text-black placeholder:text-[#71717A] shadow-[3px_3px_0px_#000000] focus-visible:outline-none focus-visible:bg-[#FFFDF0] focus-visible:shadow-[4px_4px_0px_#000000] disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}
