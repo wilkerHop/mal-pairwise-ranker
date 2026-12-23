@@ -41,6 +41,12 @@ jobs:
       - name: Verify commit message convention
         run: git log -1 --pretty=%B | npx commitlint
 
+      - name: Verify PR title convention (squash merge subject)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$PR_TITLE" | npx commitlint
+
       - name: Validate Prisma schema
         run: npm run db:validate
 

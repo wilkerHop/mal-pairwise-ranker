@@ -32,3 +32,7 @@ Execute these steps in order after completing a feature or fix:
      2. Diagnose and fix the root cause locally.
      3. Commit the fix (`fix(ci): ...`), push, and re-run `gh pr checks --watch`.
      4. **Retry cap:** Stop after **2 failed CI fix attempts** and report the exact failing log output to the user for guidance.
+
+6. **Address All Review Comments & Verify Post-Merge Green State**
+   - Before considering a PR done or ready to merge, inspect all review threads via `gh api graphql` (`reviewThreads`) and address every unresolved comment until `unresolved == 0`.
+   - When merging a PR into `main`, ensure the squash commit title passes `npx commitlint` and monitor the resulting `main` workflow run until green.
