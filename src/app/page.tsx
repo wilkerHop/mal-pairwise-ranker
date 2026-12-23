@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Info, Layers, ShieldCheck, Swords } from "lucide-react";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { ThemeToggleButton } from "@/components/layout/theme-toggle-button";
@@ -74,7 +75,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/about"
+            aria-label="About"
+            data-testid="nav-about-link"
+            className="zine-press inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-2.5 font-mono text-[10px] font-bold uppercase text-black shadow-[2px_2px_0px_#000000] hover:bg-[#00F0FF] md:h-8 md:text-[11px]"
+          >
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            <span>About</span>
+          </Link>
           <ThemeToggleButton />
           <Badge variant="secondary">Zero-Cost • MAL API v2</Badge>
         </div>

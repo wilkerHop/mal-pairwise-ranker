@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Infinity as InfinityIcon,
+  Info,
   Layers,
   Settings,
   Swords,
@@ -34,10 +35,11 @@ const NAV_ITEMS = [
 
 export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps) {
   const pathname = usePathname();
+  const aboutActive = pathname === "/about" || pathname.startsWith("/about/");
 
   return (
     <>
-      {/* Top Bar: Minimal 2-item bar on mobile, full nav on desktop */}
+      {/* Top Bar: Minimal bar on mobile, full nav on desktop */}
       <header className="sticky top-0 z-30 border-b-[3px] border-black bg-white">
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6 md:h-14">
           <Link
@@ -53,7 +55,7 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-1.5 md:flex" aria-label="Primary navigation">
+          <nav className="hidden items-center gap-1 md:flex lg:gap-1.5" aria-label="Primary navigation">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active =
                 href === "/"
@@ -65,7 +67,7 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                   href={href}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-3 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 lg:px-3 ${
                     active
                       ? "border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
                       : "border-transparent text-black hover:border-black hover:bg-[#00F0FF]"
@@ -76,10 +78,39 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                 </Link>
               );
             })}
+            <Link
+              href="/about"
+              aria-label="About"
+              aria-current={aboutActive ? "page" : undefined}
+              data-testid="nav-about-link"
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 lg:px-3 ${
+                aboutActive
+                  ? "border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
+                  : "border-transparent text-black hover:border-black hover:bg-[#00F0FF]"
+              }`}
+            >
+              <Info className="h-3.5 w-3.5 shrink-0" />
+              <span>About</span>
+            </Link>
           </nav>
 
-          {/* Theme Toggle + Discrete MAL user profile avatar */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Mobile About Pill + Theme Toggle + Discrete MAL user profile avatar */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link
+              href="/about"
+              aria-label="About"
+              title="About MAL Pairwise Ranker"
+              aria-current={aboutActive ? "page" : undefined}
+              data-testid="nav-about-link-mobile"
+              className={`zine-press inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-[2px] border-2 border-black px-2 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#000000] md:hidden ${
+                aboutActive
+                  ? "bg-[#FFE600] text-black"
+                  : "bg-[#F4F0EA] text-black hover:bg-[#00F0FF]"
+              }`}
+            >
+              <Info className="h-3.5 w-3.5 shrink-0" />
+              <span>About</span>
+            </Link>
             <ThemeToggleButton />
             <Link
               href="/profile"
