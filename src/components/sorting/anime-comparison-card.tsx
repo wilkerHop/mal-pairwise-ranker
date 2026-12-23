@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { BookOpen, Calendar, Clock, Film, Info, Layers, Star, Tv } from "lucide-react";
@@ -182,6 +183,28 @@ function CardCornerStamps({ tier }: { tier: StrengthComparisonTier }) {
   }
 }
 
+const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
+
+function subscribeMobileViewport(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mql = window.matchMedia(MOBILE_MEDIA_QUERY);
+  mql.addEventListener("change", onStoreChange);
+  return () => mql.removeEventListener("change", onStoreChange);
+}
+
+function getMobileViewportSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
+function getServerMobileViewportSnapshot(): boolean {
+  return false;
+}
+
 export function AnimeComparisonCard({
   anime,
   side,
@@ -213,13 +236,17 @@ export function AnimeComparisonCard({
     (displayFields.showStudios && anime.studios.length > 0) ||
     (displayFields.showGenres && anime.genres.length > 0);
 
+  const isMobileViewport = useSyncExternalStore(
+    subscribeMobileViewport,
+    getMobileViewportSnapshot,
+    getServerMobileViewportSnapshot
+  );
+
   function handleCardClick() {
     if (shouldSuppressClick?.()) {
       return;
     }
-    const isMobileViewport =
-      typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
-    if (isMobileViewport && onInspect) {
+    if (getMobileViewportSnapshot() && onInspect) {
       onInspect(anime, side);
       return;
     }
@@ -245,7 +272,11 @@ export function AnimeComparisonCard({
         type="button"
         disabled={disabled}
         onClick={handleCardClick}
-        aria-label={`Pick ${anime.titleEn}`}
+        aria-label={
+          isMobileViewport && onInspect
+            ? `Inspect details for ${anime.titleEn}`
+            : `Pick ${anime.titleEn}`
+        }
         data-testid={`card-${side}`}
         data-anime-id={anime.id}
         data-anime-title={anime.titleEn}
