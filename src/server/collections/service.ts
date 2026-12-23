@@ -311,13 +311,12 @@ interface RawSessionHistoryRow {
   collectionId: string;
   version: string | null;
   item_ids: unknown;
-  compact_history: unknown;
-  legacy_history: unknown;
+  history: unknown;
 }
 
 /**
- * Projects ONLY the item IDs and completed comparison history from PostgreSQL JSONB,
- * skipping the potentially huge `p` (unplayed pairs) array for 95-99% smaller DB & RSC payloads.
+ * Projects ONLY the version, itemIds, and completed comparison history from PostgreSQL JSONB,
+ * skipping the potentially huge `customPairs` / `pairs` arrays for 95-99% smaller DB & RSC payloads.
  */
 async function fetchSessionHistoriesForCollections(
   collectionIds: readonly string[]
@@ -331,10 +330,9 @@ async function fetchSessionHistoriesForCollections(
     Prisma.sql`
       SELECT
         "collectionId",
-        ("stateJson"->>'v') AS version,
-        "stateJson"->'i' AS item_ids,
-        "stateJson"->'h' AS compact_history,
-        "stateJson"->'history' AS legacy_history
+        ("stateJson"->>'version') AS version,
+        "stateJson"->'itemIds' AS item_ids,
+        "stateJson"->'history' AS history
       FROM "SortingSession"
       WHERE "collectionId" = ANY(${[...collectionIds]}::text[])
     `
@@ -342,9 +340,9 @@ async function fetchSessionHistoriesForCollections(
 
   for (const row of rows) {
     const records: ComparisonRecord[] = [];
-    if (row.version === "2" && Array.isArray(row.item_ids) && Array.isArray(row.compact_history)) {
+    if (row.version === "2" && Array.isArray(row.item_ids) && Array.isArray(row.history)) {
       const itemIds = row.item_ids as string[];
-      for (const tuple of row.compact_history) {
+      for (const tuple of row.history) {
         if (!Array.isArray(tuple) || tuple.length < 4) continue;
         const leftId = itemIds[Number(tuple[0])];
         const rightId = itemIds[Number(tuple[1])];
@@ -355,8 +353,8 @@ async function fetchSessionHistoriesForCollections(
         const loserId = winnerSide === 0 ? rightId : leftId;
         records.push({ leftId, rightId, winnerId, loserId, timestamp });
       }
-    } else if (Array.isArray(row.legacy_history)) {
-      for (const item of row.legacy_history) {
+    } else if (Array.isArray(row.history)) {
+      for (const item of row.history) {
         if (
           item &&
           typeof item === "object" &&
