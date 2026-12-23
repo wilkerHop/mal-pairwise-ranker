@@ -52,6 +52,12 @@ export interface CollectionFilterOptions {
   excludeHentai?: boolean;
 }
 
+export const ADULT_FILTERED_GENRES = ["Hentai", "Erotica"] as const;
+
+const ADULT_FILTERED_GENRES_LOWER = new Set<string>(
+  ADULT_FILTERED_GENRES.map((genre) => genre.toLowerCase())
+);
+
 export function isHentaiEntry(entry: {
   rating?: string | null;
   genres: readonly string[];
@@ -59,8 +65,12 @@ export function isHentaiEntry(entry: {
   if (entry.rating?.trim().toLowerCase() === "rx") {
     return true;
   }
-  return entry.genres.some((genre) => genre.trim().toLowerCase() === "hentai");
+  return entry.genres.some((genre) =>
+    ADULT_FILTERED_GENRES_LOWER.has(genre.trim().toLowerCase())
+  );
 }
+
+export const isFilteredAdultEntry = isHentaiEntry;
 
 export function buildExcludeHentaiWhereClause(): Prisma.AnimeEntryWhereInput {
   return {
@@ -71,7 +81,9 @@ export function buildExcludeHentaiWhereClause(): Prisma.AnimeEntryWhereInput {
           { NOT: { rating: { equals: "rx", mode: "insensitive" } } },
         ],
       },
-      { NOT: { genres: { has: "Hentai" } } },
+      ...ADULT_FILTERED_GENRES.map((genre) => ({
+        NOT: { genres: { has: genre } },
+      })),
     ],
   };
 }

@@ -96,18 +96,45 @@ test("complete user experience: Endless Mode, Server-Side Top 15/Bottom 10 (+20)
     await expect(page.getByTestId("undo-flip-banner")).toBeHidden();
   }
 
-  // 6. Profile Stats & Persona page
+  // 6. Profile Stats & Persona page (default Content Filter ON shows Hentai & Erotica Filtered badge)
   await page.goto("/profile");
   await expect(page.getByTestId("profile-page")).toBeVisible();
   await expect(page.getByTestId("profile-persona")).toBeVisible();
+  await expect(page.getByText("Hentai & Erotica Filtered")).toBeVisible();
 
-  // 7. Settings: Instant Optimistic Exclude Hentai (Rx) toggle, Romaji, Clear Data
+  // 7. Settings: Content Filter starts ON (excluding Hentai Rx & Erotica), toggles OFF to restore, and ON to re-exclude
+  const getRated7Count = async () => {
+    const res = await page.request.get("/api/collections");
+    expect(res.ok()).toBe(true);
+    const data = (await res.json()) as {
+      collections: Array<{ name: string; itemCount: number }>;
+    };
+    return data.collections.find((c) => c.name === "Rated 7")?.itemCount;
+  };
+
+  expect(await getRated7Count()).toBe(3);
+
   await page.goto("/settings");
   const hentaiToggle = page.getByTestId("settings-exclude-hentai-toggle");
+  await expect(hentaiToggle).toHaveAttribute("aria-checked", "true");
+
+  const disableFilterResponse = page.waitForResponse(
+    (res) => res.url().includes("/api/user/preferences") && res.request().method() === "POST"
+  );
+  await hentaiToggle.click();
   await expect(hentaiToggle).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByTestId("settings-exclude-hentai-status")).toContainText(/restored/i);
+  expect((await disableFilterResponse).ok()).toBe(true);
+  expect(await getRated7Count()).toBe(5);
+
+  const enableFilterResponse = page.waitForResponse(
+    (res) => res.url().includes("/api/user/preferences") && res.request().method() === "POST"
+  );
   await hentaiToggle.click();
   await expect(hentaiToggle).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("settings-exclude-hentai-status")).toContainText(/excluded/i);
+  expect((await enableFilterResponse).ok()).toBe(true);
+  expect(await getRated7Count()).toBe(3);
 
   await page.getByTestId("settings-jp-romaji").click();
   await page.getByTestId("settings-clear-data-button").click();
