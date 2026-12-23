@@ -5,6 +5,7 @@ import {
   formatOrdinal,
   MAX_RELATION_CHAIN_DEPTH,
   type RelationGraphEntry,
+  type RelationTargetMetadata,
 } from "./relations";
 
 function makeEntry(
@@ -55,13 +56,11 @@ describe("relations description formatter", () => {
   });
 
   it("falls back to non-ordinal Sequel description when chain has unscored intermediate, cycle, or exceeds depth cap", () => {
-    // 1. Unscored intermediate: S3 links to S2, which is not in the user's scored list
     const s3Only = makeEntry(3, "Mob Psycho 100 III", [
       { malAnimeId: 2, title: "Mob Psycho 100 II", relationType: "prequel" },
     ]);
     expect(computeAllRelationSummaries([s3Only]).get(3)).toBe("Sequel of Mob Psycho 100 II");
 
-    // 2. Two-node prequel cycle: never mislabeled as an ordinal of itself
     const cycleA = makeEntry(100, "Cycle A", [
       { malAnimeId: 101, title: "Cycle B", relationType: "prequel" },
     ]);
@@ -72,7 +71,6 @@ describe("relations description formatter", () => {
     expect(cycleSummaries.get(100)).toBe("Sequel of Cycle B");
     expect(cycleSummaries.get(101)).toBe("Sequel of Cycle A");
 
-    // 3. Chain exceeding MAX_RELATION_CHAIN_DEPTH
     const deepEntries: RelationGraphEntry[] = [];
     const totalNodes = MAX_RELATION_CHAIN_DEPTH + 3;
     for (let i = 1; i <= totalNodes; i += 1) {
@@ -90,7 +88,7 @@ describe("relations description formatter", () => {
     expect(deepSummaries.get(500 + totalNodes)).toBe(`Sequel of Saga Part ${totalNodes - 1}`);
   });
 
-  it("formats Music, Side story, Spin-off, Summary/Full story, Alternative, Character, and Other relations accurately", () => {
+  it("formats Music, PV, CM, Side story, Spin-off, Summary/Full story, Alternative, Character, and Other relations accurately", () => {
     const emptyMap = new Map<number, RelationGraphEntry>();
 
     expect(
@@ -104,6 +102,30 @@ describe("relations description formatter", () => {
         emptyMap
       )
     ).toBe("Music from Oshi no Ko");
+
+    expect(
+      computeRelationSummary(
+        makeEntry(
+          101,
+          "Season Promo",
+          [{ malAnimeId: 11, title: "Oshi no Ko", relationType: "other" }],
+          "pv"
+        ),
+        emptyMap
+      )
+    ).toBe("PV for Oshi no Ko");
+
+    expect(
+      computeRelationSummary(
+        makeEntry(
+          102,
+          "Cup Noodle Ad",
+          [{ malAnimeId: 11, title: "One Piece", relationType: "other" }],
+          "cm"
+        ),
+        emptyMap
+      )
+    ).toBe("CM for One Piece");
 
     expect(
       computeRelationSummary(
@@ -132,7 +154,6 @@ describe("relations description formatter", () => {
       )
     ).toBe("Spin-off from Sword Art Online");
 
-    // full_story link means THIS entry summarizes the linked full story
     expect(
       computeRelationSummary(
         makeEntry(16, "Recap Movie", [
@@ -142,7 +163,6 @@ describe("relations description formatter", () => {
       )
     ).toBe("Summary of Gurren Lagann");
 
-    // summary link means the linked entry summarizes THIS full story
     expect(
       computeRelationSummary(
         makeEntry(17, "Gurren Lagann", [
@@ -179,16 +199,66 @@ describe("relations description formatter", () => {
       )
     ).toBe("Shares characters with Fate/stay night");
 
+    // OVA/Special "other" relation to a TV anime stays visible
     expect(
       computeRelationSummary(
-        makeEntry(23, "Crossover Special", [
-          { malAnimeId: 24, title: "Gintama", relationType: "other" },
-        ]),
+        makeEntry(
+          23,
+          "Naruto x UT",
+          [{ malAnimeId: 24, title: "Naruto: Shippuuden", relationType: "other" }],
+          "ova"
+        ),
         emptyMap
       )
-    ).toBe("Related to Gintama");
+    ).toBe("Related to Naruto: Shippuuden");
 
     expect(computeRelationSummary(makeEntry(99, "Standalone"), emptyMap)).toBeNull();
+  });
+
+  it("omits noisy music/MV 'other' links on main TV/Movie anime while labeling the music video with the English show title", () => {
+    const libraryMeta = new Map<number, RelationTargetMetadata>([
+      [
+        52215,
+        {
+          titleEn: "Orb: On the Movements of the Earth",
+          titleMain: "Chi. Chikyuu no Undou ni Tsuite",
+          mediaType: "tv",
+        },
+      ],
+      [
+        60068,
+        {
+          titleEn: "Aporia",
+          titleMain: "Aporia",
+          mediaType: "music",
+        },
+      ],
+    ]);
+
+    const orb = makeEntry(
+      52215,
+      "Orb: On the Movements of the Earth",
+      [
+        { malAnimeId: 60068, title: "Aporia", relationType: "other" },
+        { malAnimeId: 61080, title: "Hebi", relationType: "other" },
+      ],
+      "tv"
+    );
+
+    const aporia = makeEntry(
+      60068,
+      "Aporia",
+      [{ malAnimeId: 52215, title: "Chi. Chikyuu no Undou ni Tsuite", relationType: "other" }],
+      "music"
+    );
+
+    // Main TV anime must NOT show "Related to Aporia" (its ED music video) or unknown "Hebi"
+    expect(computeRelationSummary(orb, new Map(), libraryMeta)).toBeNull();
+
+    // Music video MUST show "Music from Orb: On the Movements of the Earth" using English title
+    expect(computeRelationSummary(aporia, new Map(), libraryMeta)).toBe(
+      "Music from Orb: On the Movements of the Earth"
+    );
   });
 
   it("truncates overly long related titles safely", () => {

@@ -244,11 +244,13 @@ export async function enrichMissingAnimeRelations(
     }
   }
 
-  // Only include entries whose related_anime was actually retrieved so un-fetched
-  // intermediates aren't falsely treated as franchise roots.
+  // Only include entries whose related_anime was actually retrieved in the relation graph
+  // so un-fetched intermediates aren't falsely treated as franchise roots, while passing
+  // full-library title/mediaType metadata for English title resolution and music/PV filtering.
+  const libraryMetaByMalId = new Map(entries.map((entry) => [entry.malAnimeId, entry]));
   const graphInputs =
     inlineCount > 0 ? entries : entries.filter((entry) => fetchedMalIds.has(entry.malAnimeId));
-  const summaries = computeAllRelationSummaries(graphInputs);
+  const summaries = computeAllRelationSummaries(graphInputs, libraryMetaByMalId);
   let resolvedCount = 0;
   for (const entry of entries) {
     const wasChecked = inlineCount > 0 || fetchedMalIds.has(entry.malAnimeId);

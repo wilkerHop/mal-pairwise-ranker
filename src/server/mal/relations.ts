@@ -6,8 +6,8 @@ import { db } from "@/server/db";
 import { getValidMalAccessToken } from "./sync";
 
 const MAX_REQUEST_IDS = 12;
-const MAX_PREQUEL_HOPS = 4;
-const MAX_EXTRA_HOP_FETCHES = 12;
+const MAX_PREQUEL_HOPS = 8;
+const MAX_EXTRA_HOP_FETCHES = 16;
 
 export interface ResolveRelationsResult {
   relations: Record<string, string | null>;
@@ -171,7 +171,7 @@ export async function resolveAnimeRelationsForEntries(
     });
   }
 
-  const summaries = computeAllRelationSummaries(graphEntries);
+  const summaries = computeAllRelationSummaries(graphEntries, libraryByMalId);
   const updates: Array<{ id: string; summary: string }> = [];
 
   for (const [malAnimeId] of fetchedRelatedByMalId.entries()) {
