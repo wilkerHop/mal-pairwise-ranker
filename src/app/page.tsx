@@ -29,9 +29,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   if (user) {
     const endlessData = await getEndlessSortingData(user.id);
     return (
-      <div className="flex h-dvh flex-col overflow-hidden md:block md:h-auto md:min-h-screen md:overflow-visible">
+      <div className="flex h-dvh flex-col overflow-hidden pb-14 md:block md:h-auto md:min-h-screen md:overflow-visible md:pb-0">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
-        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-3 py-2 md:block md:overflow-visible md:px-6 md:py-8">
+        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2.5 py-2 md:block md:overflow-visible md:px-6 md:py-8">
           <EndlessArena initialData={endlessData} />
         </main>
       </div>

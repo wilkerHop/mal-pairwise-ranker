@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
+  ArrowUp,
   Check,
   CheckCircle2,
   CloudOff,
@@ -46,6 +48,8 @@ import {
   AnimeComparisonCard,
   computeStrengthComparisonTiers,
 } from "./anime-comparison-card";
+import { AnimeDetailSheet } from "./anime-detail-sheet";
+import { useArenaSwipe } from "./use-arena-swipe";
 
 interface PairwiseArenaProps {
   initialCollection: CollectionDetailDTO;
@@ -68,8 +72,13 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   const [showHistory, setShowHistory] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [lastPickToast, setLastPickToast] = useState<string | null>(null);
+  const [focusedEntry, setFocusedEntry] = useState<{
+    anime: AnimeCardDTO;
+    side: "left" | "right";
+  } | null>(null);
+  const [actionToast, setActionToast] = useState<{ label: string; color: string } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const { preferences, toggleJapaneseTitleMode } = useUserPreferences();
   const japaneseTitleMode = preferences.japaneseTitleMode;
 
@@ -85,6 +94,14 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     }
     return map;
   }, [initialCollection.items]);
+
+  const showToast = useCallback((label: string, color: string) => {
+    setActionToast({ label, color });
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => setActionToast(null), 650);
+  }, []);
 
   const flushQueue = useCallback(async (): Promise<boolean> => {
     if (inFlightPromiseRef.current) {
@@ -165,16 +182,11 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       const next = recordChoice(prev, winnerAnimeEntryId, timestamp);
       sessionStateRef.current = next;
       setSessionState(next);
-
-      setLastPickToast(winnerTitle);
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-      }
-      toastTimerRef.current = setTimeout(() => setLastPickToast(null), 650);
-
+      setFocusedEntry(null);
+      showToast(`+1 ${winnerTitle.slice(0, 20)}`, "bg-[#A3E635] text-black");
       enqueueOperation({ type: "pick", winnerAnimeEntryId, timestamp });
     },
-    [animeById, enqueueOperation, resetting]
+    [animeById, enqueueOperation, resetting, showToast]
   );
 
   const handleUndo = useCallback(() => {
@@ -188,9 +200,10 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     const next = undoLastChoice(prev);
     sessionStateRef.current = next;
     setSessionState(next);
-    setLastPickToast(null);
+    setFocusedEntry(null);
+    showToast("UNDONE", "bg-[#FF2E93] text-white");
     enqueueOperation({ type: "undo" });
-  }, [enqueueOperation, resetting]);
+  }, [enqueueOperation, resetting, showToast]);
 
   const handleSkip = useCallback(() => {
     if (resetting) {
@@ -206,8 +219,10 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     }
     sessionStateRef.current = next;
     setSessionState(next);
+    setFocusedEntry(null);
+    showToast("SKIPPED", "bg-[#00F0FF] text-black");
     enqueueOperation({ type: "skip" });
-  }, [enqueueOperation, resetting]);
+  }, [enqueueOperation, resetting, showToast]);
 
   const handleEditComparison = useCallback(
     (historyIndex: number, newWinnerId: string) => {
@@ -289,7 +304,6 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     };
   }, []);
 
-  // Flush remaining pending ops via sendBeacon on tab hide/close
   useEffect(() => {
     function flushBeacon() {
       if (pendingOpsRef.current.length === 0) {
@@ -316,7 +330,6 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     };
   }, [collectionId]);
 
-  // Preload upcoming pairs' posters so swaps have zero image flicker
   useEffect(() => {
     const urls = new Set<string>();
     const end = Math.min(
@@ -325,9 +338,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     );
     for (let i = sessionState.currentIndex; i < end; i += 1) {
       const pair = sessionState.pairs[i];
-      if (!pair) {
-        continue;
-      }
+      if (!pair) continue;
       const leftUrl = animeById.get(pair.leftId)?.posterUrl;
       const rightUrl = animeById.get(pair.rightId)?.posterUrl;
       if (leftUrl) urls.add(leftUrl);
@@ -357,9 +368,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       const record = sessionState.history[i]!;
       const left = animeById.get(record.leftId);
       const right = animeById.get(record.rightId);
-      if (!left || !right) {
-        continue;
-      }
+      if (!left || !right) continue;
       if (
         q.length > 0 &&
         !left.titleEn.toLowerCase().includes(q) &&
@@ -369,21 +378,14 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       ) {
         continue;
       }
-      items.push({
-        historyIndex: i,
-        left,
-        right,
-        winnerId: record.winnerId,
-      });
+      items.push({ historyIndex: i, left, right, winnerId: record.winnerId });
     }
     return items;
   }, [animeById, historySearch, sessionState.history]);
 
   const currentPair = useMemo(() => {
     const pair = getCurrentPair(sessionState);
-    if (!pair) {
-      return null;
-    }
+    if (!pair) return null;
     const left = animeById.get(pair.leftId);
     const right = animeById.get(pair.rightId);
     return left && right ? { left, right } : null;
@@ -409,9 +411,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
   }, [currentPair, preferences.showStrengthBorder, sessionState.history, sessionState.itemIds]);
 
   const topThree = useMemo(() => {
-    if (!progress.isCompleted) {
-      return [];
-    }
+    if (!progress.isCompleted) return [];
     return computeRankings(sessionState.itemIds, sessionState.history)
       .slice(0, 3)
       .map((ranked) => ({
@@ -424,9 +424,25 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       );
   }, [animeById, progress.isCompleted, sessionState.history, sessionState.itemIds]);
 
+  const isSortingActive = Boolean(currentPair && !progress.isCompleted);
+
+  const { swipeState, wasRecentSwipe, handlers: swipeHandlers } = useArenaSwipe({
+    enabled: isSortingActive && !resetting && focusedEntry == null,
+    canUndo,
+    canSkip,
+    onSwipeLeft: () => {
+      if (currentPair) handleSelectWinner(currentPair.left.id);
+    },
+    onSwipeRight: () => {
+      if (currentPair) handleSelectWinner(currentPair.right.id);
+    },
+    onSwipeDown: handleUndo,
+    onSwipeUp: handleSkip,
+  });
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (resetting || event.metaKey || event.ctrlKey || event.altKey) {
+      if (resetting || focusedEntry != null || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -456,9 +472,23 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canSkip, canUndo, currentPair, handleSelectWinner, handleSkip, handleUndo, resetting]);
+  }, [
+    canSkip,
+    canUndo,
+    currentPair,
+    focusedEntry,
+    handleSelectWinner,
+    handleSkip,
+    handleUndo,
+    resetting,
+  ]);
 
-  const isSortingActive = Boolean(currentPair && !progress.isCompleted);
+  const stageTranslateX = swipeState.active
+    ? Math.max(-22, Math.min(22, swipeState.dx * 0.16))
+    : 0;
+  const stageTranslateY = swipeState.active
+    ? Math.max(-18, Math.min(18, swipeState.dy * 0.14))
+    : 0;
 
   return (
     <div
@@ -469,7 +499,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       }
     >
       {/* Top Header + Progress Bar */}
-      <header className="space-y-2 rounded-[2px] border-[3px] border-black bg-white p-2.5 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
+      <header className="space-y-1.5 rounded-[2px] border-[3px] border-black bg-white p-2.5 shadow-[4px_4px_0px_#000000] md:p-4 md:shadow-[6px_6px_0px_#000000]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="hidden items-center gap-2 font-mono text-[11px] font-bold uppercase text-[#3F3F46] md:flex">
@@ -527,7 +557,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               ) : syncState === "error" ? (
                 <>
                   <CloudOff className="h-3 w-3" />
-                  Unsaved ({pendingCount})
+                  Unsaved
                 </>
               ) : (
                 <>
@@ -543,13 +573,11 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               </Button>
             ) : null}
 
-            {/* Desktop utility triggers */}
             <div className="hidden items-center gap-2 md:flex">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={toggleJapaneseTitleMode}
-                title="Switch between Japanese Kanji and Romanised Japanese title"
                 data-testid="toggle-jp-title-mode"
               >
                 <Languages className="h-4 w-4" />
@@ -587,33 +615,32 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </div>
         </div>
 
-        {/* Chunky Neo-Brutalist Progress Bar */}
         <section className="space-y-1" aria-label="Sorting progress">
-          <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-bold uppercase text-black md:text-xs">
+          <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase text-black md:text-xs">
             <span data-testid="progress-text">
               {progress.completed} / {progress.total} pairs completed
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <AnimatePresence>
-                {lastPickToast ? (
+                {actionToast ? (
                   <motion.span
-                    key={lastPickToast}
+                    key={actionToast.label}
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.14 }}
-                    className="hidden items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5 text-[10px] font-bold text-black sm:inline-flex"
+                    className={`rounded-[2px] border border-black px-1.5 py-0.5 text-[9px] font-bold ${actionToast.color}`}
                   >
-                    +1 {lastPickToast.slice(0, 22)}
+                    {actionToast.label}
                   </motion.span>
                 ) : null}
               </AnimatePresence>
               <span data-testid="progress-percent">
-                {progress.percent}% • {progress.remaining} left
+                {progress.percent}%
               </span>
             </div>
           </div>
-          <Progress value={progress.percent} className="h-3 md:h-4" />
+          <Progress value={progress.percent} className="h-2.5 md:h-4" />
         </section>
       </header>
 
@@ -663,7 +690,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                       <button
                         type="button"
                         onClick={() => handleEditComparison(historyIndex, left.id)}
-                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold transition-colors cursor-pointer ${
+                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
                           winnerId === left.id
                             ? "border-black bg-[#A3E635] text-black"
                             : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
@@ -675,7 +702,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                       <button
                         type="button"
                         onClick={() => handleEditComparison(historyIndex, right.id)}
-                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold transition-colors cursor-pointer ${
+                        className={`truncate rounded-[2px] border-2 px-2 py-0.5 font-bold cursor-pointer ${
                           winnerId === right.id
                             ? "border-black bg-[#A3E635] text-black"
                             : "border-transparent bg-white text-[#3F3F46] hover:border-black hover:text-black"
@@ -702,59 +729,133 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         </Card>
       ) : null}
 
-      {/* Matchup Arena OR Completion View */}
+      {/* Side-by-Side Floating Cards Stage with 4-Way Swipe Gestures */}
       {isSortingActive && currentPair ? (
         <>
           <section
-            className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 md:mx-auto md:w-full md:max-w-5xl md:grid-cols-[1fr_auto_1fr] md:grid-rows-1 md:gap-6"
+            {...swipeHandlers}
             data-testid="pairwise-arena"
+            className="arena-gesture-stage relative flex min-h-0 flex-col justify-center gap-2 px-1 py-2 md:mx-auto md:w-full md:max-w-5xl md:px-0 md:py-3"
           >
-            <div className="min-h-0">
-              <AnimeComparisonCard
-                key={`left-${currentPair.left.id}-${sessionState.currentIndex}`}
-                anime={currentPair.left}
-                side="left"
-                disabled={resetting}
-                japaneseTitleMode={japaneseTitleMode}
-                displayFields={preferences.cardFields}
-                strengthTier={strengthTiers.left}
-                onSelect={handleSelectWinner}
-              />
-            </div>
+            {/* Live Swipe Directional Intent HUD */}
+            <AnimatePresence>
+              {swipeState.intent !== "none" ? (
+                <motion.div
+                  key={swipeState.intent}
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  transition={{ duration: 0.1 }}
+                  data-testid="swipe-intent-hud"
+                  className="pointer-events-none absolute inset-x-0 top-1 z-40 flex justify-center"
+                >
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-[2px] border-[3px] border-black px-3 py-1 font-display text-xs uppercase tracking-wider shadow-[4px_4px_0px_#000000] ${
+                      swipeState.intent === "undo"
+                        ? "bg-[#FF2E93] text-white"
+                        : swipeState.intent === "skip"
+                          ? "bg-[#00F0FF] text-black"
+                          : "bg-[#A3E635] text-black"
+                    }`}
+                  >
+                    {swipeState.intent === "pick-left" ? "← SWIPE: PICK LEFT" : null}
+                    {swipeState.intent === "pick-right" ? "SWIPE: PICK RIGHT →" : null}
+                    {swipeState.intent === "undo" ? (
+                      <>
+                        <ArrowDown className="h-3.5 w-3.5" />
+                        RELEASE TO UNDO
+                      </>
+                    ) : null}
+                    {swipeState.intent === "skip" ? (
+                      <>
+                        <ArrowUp className="h-3.5 w-3.5" />
+                        RELEASE TO SKIP
+                      </>
+                    ) : null}
+                  </span>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
 
-            {/* Bold Rotated Hot Magenta VS Sticker */}
-            <div className="flex items-center justify-center py-0.5 md:py-0">
-              <div
-                aria-hidden="true"
-                className="flex h-9 w-12 -rotate-6 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#FF2E93] font-display text-base uppercase tracking-wider text-white shadow-[4px_4px_0px_#000000] md:h-14 md:w-16 md:text-2xl"
-              >
-                VS
+            {/* Side-by-Side Non-Touching Floating Cards */}
+            <div
+              style={{
+                transform: `translate3d(${stageTranslateX}px, ${stageTranslateY}px, 0)`,
+                transition: swipeState.active ? "none" : "transform 160ms ease-out",
+              }}
+              className="relative grid w-full grid-cols-2 items-stretch gap-3.5 sm:gap-5 md:grid-cols-[1fr_auto_1fr] md:gap-7"
+            >
+              <div className="min-w-0">
+                <AnimeComparisonCard
+                  key={`left-${currentPair.left.id}-${sessionState.currentIndex}`}
+                  anime={currentPair.left}
+                  side="left"
+                  disabled={resetting}
+                  japaneseTitleMode={japaneseTitleMode}
+                  displayFields={preferences.cardFields}
+                  strengthTier={strengthTiers.left}
+                  isSwipeTarget={swipeState.intent === "pick-left"}
+                  isFocused={focusedEntry?.anime.id === currentPair.left.id}
+                  shouldSuppressClick={wasRecentSwipe}
+                  onSelect={handleSelectWinner}
+                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                />
+              </div>
+
+              {/* Desktop inline VS Sticker */}
+              <div className="hidden items-center justify-center md:flex">
+                <div
+                  aria-hidden="true"
+                  className="flex h-14 w-16 -rotate-6 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#FF2E93] font-display text-2xl uppercase tracking-wider text-white shadow-[4px_4px_0px_#000000]"
+                >
+                  VS
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <AnimeComparisonCard
+                  key={`right-${currentPair.right.id}-${sessionState.currentIndex}`}
+                  anime={currentPair.right}
+                  side="right"
+                  disabled={resetting}
+                  japaneseTitleMode={japaneseTitleMode}
+                  displayFields={preferences.cardFields}
+                  strengthTier={strengthTiers.right}
+                  isSwipeTarget={swipeState.intent === "pick-right"}
+                  isFocused={focusedEntry?.anime.id === currentPair.right.id}
+                  shouldSuppressClick={wasRecentSwipe}
+                  onSelect={handleSelectWinner}
+                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                />
               </div>
             </div>
 
-            <div className="min-h-0">
-              <AnimeComparisonCard
-                key={`right-${currentPair.right.id}-${sessionState.currentIndex}`}
-                anime={currentPair.right}
-                side="right"
-                disabled={resetting}
-                japaneseTitleMode={japaneseTitleMode}
-                displayFields={preferences.cardFields}
-                strengthTier={strengthTiers.right}
-                onSelect={handleSelectWinner}
-              />
+            {/* Mobile Gesture Hint Bar */}
+            <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 pt-1 font-mono text-[10px] font-bold uppercase text-[#3F3F46] md:hidden">
+              <span className="rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 text-black">
+                ←/→ SWIPE PICK
+              </span>
+              <span className="rounded-[2px] border border-black bg-white px-1.5 py-0.5 text-black">
+                TAP DETAILS
+              </span>
+              <span className="rounded-[2px] border border-black bg-[#00F0FF] px-1.5 py-0.5 text-black">
+                ↑ SKIP
+              </span>
+              <span className="rounded-[2px] border border-black bg-[#FF2E93] px-1.5 py-0.5 text-white">
+                ↓ UNDO
+              </span>
             </div>
           </section>
 
-          {/* Thumb-Friendly Bottom Bar (Mobile >=44px + Desktop Shortcut Bar) */}
+          {/* Thumb-Friendly Bottom Action Bar */}
           <footer className="flex items-center justify-between gap-2 rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:px-4 md:py-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => void handleNavigate("/dashboard")}
                 disabled={navigating}
-                className="min-h-[44px] px-3 text-xs md:min-h-[40px]"
+                className="min-h-[44px] px-2.5 text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back</span>
@@ -766,7 +867,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                 onClick={handleSkip}
                 disabled={resetting || !canSkip}
                 data-testid="skip-button"
-                className="min-h-[44px] px-3 text-xs md:min-h-[40px]"
+                className="min-h-[44px] px-2.5 text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
               >
                 <SkipForward className="h-4 w-4" />
                 <span>Skip</span>
@@ -795,14 +896,14 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               SKIP
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Button
                 type="button"
                 variant="destructive"
                 onClick={handleUndo}
                 disabled={resetting || !canUndo}
                 data-testid="undo-button"
-                className="min-h-[44px] px-3 text-xs md:min-h-[40px]"
+                className="min-h-[44px] px-2.5 text-[11px] md:min-h-[40px] md:px-3 md:text-xs"
               >
                 <Undo2 className="h-4 w-4" />
                 <span>Undo</span>
@@ -817,7 +918,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                 onClick={() => void handleNavigate(`/collections/${collectionId}`)}
                 disabled={navigating}
                 aria-label="Live Rankings"
-                className="min-h-[44px] px-3 text-xs md:hidden"
+                className="min-h-[44px] w-11 p-0 md:hidden"
               >
                 <ListOrdered className="h-4 w-4" />
               </Button>
@@ -830,7 +931,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
             <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-[2px] border-[3px] border-black bg-[#A3E635] text-black shadow-[4px_4px_0px_#000000]">
               <CheckCircle2 className="h-7 w-7" />
             </div>
-            <CardTitle className="text-2xl">All Pairwise Matchups Completed!</CardTitle>
+            <CardTitle className="text-xl sm:text-2xl">All Pairwise Matchups Completed!</CardTitle>
             <CardDescription>
               {initialCollection.items.length < 2
                 ? "Add at least 2 matching anime to run pairwise comparisons."
@@ -849,11 +950,11 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                   {topThree.map(({ ranked, anime }, idx) => (
                     <div
                       key={ranked.itemId}
-                      className="flex items-center justify-between gap-3 px-4 py-3"
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className={`flex h-8 w-10 items-center justify-center rounded-[2px] border-2 border-black font-display text-xs ${
+                          className={`flex h-8 w-10 shrink-0 items-center justify-center rounded-[2px] border-2 border-black font-display text-xs ${
                             idx === 0
                               ? "bg-[#FFE600] text-black"
                               : idx === 1
@@ -863,14 +964,16 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                         >
                           #{String(ranked.rankPosition).padStart(2, "0")}
                         </span>
-                        <div>
-                          <p className="text-sm font-extrabold text-black">{anime.titleEn}</p>
-                          <p className="text-xs text-[#3F3F46]">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-extrabold text-black">
+                            {anime.titleEn}
+                          </p>
+                          <p className="truncate text-xs text-[#3F3F46]">
                             {getJapaneseSubtitle(anime, japaneseTitleMode)}
                           </p>
                         </div>
                       </div>
-                      <Badge variant="success">
+                      <Badge variant="success" className="shrink-0">
                         {ranked.wins}W – {ranked.losses}L
                       </Badge>
                     </div>
@@ -896,6 +999,15 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
           </CardContent>
         </Card>
       )}
+
+      {/* Tap-to-Focus Detail Sheet */}
+      <AnimeDetailSheet
+        anime={focusedEntry?.anime ?? null}
+        side={focusedEntry?.side ?? null}
+        japaneseTitleMode={japaneseTitleMode}
+        onClose={() => setFocusedEntry(null)}
+        onPickWinner={handleSelectWinner}
+      />
     </div>
   );
 }

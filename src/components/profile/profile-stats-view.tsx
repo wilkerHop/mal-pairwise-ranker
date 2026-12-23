@@ -125,10 +125,10 @@ export function ProfileStatsView({
   return (
     <div className="space-y-8" data-testid="profile-page">
       {/* Hero Profile Banner */}
-      <section className="rounded-[2px] border-[3px] border-black bg-white p-6 shadow-[6px_6px_0px_#000000] sm:p-8">
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-5">
-            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-[3px] border-black bg-[#FFE600] shadow-[4px_4px_0px_#000000]">
+      <section className="rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-8 sm:shadow-[6px_6px_0px_#000000]">
+        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5">
+            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-[3px] border-black bg-[#FFE600] shadow-[3px_3px_0px_#000000] sm:h-20 sm:w-20 sm:shadow-[4px_4px_0px_#000000]">
               {avatarUrl ? (
                 <Image
                   src={avatarUrl}
@@ -178,62 +178,62 @@ export function ProfileStatsView({
         </div>
 
         {/* 4 Headline KPI Tiles */}
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-[2px] border-2 border-black bg-[#00F0FF] p-4 shadow-[4px_4px_0px_#000000]">
-            <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase text-black">
-              <span>Entries Compared</span>
-              <Users className="h-4 w-4" />
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="rounded-[2px] border-2 border-black bg-[#00F0FF] p-3 shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase text-black sm:text-[11px]">
+              <span className="truncate">Compared</span>
+              <Users className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-display text-3xl text-black">
+            <p className="mt-1 font-display text-2xl text-black sm:mt-1.5 sm:text-3xl">
               {stats.uniqueComparedPercent}%
             </p>
-            <p className="font-mono text-[11px] font-bold text-black/80">
+            <p className="font-mono text-[10px] font-bold text-black/80 sm:text-[11px]">
               {stats.uniqueComparedEntries} / {stats.totalEntries} anime
             </p>
-            <Progress value={stats.uniqueComparedPercent} className="mt-2 h-3" indicatorClassName="bg-black" />
+            <Progress value={stats.uniqueComparedPercent} className="mt-2 h-2.5 sm:h-3" indicatorClassName="bg-black" />
           </div>
 
-          <div className="rounded-[2px] border-2 border-black bg-[#FFE600] p-4 shadow-[4px_4px_0px_#000000]">
-            <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase text-black">
-              <span>Decisions Made</span>
-              <Swords className="h-4 w-4" />
+          <div className="rounded-[2px] border-2 border-black bg-[#FFE600] p-3 shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase text-black sm:text-[11px]">
+              <span className="truncate">Decisions</span>
+              <Swords className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-display text-3xl text-black">
+            <p className="mt-1 font-display text-2xl text-black sm:mt-1.5 sm:text-3xl">
               {stats.totalComparisons.toLocaleString()}
             </p>
-            <p className="font-mono text-[11px] font-bold text-black/80">
-              {stats.overallCompletionPercent}% of {stats.totalPossiblePairs.toLocaleString()} pairs
+            <p className="truncate font-mono text-[10px] font-bold text-black/80 sm:text-[11px]">
+              {stats.overallCompletionPercent}% of {stats.totalPossiblePairs.toLocaleString()}
             </p>
-            <Progress value={stats.overallCompletionPercent} className="mt-2 h-3" indicatorClassName="bg-black" />
+            <Progress value={stats.overallCompletionPercent} className="mt-2 h-2.5 sm:h-3" indicatorClassName="bg-black" />
           </div>
 
-          <div className="rounded-[2px] border-2 border-black bg-[#FF2E93] p-4 text-white shadow-[4px_4px_0px_#000000]">
-            <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase">
-              <span>Hot-Take Index</span>
-              <Scale className="h-4 w-4" />
+          <div className="rounded-[2px] border-2 border-black bg-[#FF2E93] p-3 text-white shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase sm:text-[11px]">
+              <span className="truncate">Hot-Take</span>
+              <Scale className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-display text-3xl">
+            <p className="mt-1 font-display text-2xl sm:mt-1.5 sm:text-3xl">
               {stats.contrarian.evaluatedComparisons > 0
                 ? `${stats.contrarian.contrarianPercent}%`
                 : "—"}
             </p>
-            <p className="font-mono text-[11px] font-bold opacity-90">
+            <p className="truncate font-mono text-[10px] font-bold opacity-90 sm:text-[11px]">
               {stats.contrarian.evaluatedComparisons > 0
-                ? `${stats.contrarian.contrarianWins} upsets • ${stats.contrarian.consensusPercent}% MAL match`
-                : "Pick matchups to measure"}
+                ? `${stats.contrarian.contrarianWins} upsets • ${stats.contrarian.consensusPercent}% MAL`
+                : "Pick matchups"}
             </p>
           </div>
 
-          <div className="rounded-[2px] border-2 border-black bg-[#A3E635] p-4 shadow-[4px_4px_0px_#000000]">
-            <div className="flex items-center justify-between font-mono text-[11px] font-bold uppercase text-black">
-              <span>Watch Volume</span>
-              <Clock className="h-4 w-4" />
+          <div className="rounded-[2px] border-2 border-black bg-[#A3E635] p-3 shadow-[3px_3px_0px_#000000] sm:p-4 sm:shadow-[4px_4px_0px_#000000]">
+            <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase text-black sm:text-[11px]">
+              <span className="truncate">Watch Time</span>
+              <Clock className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-1.5 font-display text-3xl text-black">
+            <p className="mt-1 font-display text-2xl text-black sm:mt-1.5 sm:text-3xl">
               {stats.totalLibraryHours.toLocaleString()}h
             </p>
-            <p className="font-mono text-[11px] font-bold text-black/80">
-              {stats.totalComparedHours.toLocaleString()}h compared so far
+            <p className="truncate font-mono text-[10px] font-bold text-black/80 sm:text-[11px]">
+              {stats.totalComparedHours.toLocaleString()}h compared
             </p>
           </div>
         </div>
@@ -550,7 +550,7 @@ export function ProfileStatsView({
               Unique entries compared and total pairwise completion across every Rated N tier.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <CardContent className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 sm:gap-3">
             {stats.tierSummaries.map((tier) => (
               <Link
                 key={tier.collectionId}

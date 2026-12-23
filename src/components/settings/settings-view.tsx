@@ -250,7 +250,7 @@ export function SettingsView({
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
+      <header className="space-y-2 rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-5 sm:shadow-[6px_6px_0px_#000000]">
         <h1 className="flex items-center gap-2.5 font-display text-2xl uppercase tracking-tight text-black sm:text-3xl">
           <Settings className="h-7 w-7" />
           Settings
@@ -335,11 +335,13 @@ export function SettingsView({
               disabled={savingFilter}
               data-testid="settings-exclude-hentai-toggle"
               onClick={() => void handleToggleExcludeHentai()}
-              className={`zine-press flex w-full items-center justify-between rounded-[2px] border-2 border-black px-4 py-3 font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer disabled:opacity-60 ${
+              className={`zine-press flex w-full items-center justify-between gap-2 rounded-[2px] border-2 border-black px-3 py-3 text-left font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer disabled:opacity-60 sm:px-4 ${
                 excludeHentai ? "bg-[#A3E635] text-black" : "bg-[#F4F0EA] text-black"
               }`}
             >
-              <span>{savingFilter ? "Updating..." : "Exclude Hentai (Rx) entries"}</span>
+              <span className="min-w-0 leading-snug">
+                {savingFilter ? "Updating..." : "Exclude Hentai (Rx) entries"}
+              </span>
               <Badge variant={excludeHentai ? "default" : "outline"}>
                 {excludeHentai ? "ON" : "OFF"}
               </Badge>
@@ -419,11 +421,13 @@ export function SettingsView({
             aria-checked={preferences.showStrengthBorder}
             data-testid="settings-strength-border-toggle"
             onClick={() => setShowStrengthBorder(!preferences.showStrengthBorder)}
-            className={`zine-press flex w-full items-center justify-between rounded-[2px] border-2 border-black px-4 py-3 font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer ${
+            className={`zine-press flex w-full items-center justify-between gap-2 rounded-[2px] border-2 border-black px-3 py-3 text-left font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer sm:px-4 ${
               preferences.showStrengthBorder ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
             }`}
           >
-            <span>Encode relative card strength with unique zine borders</span>
+            <span className="min-w-0 leading-snug">
+              Encode relative card strength with unique zine borders
+            </span>
             <Badge variant={preferences.showStrengthBorder ? "success" : "outline"}>
               {preferences.showStrengthBorder ? "ON" : "OFF"}
             </Badge>
@@ -519,7 +523,7 @@ export function SettingsView({
               <p className="font-mono text-xs font-bold uppercase text-black">Live Card Preview</p>
               <Badge variant="secondary">{STRENGTH_TIER_META[effectivePreviewTier].label}</Badge>
             </div>
-            <div className="pointer-events-none max-w-[300px]">
+            <div className="pointer-events-none mx-auto max-w-[260px] sm:mx-0 sm:max-w-[300px]">
               <AnimeComparisonCard
                 anime={SAMPLE_PREVIEW_ANIME}
                 side="left"
@@ -527,7 +531,7 @@ export function SettingsView({
                 japaneseTitleMode={preferences.japaneseTitleMode}
                 displayFields={preferences.cardFields}
                 strengthTier={effectivePreviewTier}
-                compactMobile={false}
+                floatAnimation={false}
                 onSelect={() => {}}
               />
             </div>

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { BookOpen, Calendar, Clock, Film, Layers, Star, Tv } from "lucide-react";
+import { BookOpen, Calendar, Clock, Film, Info, Layers, Star, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getJapaneseSubtitle, type JapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
 import {
@@ -36,8 +36,12 @@ interface AnimeComparisonCardProps {
   displayFields?: CardDisplayPreferences;
   strengthTier?: StrengthComparisonTier;
   isWinnerFlash?: boolean;
-  compactMobile?: boolean;
+  isSwipeTarget?: boolean;
+  isFocused?: boolean;
+  floatAnimation?: boolean;
   onSelect: (animeEntryId: string) => void;
+  onInspect?: (anime: AnimeCardDTO, side: "left" | "right") => void;
+  shouldSuppressClick?: () => boolean;
 }
 
 export function formatReleasedSeason(season: string | null, year: number | null): string {
@@ -119,44 +123,44 @@ function CardCornerStamps({ tier }: { tier: StrengthComparisonTier }) {
     case "sovereign":
       return (
         <div className="pointer-events-none absolute inset-0 z-20">
-          <span className="absolute left-1 top-1 h-2.5 w-2.5 rotate-45 border-2 border-black bg-[#FFE600]" />
-          <span className="absolute right-1 top-1 h-2.5 w-2.5 rotate-45 border-2 border-black bg-[#FFE600]" />
-          <span className="absolute bottom-1 left-1 h-2.5 w-2.5 rotate-45 border-2 border-black bg-[#FFE600]" />
-          <span className="absolute bottom-1 right-1 h-2.5 w-2.5 rotate-45 border-2 border-black bg-[#FFE600]" />
+          <span className="absolute left-1 top-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
+          <span className="absolute right-1 top-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 left-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 right-1 h-2 w-2 rotate-45 border-2 border-black bg-[#FFE600] md:h-2.5 md:w-2.5" />
         </div>
       );
     case "ascendant":
       return (
         <div className="pointer-events-none absolute inset-0 z-20">
-          <span className="absolute left-1 top-1 h-3.5 w-3.5 border-l-[3px] border-t-[3px] border-black" />
-          <span className="absolute right-1 top-1 h-3.5 w-3.5 border-r-[3px] border-t-[3px] border-black" />
-          <span className="absolute bottom-1 left-1 h-3.5 w-3.5 border-b-[3px] border-l-[3px] border-black" />
-          <span className="absolute bottom-1 right-1 h-3.5 w-3.5 border-b-[3px] border-r-[3px] border-black" />
+          <span className="absolute left-1 top-1 h-3 w-3 border-l-[3px] border-t-[3px] border-black" />
+          <span className="absolute right-1 top-1 h-3 w-3 border-r-[3px] border-t-[3px] border-black" />
+          <span className="absolute bottom-1 left-1 h-3 w-3 border-b-[3px] border-l-[3px] border-black" />
+          <span className="absolute bottom-1 right-1 h-3 w-3 border-b-[3px] border-r-[3px] border-black" />
         </div>
       );
     case "contender":
       return (
         <div className="pointer-events-none absolute inset-0 z-20">
-          <span className="absolute left-1 top-1 h-2.5 w-2.5 border-2 border-black bg-[#FF2E93]" />
-          <span className="absolute right-1 top-1 h-2.5 w-2.5 border-2 border-black bg-[#00F0FF]" />
-          <span className="absolute bottom-1 left-1 h-2.5 w-2.5 border-2 border-black bg-[#00F0FF]" />
-          <span className="absolute bottom-1 right-1 h-2.5 w-2.5 border-2 border-black bg-[#FF2E93]" />
+          <span className="absolute left-1 top-1 h-2 w-2 border-2 border-black bg-[#FF2E93] md:h-2.5 md:w-2.5" />
+          <span className="absolute right-1 top-1 h-2 w-2 border-2 border-black bg-[#00F0FF] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 left-1 h-2 w-2 border-2 border-black bg-[#00F0FF] md:h-2.5 md:w-2.5" />
+          <span className="absolute bottom-1 right-1 h-2 w-2 border-2 border-black bg-[#FF2E93] md:h-2.5 md:w-2.5" />
         </div>
       );
     case "eclipse":
       return (
         <div className="pointer-events-none absolute inset-0 z-20">
-          <span className="absolute left-1.5 top-1.5 h-2 w-4 border-2 border-black bg-[#00F0FF]" />
-          <span className="absolute bottom-1.5 right-1.5 h-2 w-4 border-2 border-black bg-[#00F0FF]" />
+          <span className="absolute left-1.5 top-1.5 h-1.5 w-3.5 border border-black bg-[#00F0FF] md:h-2 md:w-4 md:border-2" />
+          <span className="absolute bottom-1.5 right-1.5 h-1.5 w-3.5 border border-black bg-[#00F0FF] md:h-2 md:w-4 md:border-2" />
         </div>
       );
     case "underdog":
       return (
         <div className="pointer-events-none absolute inset-0 z-20">
-          <svg className="absolute left-0 top-0 h-4 w-4 text-black" viewBox="0 0 16 16" fill="currentColor">
+          <svg className="absolute left-0 top-0 h-3.5 w-3.5 text-black md:h-4 md:w-4" viewBox="0 0 16 16" fill="currentColor">
             <polygon points="0,0 14,0 0,14" />
           </svg>
-          <svg className="absolute bottom-0 right-0 h-4 w-4 rotate-180 text-black" viewBox="0 0 16 16" fill="currentColor">
+          <svg className="absolute bottom-0 right-0 h-3.5 w-3.5 rotate-180 text-black md:h-4 md:w-4" viewBox="0 0 16 16" fill="currentColor">
             <polygon points="0,0 14,0 0,14" />
           </svg>
         </div>
@@ -171,8 +175,8 @@ function CardCornerStamps({ tier }: { tier: StrengthComparisonTier }) {
     case "prism-right":
       return (
         <div className="pointer-events-none absolute inset-0 z-20">
-          <span className="absolute right-1 top-1 h-2.5 w-2.5 rotate-45 border-2 border-black bg-white" />
-          <span className="absolute bottom-1 left-1 h-2.5 w-2.5 rotate-45 border-2 border-black bg-white" />
+          <span className="absolute right-1 top-1 h-2 w-2 rotate-45 border-2 border-black bg-white" />
+          <span className="absolute bottom-1 left-1 h-2 w-2 rotate-45 border-2 border-black bg-white" />
         </div>
       );
   }
@@ -186,8 +190,12 @@ export function AnimeComparisonCard({
   displayFields = DEFAULT_USER_PREFERENCES.cardFields,
   strengthTier = side === "left" ? "prism-left" : "prism-right",
   isWinnerFlash = false,
-  compactMobile = true,
+  isSwipeTarget = false,
+  isFocused = false,
+  floatAnimation = true,
   onSelect,
+  onInspect,
+  shouldSuppressClick,
 }: AnimeComparisonCardProps) {
   const keyHint = side === "left" ? "←" : "→";
   const seasonLabel = formatReleasedSeason(anime.season, anime.seasonYear);
@@ -201,210 +209,205 @@ export function AnimeComparisonCard({
 
   const showRuntimeItem = displayFields.showRuntime && runtimeLabel != null;
   const showEpisodesItem = displayFields.showEpisodes && episodeCountLabel != null;
-  const showMetaRow =
-    displayFields.showSeason ||
-    displayFields.showMediaType ||
-    displayFields.showSource ||
-    showRuntimeItem ||
-    showEpisodesItem;
   const showBadgesRow =
     (displayFields.showStudios && anime.studios.length > 0) ||
     (displayFields.showGenres && anime.genres.length > 0);
 
+  function handleCardClick() {
+    if (shouldSuppressClick?.()) {
+      return;
+    }
+    // Mobile (< 768px): tapping a card focuses it & opens the entry details sheet.
+    // Desktop (>= 768px): clicking picks immediately for fast mouse/keyboard sorting.
+    const isMobileViewport =
+      typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+    if (isMobileViewport && onInspect) {
+      onInspect(anime, side);
+      return;
+    }
+    onSelect(anime.id);
+  }
+
   return (
-    <motion.button
-      type="button"
-      disabled={disabled}
-      onClick={() => onSelect(anime.id)}
-      data-testid={`card-${side}`}
-      data-anime-id={anime.id}
-      data-anime-title={anime.titleEn}
-      data-strength-tier={strengthTier}
-      initial={{ opacity: 0, y: side === "left" ? -10 : 10, scale: 0.98 }}
+    <motion.div
+      className="h-full min-h-0 w-full"
+      initial={{ opacity: 0, y: 10, scale: 0.97 }}
       animate={
-        isWinnerFlash
-          ? { opacity: 1, y: 0, scale: 1.025 }
-          : { opacity: 1, y: 0, scale: 1 }
+        isSwipeTarget || isWinnerFlash
+          ? { opacity: 1, y: -8, scale: 1.03 }
+          : isFocused
+            ? { opacity: 1, y: -5, scale: 1.015 }
+            : floatAnimation
+              ? { opacity: 1, y: [0, -5, 0], scale: 1 }
+              : { opacity: 1, y: 0, scale: 1 }
       }
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.16, ease: "easeOut" }}
-      className={`${
-        isWinnerFlash
-          ? "border-[3px] border-black bg-[#A3E635] shadow-[8px_8px_0px_#000000]"
-          : frameClass
-      } zine-press group relative flex h-full min-h-0 w-full rounded-[2px] p-[5px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4F0EA] disabled:pointer-events-none disabled:opacity-60 cursor-pointer`}
+      transition={
+        isSwipeTarget || isWinnerFlash || isFocused
+          ? { duration: 0.14, ease: "easeOut" }
+          : {
+              opacity: { duration: 0.16, ease: "easeOut" },
+              scale: { duration: 0.16, ease: "easeOut" },
+              y: floatAnimation
+                ? {
+                    duration: 3.2,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                    delay: side === "left" ? 0 : 0.85,
+                  }
+                : { duration: 0.16 },
+            }
+      }
     >
       <div
-        className={`relative flex h-full min-h-0 w-full overflow-hidden rounded-[1px] border-2 border-black bg-white ${
-          compactMobile ? "flex-row md:flex-col" : "flex-col"
-        }`}
+        className={`${
+          isWinnerFlash || isSwipeTarget
+            ? "border-[3px] border-black bg-[#A3E635] shadow-[6px_6px_0px_#000000]"
+            : frameClass
+        } zine-press group relative flex h-full min-h-0 w-full rounded-[2px] p-[4px] md:p-[5px]`}
       >
-        <CardCornerStamps tier={strengthTier} />
-
-        {/* Acid Lime winner flash banner */}
-        {isWinnerFlash ? (
-          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#A3E635]/40">
-            <span className="-rotate-6 border-[3px] border-black bg-[#A3E635] px-4 py-1.5 font-display text-xl uppercase tracking-wider text-black shadow-[4px_4px_0px_#000000]">
-              WINNER!
-            </span>
-          </div>
-        ) : null}
-
-        {/* Poster Panel (2:3 aspect ratio) */}
-        <div
-          className={`relative shrink-0 overflow-hidden bg-[#F4F0EA] zine-halftone ${
-            compactMobile
-              ? "h-full aspect-[2/3] border-r-[3px] border-black md:h-auto md:w-full md:aspect-[2/3] md:max-h-[420px] md:border-r-0 md:border-b-[3px]"
-              : "w-full aspect-[2/3] max-h-[380px] border-b-[3px] border-black"
-          }`}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={handleCardClick}
+          data-testid={`card-${side}`}
+          data-anime-id={anime.id}
+          data-anime-title={anime.titleEn}
+          data-strength-tier={strengthTier}
+          className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[1px] border-2 border-black bg-white text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
         >
-          {/* Desktop keycap pill */}
-          <div
-            className={`${
-              compactMobile ? "hidden md:flex" : "flex"
-            } absolute left-2.5 top-2.5 z-10 items-center gap-1.5 rounded-[2px] border-2 border-black bg-[#FFE600] px-2 py-0.5 font-mono text-xs font-bold uppercase text-black shadow-[2px_2px_0px_#000000]`}
-          >
-            <kbd className="font-mono font-bold">[{keyHint}]</kbd>
-            <span>Pick</span>
-          </div>
+          <CardCornerStamps tier={strengthTier} />
 
-          {/* Desktop MAL community score badge */}
-          {displayFields.showMalScore ? (
-            <div
-              className={`${
-                compactMobile ? "hidden md:flex" : "flex"
-              } absolute right-2.5 top-2.5 z-10 items-center gap-1 rounded-[2px] border-2 border-black bg-white px-2 py-0.5 font-mono text-xs font-bold text-black shadow-[2px_2px_0px_#000000]`}
-              data-testid={`card-${side}-mal-score`}
-            >
-              <Star className="h-3.5 w-3.5 fill-[#FFE600] text-black" />
-              <span>MAL {malCommunityScore}</span>
+          {/* Swipe / Winner Acid Lime Overlay Stamp */}
+          {isWinnerFlash || isSwipeTarget ? (
+            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#A3E635]/35">
+              <span className="-rotate-6 border-[3px] border-black bg-[#A3E635] px-2.5 py-1 font-display text-xs uppercase tracking-wider text-black shadow-[3px_3px_0px_#000000] md:px-4 md:py-1.5 md:text-lg">
+                {isWinnerFlash ? "PICKED!" : side === "left" ? "← PICK" : "PICK →"}
+              </span>
             </div>
           ) : null}
 
-          {anime.posterUrl ? (
-            <Image
-              key={anime.posterUrl}
-              src={anime.posterUrl}
-              alt={anime.titleEn}
-              fill
-              unoptimized
-              sizes="(max-width: 768px) 160px, 420px"
-              className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-              priority
-            />
-          ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center">
-              <Film className="h-8 w-8 text-black md:h-10 md:w-10" />
-              <p className="line-clamp-3 font-display text-xs uppercase leading-tight text-black md:text-sm">
-                {anime.titleEn}
-              </p>
+          {/* Poster (Always 2:3 vertical on BOTH mobile side-by-side & desktop) */}
+          <div className="relative aspect-[2/3] w-full shrink-0 overflow-hidden border-b-2 border-black bg-[#F4F0EA] zine-halftone md:max-h-[420px] md:border-b-[3px]">
+            {/* Desktop Keycap Pill */}
+            <div className="hidden md:flex absolute left-2 top-2 z-10 items-center gap-1 rounded-[2px] border-2 border-black bg-[#FFE600] px-2 py-0.5 font-mono text-xs font-bold uppercase text-black shadow-[2px_2px_0px_#000000]">
+              <kbd className="font-mono font-bold">[{keyHint}]</kbd>
+              <span>Pick</span>
             </div>
-          )}
-        </div>
 
-        {/* Details Panel */}
-        <div
-          className={`flex min-w-0 flex-1 flex-col justify-between overflow-hidden ${
-            compactMobile ? "gap-1.5 p-2.5 md:gap-3 md:p-4" : "gap-3 p-4"
-          }`}
-        >
-          <div className="min-w-0 space-y-1">
-            {/* Compact mobile score strip */}
-            {compactMobile && displayFields.showMalScore ? (
-              <div className="flex items-center justify-between gap-1 md:hidden">
-                <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black">
-                  <Star className="h-2.5 w-2.5 fill-black text-black" />
-                  MAL {malCommunityScore}
-                </span>
-                <span className="font-mono text-[10px] font-bold uppercase text-[#3F3F46]">
-                  TAP TO PICK
-                </span>
+            {/* MAL Community Score Pill */}
+            {displayFields.showMalScore ? (
+              <div
+                className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-[2px] border border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-black shadow-[2px_2px_0px_#000000] md:right-2 md:top-2 md:gap-1 md:border-2 md:px-2 md:text-xs"
+                data-testid={`card-${side}-mal-score`}
+              >
+                <Star className="h-2.5 w-2.5 fill-[#FFE600] text-black md:h-3.5 md:w-3.5" />
+                <span>{malCommunityScore}</span>
               </div>
             ) : null}
 
-            <h2
-              className={`font-sans font-extrabold tracking-tight text-black group-hover:underline decoration-2 underline-offset-2 ${
-                compactMobile
-                  ? "line-clamp-2 text-sm leading-snug md:text-xl md:leading-tight"
-                  : "line-clamp-2 text-lg leading-tight"
-              }`}
-              data-testid={`card-${side}-title-en`}
-            >
-              {anime.titleEn}
-            </h2>
-
-            {displayFields.showJapaneseTitle ? (
-              <p
-                className={`truncate font-sans font-medium text-[#3F3F46] ${
-                  compactMobile ? "text-[11px] md:text-sm" : "text-xs"
-                }`}
-                data-testid={`card-${side}-title-ja`}
-              >
-                {japaneseTitle}
-              </p>
+            {/* Mobile Tap-to-Focus cue */}
+            {onInspect ? (
+              <div className="absolute bottom-1.5 left-1.5 z-10 inline-flex items-center gap-1 rounded-[2px] border border-black bg-white/95 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-black md:hidden">
+                <Info className="h-2.5 w-2.5" />
+                <span>Tap info</span>
+              </div>
             ) : null}
+
+            {anime.posterUrl ? (
+              <Image
+                key={anime.posterUrl}
+                src={anime.posterUrl}
+                alt={anime.titleEn}
+                fill
+                unoptimized
+                sizes="(max-width: 768px) 46vw, 420px"
+                className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                priority
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center md:p-4">
+                <Film className="h-7 w-7 text-black md:h-10 md:w-10" />
+                <p className="line-clamp-3 font-display text-[11px] uppercase leading-tight text-black md:text-sm">
+                  {anime.titleEn}
+                </p>
+              </div>
+            )}
           </div>
 
-          {showMetaRow || showBadgesRow ? (
-            <div
-              className={`border-t-2 border-black ${
-                compactMobile ? "space-y-1.5 pt-1.5 md:space-y-2.5 md:pt-2.5" : "space-y-2.5 pt-2.5"
-              }`}
-            >
-              {showMetaRow ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {displayFields.showSeason ? (
-                    <span
-                      className="inline-flex items-center gap-1 rounded-[2px] border-2 border-black bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black md:text-xs"
-                      data-testid={`card-${side}-season`}
-                    >
-                      <Calendar className="h-3 w-3 shrink-0" />
-                      <span>{seasonLabel}</span>
-                    </span>
-                  ) : null}
-                  {displayFields.showMediaType ? (
-                    <span
-                      className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black md:text-[11px]"
-                      data-testid={`card-${side}-media-type`}
-                    >
-                      <Tv className="h-3 w-3 shrink-0" />
-                      <span>{mediaTypeLabel}</span>
-                    </span>
-                  ) : null}
-                  {displayFields.showSource ? (
-                    <span
-                      className={`${
-                        compactMobile ? "hidden sm:inline-flex" : "inline-flex"
-                      } items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black md:text-[11px]`}
-                      data-testid={`card-${side}-source`}
-                    >
-                      <BookOpen className="h-3 w-3 shrink-0" />
-                      <span>{sourceLabel}</span>
-                    </span>
-                  ) : null}
-                  {showEpisodesItem ? (
-                    <span
-                      className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black md:text-[11px]"
-                      data-testid={`card-${side}-episodes`}
-                    >
-                      <Layers className="h-3 w-3 shrink-0" />
-                      <span>{episodeCountLabel}</span>
-                    </span>
-                  ) : null}
-                  {showRuntimeItem ? (
-                    <span
-                      className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#A3E635] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black md:text-[11px]"
-                      data-testid={`card-${side}-runtime`}
-                    >
-                      <Clock className="h-3 w-3 shrink-0" />
-                      <span>{runtimeLabel}</span>
-                    </span>
-                  ) : null}
-                </div>
+          {/* Details Block */}
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5 p-2 md:gap-3 md:p-4">
+            <div className="min-w-0 space-y-0.5 md:space-y-1">
+              <h2
+                className="line-clamp-2 font-sans text-xs font-extrabold leading-tight tracking-tight text-black group-hover:underline decoration-2 underline-offset-2 sm:text-sm md:text-xl"
+                data-testid={`card-${side}-title-en`}
+              >
+                {anime.titleEn}
+              </h2>
+              {displayFields.showJapaneseTitle ? (
+                <p
+                  className="truncate font-sans text-[10px] font-medium text-[#3F3F46] md:text-sm"
+                  data-testid={`card-${side}-title-ja`}
+                >
+                  {japaneseTitle}
+                </p>
               ) : null}
+            </div>
+
+            {/* Season & Compact Metadata */}
+            <div className="space-y-1.5 border-t-2 border-black pt-1.5 md:space-y-2.5 md:pt-2.5">
+              <div className="flex flex-wrap items-center gap-1 md:gap-1.5">
+                {displayFields.showSeason ? (
+                  <span
+                    className="inline-flex max-w-full items-center gap-1 truncate rounded-[2px] border border-black bg-[#00F0FF] px-1 py-0.5 font-mono text-[9px] font-bold uppercase text-black md:border-2 md:px-1.5 md:text-xs"
+                    data-testid={`card-${side}-season`}
+                  >
+                    <Calendar className="h-2.5 w-2.5 shrink-0 md:h-3 md:w-3" />
+                    <span className="truncate">{seasonLabel}</span>
+                  </span>
+                ) : null}
+
+                {showRuntimeItem ? (
+                  <span
+                    className="inline-flex items-center gap-0.5 rounded-[2px] border border-black bg-[#A3E635] px-1 py-0.5 font-mono text-[9px] font-bold uppercase text-black md:px-1.5 md:text-[11px]"
+                    data-testid={`card-${side}-runtime`}
+                  >
+                    <Clock className="h-2.5 w-2.5 shrink-0 md:h-3 md:w-3" />
+                    <span>{runtimeLabel}</span>
+                  </span>
+                ) : null}
+
+                {/* Extended metadata visible on desktop (and in Tap-to-Focus Sheet on mobile) */}
+                {displayFields.showMediaType ? (
+                  <span
+                    className="hidden md:inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#F4F0EA] px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black"
+                    data-testid={`card-${side}-media-type`}
+                  >
+                    <Tv className="h-3 w-3 shrink-0" />
+                    <span>{mediaTypeLabel}</span>
+                  </span>
+                ) : null}
+                {displayFields.showSource ? (
+                  <span
+                    className="hidden md:inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black"
+                    data-testid={`card-${side}-source`}
+                  >
+                    <BookOpen className="h-3 w-3 shrink-0" />
+                    <span>{sourceLabel}</span>
+                  </span>
+                ) : null}
+                {showEpisodesItem ? (
+                  <span
+                    className="hidden md:inline-flex items-center gap-1 rounded-[2px] border border-black bg-[#FFE600] px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black"
+                    data-testid={`card-${side}-episodes`}
+                  >
+                    <Layers className="h-3 w-3 shrink-0" />
+                    <span>{episodeCountLabel}</span>
+                  </span>
+                ) : null}
+              </div>
 
               {showBadgesRow ? (
-                <div className={`${compactMobile ? "hidden md:flex" : "flex"} flex-wrap gap-1.5`}>
+                <div className="hidden flex-wrap gap-1.5 md:flex">
                   {displayFields.showStudios
                     ? anime.studios.slice(0, 2).map((studio) => (
                         <Badge key={studio} variant="outline" className="text-[10px]">
@@ -422,9 +425,24 @@ export function AnimeComparisonCard({
                 </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
+          </div>
+        </button>
+
+        {/* Desktop secondary inspect trigger */}
+        {onInspect ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspect(anime, side);
+            }}
+            aria-label={`Inspect ${anime.titleEn}`}
+            className="hidden md:flex absolute bottom-3 right-3 z-20 h-7 w-7 items-center justify-center rounded-[2px] border-2 border-black bg-white text-black shadow-[2px_2px_0px_#000000] hover:bg-[#00F0FF] cursor-pointer"
+          >
+            <Info className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
       </div>
-    </motion.button>
+    </motion.div>
   );
 }

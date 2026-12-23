@@ -25,12 +25,14 @@
 
 * {
   border-color: #000000;
+  box-sizing: border-box;
 }
 
 html,
 body {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
 }
 
 body {
@@ -45,17 +47,27 @@ body {
   font-family: var(--font-display), "Archivo Black", Impact, sans-serif;
 }
 
+/* Prevents Android pull-to-refresh & scroll hijacking during 4-way arena swipes */
+.arena-gesture-stage {
+  touch-action: none;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* Tactile Neo-Brutalist interactive helpers */
 .zine-press {
   transition: transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
 }
 
-.zine-press:hover:not(:disabled) {
-  transform: translate(-2px, -2px);
+@media (hover: hover) {
+  .zine-press:hover:not(:disabled) {
+    transform: translate(-2px, -2px);
+  }
 }
 
 .zine-press:active:not(:disabled) {
-  transform: translate(4px, 4px);
+  transform: translate(3px, 3px);
   box-shadow: none !important;
 }
 
@@ -65,12 +77,20 @@ body {
   background-size: 6px 6px;
 }
 
+/* Hide scrollbars cleanly on horizontal chip strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* ============================================================================
    Neo-Brutalist / Manga Zine Distinct Comparison Card Borders
-   Each tier has a distinct graphic frame, pattern, and hard offset shadow.
+   Mobile-first 4px offset shadow scaling to 6px on sm+ so nothing clips at 360px.
    ============================================================================ */
 
-/* 1. Sovereign — Acid Yellow & Gold Diagonal Manga Sunburst Frame */
 .card-frame-sovereign {
   background: repeating-linear-gradient(
     -45deg,
@@ -82,13 +102,9 @@ body {
     #FFF7B2 20px
   );
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-sovereign:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* 2. Ascendant — Acid Lime & Electric Cyan Comic Speed-Stripe Frame */
 .card-frame-ascendant {
   background: linear-gradient(
     135deg,
@@ -100,13 +116,9 @@ body {
     #00F0FF 100%
   );
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-ascendant:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* 3. Contender — Hot Magenta & Electric Cyan Zine Duotone Frame */
 .card-frame-contender {
   background: repeating-linear-gradient(
     45deg,
@@ -116,25 +128,17 @@ body {
     #00F0FF 28px
   );
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-contender:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* 4. Eclipse — Electric Cyan Halftone Blueprint Frame */
 .card-frame-eclipse {
   background-color: #00F0FF;
   background-image: radial-gradient(#000000 1.4px, transparent 1.4px);
   background-size: 7px 7px;
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-eclipse:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* 5. Underdog — Hot Magenta & Acid Yellow Hazard Stripe Frame */
 .card-frame-underdog {
   background: repeating-linear-gradient(
     -55deg,
@@ -146,35 +150,47 @@ body {
     #FFE600 19px
   );
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-underdog:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* 6. Prism Left (Neutral distinct left card) — Bold Acid Yellow Zine Frame */
 .card-frame-prism-left {
   background-color: #FFE600;
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-prism-left:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* 7. Prism Right (Neutral distinct right card) — Bold Electric Cyan Zine Frame */
 .card-frame-prism-right {
   background-color: #00F0FF;
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
-}
-.card-frame-prism-right:hover:not(:disabled) {
-  box-shadow: 8px 8px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
 }
 
-/* Standard fallback */
 .card-frame-none {
   background-color: #000000;
   border: 3px solid #000000;
-  box-shadow: 6px 6px 0px #000000;
+  box-shadow: 4px 4px 0px #000000;
+}
+
+@media (min-width: 640px) {
+  .card-frame-sovereign,
+  .card-frame-ascendant,
+  .card-frame-contender,
+  .card-frame-eclipse,
+  .card-frame-underdog,
+  .card-frame-prism-left,
+  .card-frame-prism-right,
+  .card-frame-none {
+    box-shadow: 6px 6px 0px #000000;
+  }
+
+  .card-frame-sovereign:hover:not(:disabled),
+  .card-frame-ascendant:hover:not(:disabled),
+  .card-frame-contender:hover:not(:disabled),
+  .card-frame-eclipse:hover:not(:disabled),
+  .card-frame-underdog:hover:not(:disabled),
+  .card-frame-prism-left:hover:not(:disabled),
+  .card-frame-prism-right:hover:not(:disabled),
+  .card-frame-none:hover:not(:disabled) {
+    box-shadow: 8px 8px 0px #000000;
+  }
 }

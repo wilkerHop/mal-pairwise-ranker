@@ -269,7 +269,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-5 sm:shadow-[6px_6px_0px_#000000]">
         <div className="space-y-2">
           <Link
             href="/dashboard"
@@ -513,7 +513,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
                 key={item.collectionItemId}
                 data-testid={`ranked-item-${idx + 1}`}
                 data-anime-title={item.anime.titleEn}
-                className="rounded-[2px] border-[3px] border-black bg-white shadow-[5px_5px_0px_#000000] transition-transform duration-100 hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[7px_7px_0px_#000000]"
+                className="rounded-[2px] border-[3px] border-black bg-white shadow-[4px_4px_0px_#000000] transition-transform duration-100 sm:shadow-[5px_5px_0px_#000000] sm:hover:-translate-x-[1px] sm:hover:-translate-y-[1px] sm:hover:shadow-[7px_7px_0px_#000000]"
               >
                 <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:p-4">
                   {/* Rank Badge + 2:3 Poster */}

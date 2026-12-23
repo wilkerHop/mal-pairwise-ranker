@@ -536,7 +536,7 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
   return (
     <div className="space-y-8">
       {/* Header */}
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-5 sm:shadow-[6px_6px_0px_#000000]">
         <div className="space-y-2">
           <Link
             href="/dashboard"
@@ -586,19 +586,19 @@ export function GlobalRankingsView({ username, tiers: initialTiers }: GlobalRank
         </Card>
       ) : (
         <>
-          {/* Sticky Quick-Jump & Direct Sort Bar */}
+          {/* Quick-Jump & Direct Sort Bar (Horizontal scroll on mobile, sticky on desktop) */}
           <nav
             aria-label="Rating tiers quick jump"
-            className="sticky top-16 z-20 rounded-[2px] border-[3px] border-black bg-white p-3 shadow-[4px_4px_0px_#000000]"
+            className="rounded-[2px] border-[3px] border-black bg-white p-2.5 shadow-[4px_4px_0px_#000000] md:sticky md:top-16 md:z-20 md:p-3"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 font-mono text-[11px] font-bold uppercase text-black">
-                Jump / Sort:
+            <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
+              <span className="mr-1 shrink-0 font-mono text-[11px] font-bold uppercase text-black">
+                Tiers:
               </span>
               {tiers.map((tier) => (
                 <div
                   key={tier.score}
-                  className="inline-flex items-center overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] font-mono text-xs font-bold shadow-[2px_2px_0px_#000000]"
+                  className="inline-flex shrink-0 items-center overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] font-mono text-xs font-bold shadow-[2px_2px_0px_#000000]"
                 >
                   <a
                     href={`#tier-${tier.score}`}

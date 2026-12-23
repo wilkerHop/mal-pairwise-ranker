@@ -36,7 +36,7 @@ export default async function SortCollectionPage({ params }: SortCollectionPageP
       <div className="hidden md:block">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
       </div>
-      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-3 py-2 md:block md:overflow-visible md:px-6 md:py-8">
+      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2.5 py-2 md:block md:overflow-visible md:px-6 md:py-8">
         <PairwiseArena initialCollection={collection} />
       </main>
     </div>

@@ -26,8 +26,8 @@ export default async function DashboardPage() {
   return (
     <div className="min-h-screen">
       <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-5 shadow-[6px_6px_0px_#000000]">
+      <main className="mx-auto max-w-6xl px-3 py-5 pb-24 sm:px-6 sm:py-10 md:pb-10">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-5 sm:shadow-[6px_6px_0px_#000000]">
           <div className="flex items-center gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[3px_3px_0px_#000000]">
               <Swords className="h-5 w-5" />
@@ -54,7 +54,7 @@ export default async function DashboardPage() {
           </div>
         </header>
 
-        <section className="mt-7 grid gap-5 sm:grid-cols-3">
+        <section className="mt-5 grid grid-cols-1 gap-3.5 sm:mt-7 sm:grid-cols-3 sm:gap-5">
           <Card className="bg-[#FFE600]">
             <CardHeader className="pb-2">
               <CardDescription className="font-mono text-xs font-bold uppercase text-black/80">

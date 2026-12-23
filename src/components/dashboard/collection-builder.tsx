@@ -345,14 +345,16 @@ export function CollectionBuilder({ facets, onCreated, onCancel }: CollectionBui
                   value={yearMin}
                   onChange={(e) => setYearMin(e.target.value)}
                   aria-label="Minimum year"
+                  className="min-w-0 flex-1"
                 />
-                <span className="font-mono text-xs font-bold text-black">to</span>
+                <span className="shrink-0 font-mono text-xs font-bold text-black">to</span>
                 <Input
                   type="number"
                   placeholder={facets.yearMax ? String(facets.yearMax) : "To"}
                   value={yearMax}
                   onChange={(e) => setYearMax(e.target.value)}
                   aria-label="Maximum year"
+                  className="min-w-0 flex-1"
                 />
               </div>
             </div>
