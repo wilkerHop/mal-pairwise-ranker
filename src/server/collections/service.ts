@@ -1375,77 +1375,83 @@ export async function ensureBasicRatingCollections(
 
   let createdCount = 0;
   let refreshedCount = 0;
+  let attemptedWrite = false;
   const sortedScores = Array.from(entriesByScore.keys()).sort((a, b) => b - a);
 
-  for (const score of sortedScores) {
-    const bucket = entriesByScore.get(score);
-    if (!bucket || bucket.length === 0) {
-      continue;
+  try {
+    for (const score of sortedScores) {
+      const bucket = entriesByScore.get(score);
+      if (!bucket || bucket.length === 0) {
+        continue;
+      }
+
+      const existing = basicByScore.get(score);
+      if (!existing) {
+        const filters = parseCollectionFilters({ scores: [score] });
+        const name = generateCollectionName(filters);
+        const entryIds = bucket.map((e) => e.id);
+        const metadataById = buildMetadataById(bucket);
+        const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}`);
+        const initialState = createSortingSession(entryIds, seed, metadataById);
+        const progress = getProgress(initialState);
+
+        attemptedWrite = true;
+        await db.collection.create({
+          data: {
+            userId,
+            name,
+            description: null,
+            filtersJson: toPrismaJson(filters),
+            items: {
+              createMany: {
+                data: entryIds.map((animeEntryId) => ({
+                  animeEntryId,
+                  rankScore: 0,
+                  rankPosition: null,
+                  wins: 0,
+                  losses: 0,
+                  comparisonCount: 0,
+                })),
+              },
+            },
+            sortingSession: {
+              create: {
+                stateJson: sessionStateToPrismaJson(initialState),
+                totalPairs: progress.total,
+                completedPairs: progress.completed,
+                isCompleted: progress.isCompleted,
+              },
+            },
+          },
+          select: { id: true },
+        });
+        createdCount += 1;
+      } else {
+        const needsRefresh =
+          existing.itemIds.size !== bucket.length ||
+          bucket.some((entry) => !existing.itemIds.has(entry.id));
+        if (needsRefresh) {
+          attemptedWrite = true;
+          await refreshCollectionMembership(userId, existing.id);
+          refreshedCount += 1;
+        }
+      }
     }
 
-    const existing = basicByScore.get(score);
-    if (!existing) {
-      const filters = parseCollectionFilters({ scores: [score] });
-      const name = generateCollectionName(filters);
-      const entryIds = bucket.map((e) => e.id);
-      const metadataById = buildMetadataById(bucket);
-      const seed = deriveSeedFromString(`${userId}:${name}:${entryIds.length}`);
-      const initialState = createSortingSession(entryIds, seed, metadataById);
-      const progress = getProgress(initialState);
-
-      await db.collection.create({
-        data: {
-          userId,
-          name,
-          description: null,
-          filtersJson: toPrismaJson(filters),
-          items: {
-            createMany: {
-              data: entryIds.map((animeEntryId) => ({
-                animeEntryId,
-                rankScore: 0,
-                rankPosition: null,
-                wins: 0,
-                losses: 0,
-                comparisonCount: 0,
-              })),
-            },
-          },
-          sortingSession: {
-            create: {
-              stateJson: sessionStateToPrismaJson(initialState),
-              totalPairs: progress.total,
-              completedPairs: progress.completed,
-              isCompleted: progress.isCompleted,
-            },
-          },
-        },
-        select: { id: true },
-      });
-      createdCount += 1;
-    } else {
-      const needsRefresh =
-        existing.itemIds.size !== bucket.length ||
-        bucket.some((entry) => !existing.itemIds.has(entry.id));
-      if (needsRefresh) {
+    for (const [score, existing] of basicByScore.entries()) {
+      if (!entriesByScore.has(score) && existing.itemIds.size > 0) {
+        attemptedWrite = true;
         await refreshCollectionMembership(userId, existing.id);
         refreshedCount += 1;
       }
     }
-  }
 
-  for (const [score, existing] of basicByScore.entries()) {
-    if (!entriesByScore.has(score) && existing.itemIds.size > 0) {
-      await refreshCollectionMembership(userId, existing.id);
-      refreshedCount += 1;
+    return { createdCount, refreshedCount };
+  } finally {
+    if (attemptedWrite || createdCount > 0 || refreshedCount > 0) {
+      invalidateUserCache(userId);
     }
   }
-
-  if (createdCount > 0 || refreshedCount > 0) {
-    invalidateUserCache(userId);
-  }
-
-  return { createdCount, refreshedCount };
 }
 
 export async function updateUserContentPreferences(
@@ -1456,28 +1462,35 @@ export async function updateUserContentPreferences(
   refreshedCollections: number;
   createdCollections: number;
 }> {
-  await db.user.update({
-    where: { id: userId },
-    data: { excludeHentai: prefs.excludeHentai },
-  });
+  let wroteToDb = false;
+  try {
+    wroteToDb = true;
+    await db.user.update({
+      where: { id: userId },
+      data: { excludeHentai: prefs.excludeHentai },
+    });
 
-  const collections = await db.collection.findMany({
-    where: { userId },
-    select: { id: true },
-  });
+    const collections = await db.collection.findMany({
+      where: { userId },
+      select: { id: true },
+    });
 
-  for (const col of collections) {
-    await refreshCollectionMembership(userId, col.id);
+    for (const col of collections) {
+      await refreshCollectionMembership(userId, col.id);
+    }
+
+    const { createdCount } = await ensureBasicRatingCollections(userId);
+
+    return {
+      excludeHentai: prefs.excludeHentai,
+      refreshedCollections: collections.length,
+      createdCollections: createdCount,
+    };
+  } finally {
+    if (wroteToDb) {
+      invalidateUserCache(userId);
+    }
   }
-
-  const { createdCount } = await ensureBasicRatingCollections(userId);
-  invalidateUserCache(userId);
-
-  return {
-    excludeHentai: prefs.excludeHentai,
-    refreshedCollections: collections.length,
-    createdCollections: createdCount,
-  };
 }
 
 export async function deleteCollection(userId: string, collectionId: string): Promise<boolean> {
@@ -1510,19 +1523,26 @@ export async function clearUserSortingData(userId: string): Promise<{
   recreatedCollections: number;
   preservedEntries: number;
 }> {
-  const [deleted, preservedEntries] = await Promise.all([
-    db.collection.deleteMany({ where: { userId } }),
-    db.animeEntry.count({ where: { userId } }),
-  ]);
+  let wroteToDb = false;
+  try {
+    wroteToDb = true;
+    const [deleted, preservedEntries] = await Promise.all([
+      db.collection.deleteMany({ where: { userId } }),
+      db.animeEntry.count({ where: { userId } }),
+    ]);
 
-  const { createdCount } = await ensureBasicRatingCollections(userId);
-  invalidateUserCache(userId);
+    const { createdCount } = await ensureBasicRatingCollections(userId);
 
-  return {
-    deletedCollections: deleted.count,
-    recreatedCollections: createdCount,
-    preservedEntries,
-  };
+    return {
+      deletedCollections: deleted.count,
+      recreatedCollections: createdCount,
+      preservedEntries,
+    };
+  } finally {
+    if (wroteToDb) {
+      invalidateUserCache(userId);
+    }
+  }
 }
 
 export async function getGlobalTierRankings(userId: string): Promise<GlobalRatingTierDTO[]> {

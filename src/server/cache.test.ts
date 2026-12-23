@@ -15,6 +15,7 @@ import {
   collectionCacheTag,
   invalidateCollectionCache,
   invalidateUserCache,
+  resetCacheVersionsForTests,
   userCacheTag,
 } from "./cache";
 
@@ -24,11 +25,14 @@ describe("backend query cache helpers", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetCacheVersionsForTests();
     process.env.VITEST = "";
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
   });
 
   afterEach(() => {
+    resetCacheVersionsForTests();
+    vi.restoreAllMocks();
     process.env.VITEST = originalVitest;
     (process.env as Record<string, string | undefined>).NODE_ENV = originalNodeEnv;
   });
@@ -38,7 +42,7 @@ describe("backend query cache helpers", () => {
     expect(collectionCacheTag("u1", "c9")).toBe("user:u1:col:c9");
   });
 
-  it("delegates to unstable_cache with keyParts, tags, and TTL", async () => {
+  it("delegates to unstable_cache with versioned keyParts, tags, and TTL", async () => {
     unstableCacheMock.mockImplementation((fn: () => Promise<unknown>) => () => fn());
 
     const value = await cachedQuery(["dashboard", "u1"], [userCacheTag("u1")], async () => ({
@@ -46,10 +50,62 @@ describe("backend query cache helpers", () => {
     }));
 
     expect(value).toEqual({ count: 42 });
-    expect(unstableCacheMock).toHaveBeenCalledWith(expect.any(Function), ["dashboard", "u1"], {
-      tags: ["user:u1"],
-      revalidate: 300,
+    expect(unstableCacheMock).toHaveBeenCalledWith(
+      expect.any(Function),
+      ["dashboard", "u1", "v:0"],
+      {
+        tags: ["user:u1"],
+        revalidate: 300,
+      }
+    );
+  });
+
+  it("prevents an overlapping in-flight read from poisoning post-mutation cache reads", async () => {
+    // Simulated persistent Data Cache keyed by JSON(keyParts)
+    const store = new Map<string, unknown>();
+    unstableCacheMock.mockImplementation(
+      (fn: () => Promise<unknown>, keyParts: string[]) => async () => {
+        const cacheKey = JSON.stringify(keyParts);
+        if (store.has(cacheKey)) {
+          return store.get(cacheKey);
+        }
+        const computed = await fn();
+        store.set(cacheKey, computed);
+        return computed;
+      }
+    );
+
+    let releaseSlowRead!: (value: string) => void;
+    const slowReadPromise = new Promise<string>((resolve) => {
+      releaseSlowRead = resolve;
     });
+
+    const tags = [userCacheTag("u1"), collectionCacheTag("u1", "c1")];
+
+    // 1. Start slow read BEFORE mutation
+    const read1Promise = cachedQuery(["rankings", "u1", "c1"], tags, () => slowReadPromise);
+
+    // 2. Mutation completes and invalidates collection cache while read1 is still in flight
+    invalidateCollectionCache("u1", "c1");
+
+    // 3. Slow read finishes with pre-mutation data — must NOT populate cache for post-mutation reads
+    releaseSlowRead("stale-rankings-v1");
+    const read1Result = await read1Promise;
+    expect(read1Result).toBe("stale-rankings-v1");
+    // Stale read was aborted before being written to store
+    expect(store.size).toBe(0);
+
+    // 4. Subsequent read uses bumped version key and fetches fresh post-mutation data
+    const read2Fn = vi.fn().mockResolvedValue("fresh-rankings-v2");
+    const read2Result = await cachedQuery(["rankings", "u1", "c1"], tags, read2Fn);
+    expect(read2Result).toBe("fresh-rankings-v2");
+    expect(read2Fn).toHaveBeenCalledTimes(1);
+
+    // 5. Third read hits the cached post-mutation entry without re-querying DB
+    const read3Fn = vi.fn().mockResolvedValue("should-not-run");
+    const read3Result = await cachedQuery(["rankings", "u1", "c1"], tags, read3Fn);
+    expect(read3Result).toBe("fresh-rankings-v2");
+    expect(read3Fn).not.toHaveBeenCalled();
   });
 
   it("re-throws domain errors directly without running fn twice", async () => {
@@ -95,5 +151,42 @@ describe("backend query cache helpers", () => {
     invalidateCollectionCache("u1", "c5");
     expect(revalidateTagMock).toHaveBeenCalledWith("user:u1:col:c5", { expire: 0 });
     expect(revalidateTagMock).toHaveBeenCalledWith("user:u1", { expire: 0 });
+  });
+
+  it("logs and retries once on unexpected production revalidateTag failures, while ignoring outside-request errors", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // Expected outside-request-context error stays silent without retry
+    revalidateTagMock.mockImplementationOnce(() => {
+      throw new Error("Invariant: static generation store missing");
+    });
+    invalidateUserCache("u-script");
+    expect(revalidateTagMock).toHaveBeenCalledTimes(1);
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    // Unexpected production failure logs a warning and retries once
+    revalidateTagMock.mockReset();
+    revalidateTagMock
+      .mockImplementationOnce(() => {
+        throw new Error("Redis cache store timeout");
+      })
+      .mockImplementationOnce(() => {});
+
+    invalidateUserCache("u-prod");
+    expect(revalidateTagMock).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    // Persistent failure logs both warning and error on failed retry
+    revalidateTagMock.mockReset();
+    revalidateTagMock.mockImplementation(() => {
+      throw new Error("Cache backend offline");
+    });
+    invalidateUserCache("u-prod-2");
+    expect(revalidateTagMock).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
   });
 });
