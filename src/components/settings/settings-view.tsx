@@ -5,10 +5,12 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Check,
+  Compass,
   EyeOff,
   Languages,
   LogOut,
   Moon,
+  Play,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -24,14 +26,20 @@ import {
   STRENGTH_TIER_META,
   type StrengthComparisonTier,
 } from "@/components/sorting/anime-comparison-card";
+import { RouteTutorialController } from "@/components/tutorials/route-tutorial-controller";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  setPendingTutorialLaunch,
+  useTutorials,
+} from "@/hooks/use-tutorials";
 import {
   useUserPreferences,
   type CardDisplayPreferences,
 } from "@/hooks/use-user-preferences";
 import { useThemeMode } from "@/hooks/use-theme-mode";
+import { TUTORIAL_DEFINITIONS, type TutorialId } from "@/lib/tutorials";
 import type { AnimeCardDTO } from "@/server/collections/service";
 
 interface SettingsViewProps {
@@ -150,7 +158,14 @@ export function SettingsView({
     resetPreferences,
   } = useUserPreferences();
   const { theme, setTheme } = useThemeMode();
+  const {
+    state: tutorialState,
+    hydrated: tutorialsHydrated,
+    startTutorial,
+    resetTutorialPrompts,
+  } = useTutorials();
 
+  const [tutorialResetNote, setTutorialResetNote] = useState<string | null>(null);
   const [excludeHentai, setExcludeHentai] = useState(initialExcludeHentai);
   const latestExcludeHentaiRef = useRef(initialExcludeHentai);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
@@ -261,6 +276,23 @@ export function SettingsView({
     }
   }
 
+  function handleLaunchTutorial(id: TutorialId) {
+    setTutorialResetNote(null);
+    if (id === "settings-guide") {
+      startTutorial(id);
+      return;
+    }
+    const def = TUTORIAL_DEFINITIONS.find((item) => item.id === id);
+    const targetHref = def?.launchHref ?? "/";
+    setPendingTutorialLaunch(id);
+    router.push(`${targetHref}?tutorial=${encodeURIComponent(id)}`);
+  }
+
+  function handleResetTutorials() {
+    resetTutorialPrompts();
+    setTutorialResetNote("All guided tutorial prompts have been reset.");
+  }
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
@@ -285,7 +317,7 @@ export function SettingsView({
       </header>
 
       {/* Account & MAL Sync */}
-      <Card>
+      <Card data-tutorial-id="settings-account-sync">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
@@ -338,7 +370,7 @@ export function SettingsView({
       </Card>
 
       {/* Appearance (Light / Dark Mode) */}
-      <Card>
+      <Card data-tutorial-id="settings-appearance">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             {theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
@@ -383,7 +415,7 @@ export function SettingsView({
 
       {/* Content Filter + Japanese Title Format */}
       <div className="grid gap-6 md:grid-cols-2">
-        <Card>
+        <Card data-tutorial-id="settings-content-filter">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <EyeOff className="h-4 w-4" />
@@ -425,7 +457,7 @@ export function SettingsView({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card data-tutorial-id="settings-jp-script">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Languages className="h-4 w-4" />
@@ -467,7 +499,7 @@ export function SettingsView({
       </div>
 
       {/* Fancy Strength Distinction Borders */}
-      <Card>
+      <Card data-tutorial-id="settings-strength-borders">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Sparkles className="h-4 w-4" />
@@ -536,7 +568,7 @@ export function SettingsView({
       </Card>
 
       {/* Card Properties Selector + Live Preview */}
-      <Card>
+      <Card data-tutorial-id="settings-card-customization">
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -582,7 +614,7 @@ export function SettingsView({
             })}
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5" data-tutorial-id="settings-live-preview">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="font-mono text-xs font-bold uppercase text-black">Live Card Preview</p>
               <Badge variant="secondary">{STRENGTH_TIER_META[effectivePreviewTier].label}</Badge>
@@ -603,8 +635,91 @@ export function SettingsView({
         </CardContent>
       </Card>
 
+      {/* Guided Tutorials Hub */}
+      <Card data-testid="settings-tutorials-section">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Compass className="h-4 w-4" />
+              Guided Tutorials
+            </CardTitle>
+            <CardDescription>
+              Interactive step-by-step walkthroughs for pairwise ranking, Endless Mode list
+              filtering, and comparison card customization.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleResetTutorials}
+            data-testid="settings-reset-tutorials-button"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Tutorial Prompts
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid gap-3">
+            {TUTORIAL_DEFINITIONS.map((tutorial) => {
+              const record = tutorialsHydrated ? tutorialState[tutorial.id] : null;
+              const isCompleted = record?.status === "completed";
+              return (
+                <div
+                  key={tutorial.id}
+                  data-testid={`settings-tutorial-item-${tutorial.id}`}
+                  className="flex flex-col justify-between gap-3 rounded-[2px] border-2 border-black bg-[#F4F0EA] p-3.5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-display text-sm uppercase tracking-tight text-black">
+                        {tutorial.title}
+                      </p>
+                      <Badge variant="secondary" className="text-[10px]">
+                        {tutorial.viewportLabel}
+                      </Badge>
+                      <Badge
+                        variant={isCompleted ? "success" : "outline"}
+                        data-testid={`tutorial-status-${tutorial.id}`}
+                        className="text-[10px]"
+                      >
+                        {isCompleted ? "Completed" : "Ready"}
+                      </Badge>
+                    </div>
+                    <p className="text-xs font-medium leading-relaxed text-[#3F3F46]">
+                      {tutorial.description}
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isCompleted ? "outline" : "default"}
+                    onClick={() => handleLaunchTutorial(tutorial.id)}
+                    data-testid={`start-tutorial-${tutorial.id}`}
+                    className="shrink-0 self-start sm:self-center"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {isCompleted ? "Replay" : "Start Tour"}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+
+          {tutorialResetNote ? (
+            <p
+              data-testid="settings-reset-tutorials-status"
+              className="rounded-[2px] border-2 border-black bg-[#A3E635] px-3 py-2 font-mono text-xs font-bold text-black"
+            >
+              {tutorialResetNote}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
       {/* Clear User Data */}
-      <Card>
+      <Card data-tutorial-id="settings-reset-data">
         <CardHeader className="border-b-2 border-black bg-[#FF2E93] text-white">
           <CardTitle className="flex items-center gap-2 text-base text-white">
             <ShieldAlert className="h-4 w-4" />
@@ -659,6 +774,8 @@ export function SettingsView({
           ) : null}
         </CardContent>
       </Card>
+
+      <RouteTutorialController route="settings" />
     </div>
   );
 }

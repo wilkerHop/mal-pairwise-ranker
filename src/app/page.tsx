@@ -44,7 +44,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     return (
       <div className="flex h-dvh w-full max-w-full flex-col overflow-hidden pb-14 md:block md:h-auto md:min-h-screen md:overflow-visible md:pb-0">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
-        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2 py-1.5 md:block md:overflow-visible md:px-6 md:py-8">
+        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2 py-1.5 md:block md:overflow-visible md:px-6 md:py-8 md:pb-28">
           <Suspense fallback={<PageLoadingSkeleton variant="arena" />}>
             <EndlessArenaStream userId={user.id} excludeHentai={user.excludeHentai} />
           </Suspense>

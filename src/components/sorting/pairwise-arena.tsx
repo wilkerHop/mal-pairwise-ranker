@@ -57,6 +57,7 @@ import {
 import { AnimeDetailSheet } from "./anime-detail-sheet";
 import { ArenaPromptBanner } from "./arena-prompt-banner";
 import { useArenaSwipe } from "./use-arena-swipe";
+import { RouteTutorialController } from "@/components/tutorials/route-tutorial-controller";
 
 interface PairwiseArenaProps {
   initialCollection: CollectionDetailDTO;
@@ -1208,6 +1209,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         onUndo={handleUndoFlip}
         onDismiss={() => setFlipUndoStack([])}
       />
+
+      <RouteTutorialController route="sort" />
     </>
   );
 }

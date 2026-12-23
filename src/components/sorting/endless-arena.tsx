@@ -52,6 +52,7 @@ import {
 import { AnimeDetailSheet } from "./anime-detail-sheet";
 import { ArenaPromptBanner } from "./arena-prompt-banner";
 import { useArenaSwipe } from "./use-arena-swipe";
+import { RouteTutorialController } from "@/components/tutorials/route-tutorial-controller";
 
 interface EndlessArenaProps {
   initialData: EndlessSortingDataDTO;
@@ -543,10 +544,14 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
         {/* Top Rate-Lock + Progress Panel */}
         <section
           aria-label="Sorting mode and rate lock"
+          data-tutorial-id="endless-mode-strip"
           className="w-full min-w-0 max-w-full shrink-0 space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
         >
         <div className="flex min-w-0 max-w-full items-center gap-1.5">
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+          <div
+            data-tutorial-id="endless-lock-pills"
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+          >
             <button
               type="button"
               onClick={() => setLockedCollectionId(null)}
@@ -651,7 +656,10 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                 </span>
               </div>
 
-              <div className="hidden items-center gap-3 md:flex">
+              <div
+                data-tutorial-id="endless-collection-links"
+                className="hidden items-center gap-3 md:flex"
+              >
                 <Link
                   href={`/collections/${activeCollection.id}/constellation`}
                   className="inline-flex items-center gap-1 hover:underline"
@@ -911,6 +919,8 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
         onClose={() => setFocusedEntry(null)}
         onPickWinner={handleSelectWinner}
       />
+
+      <RouteTutorialController route="endless" />
     </>
   );
 }

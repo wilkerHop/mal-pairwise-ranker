@@ -48,7 +48,7 @@ export default async function SortCollectionPage({ params }: SortCollectionPageP
       <div className="hidden md:block">
         <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
       </div>
-      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2 py-1.5 md:block md:overflow-visible md:px-6 md:py-8">
+      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-2 py-1.5 md:block md:overflow-visible md:px-6 md:py-8 md:pb-28">
         <Suspense fallback={<PageLoadingSkeleton variant="arena" />}>
           <SortCollectionStream userId={user.id} collectionId={id} />
         </Suspense>
