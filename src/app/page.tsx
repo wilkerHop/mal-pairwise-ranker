@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
+import { ThemeToggleButton } from "@/components/layout/theme-toggle-button";
 import { EndlessArena } from "@/components/sorting/endless-arena";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </p>
           </div>
         </div>
-        <Badge variant="secondary">Zero-Cost • MAL API v2</Badge>
+        <div className="flex items-center gap-2">
+          <ThemeToggleButton />
+          <Badge variant="secondary">Zero-Cost • MAL API v2</Badge>
+        </div>
       </header>
 
       <section className="my-12 grid gap-8 lg:grid-cols-12 lg:items-center">

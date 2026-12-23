@@ -8,12 +8,14 @@ import {
   EyeOff,
   Languages,
   LogOut,
+  Moon,
   RefreshCw,
   RotateCcw,
   Settings,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Trash2,
   User,
 } from "lucide-react";
@@ -29,6 +31,7 @@ import {
   useUserPreferences,
   type CardDisplayPreferences,
 } from "@/hooks/use-user-preferences";
+import { useThemeMode } from "@/hooks/use-theme-mode";
 import type { AnimeCardDTO } from "@/server/collections/service";
 
 interface SettingsViewProps {
@@ -139,6 +142,7 @@ export function SettingsView({
     setCardField,
     resetPreferences,
   } = useUserPreferences();
+  const { theme, setTheme } = useThemeMode();
 
   const [excludeHentai, setExcludeHentai] = useState(initialExcludeHentai);
   const latestExcludeHentaiRef = useRef(initialExcludeHentai);
@@ -324,6 +328,50 @@ export function SettingsView({
             </p>
           </CardContent>
         ) : null}
+      </Card>
+
+      {/* Appearance (Light / Dark Mode) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            {theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            Appearance Theme
+          </CardTitle>
+          <CardDescription>
+            Switch anytime between Light Paper Zine and High-Contrast Dark Ink Zine. You can also
+            toggle directly from the top navigation bar.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setTheme("light")}
+            data-testid="settings-theme-light"
+            className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
+              theme === "light" ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
+            }`}
+          >
+            <p className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase">
+              <Sun className="h-3.5 w-3.5" />
+              Light Mode
+            </p>
+            <p className="mt-1 text-xs font-medium text-[#3F3F46]">Warm zine paper &amp; black ink</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTheme("dark")}
+            data-testid="settings-theme-dark"
+            className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
+              theme === "dark" ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
+            }`}
+          >
+            <p className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase">
+              <Moon className="h-3.5 w-3.5" />
+              Dark Mode
+            </p>
+            <p className="mt-1 text-xs font-medium text-[#3F3F46]">Charcoal canvas &amp; bright ink</p>
+          </button>
+        </CardContent>
       </Card>
 
       {/* Content Filter + Japanese Title Format */}

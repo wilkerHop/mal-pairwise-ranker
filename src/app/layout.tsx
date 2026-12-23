@@ -29,13 +29,18 @@ export const metadata: Metadata = {
     "Manually sort and rank your MyAnimeList scored anime through exhaustive pairwise comparisons across isolated collections.",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("mal-ranker-theme");var d=s==="dark"||(s!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
         className={`${archivoBlack.variable} ${spaceMono.variable} ${plusJakartaSans.variable} antialiased font-sans bg-background text-foreground selection:bg-[#FFE600] selection:text-black`}
       >

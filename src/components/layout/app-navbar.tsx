@@ -12,6 +12,7 @@ import {
   Trophy,
   User,
 } from "lucide-react";
+import { ThemeToggleButton } from "./theme-toggle-button";
 
 export interface NavbarUser {
   malUsername: string;
@@ -77,29 +78,32 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
             })}
           </nav>
 
-          {/* Discrete MAL user profile avatar */}
-          <Link
-            href="/profile"
-            title={`Signed in as ${user.malUsername} — Profile & Stats`}
-            aria-label={`Profile and stats for ${user.malUsername}`}
-            data-testid="navbar-user-avatar"
-            className="group shrink-0"
-          >
-            <span className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] shadow-[2px_2px_0px_#000000] transition-transform duration-100 group-hover:-translate-x-[1px] group-hover:-translate-y-[1px] md:h-8 md:w-8">
-              {user.avatarUrl ? (
-                <Image
-                  src={user.avatarUrl}
-                  alt={user.malUsername}
-                  fill
-                  unoptimized
-                  sizes="32px"
-                  className="object-cover"
-                />
-              ) : (
-                <User className="h-4 w-4 text-black" />
-              )}
-            </span>
-          </Link>
+          {/* Theme Toggle + Discrete MAL user profile avatar */}
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggleButton />
+            <Link
+              href="/profile"
+              title={`Signed in as ${user.malUsername} — Profile & Stats`}
+              aria-label={`Profile and stats for ${user.malUsername}`}
+              data-testid="navbar-user-avatar"
+              className="group shrink-0"
+            >
+              <span className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] shadow-[2px_2px_0px_#000000] transition-transform duration-100 group-hover:-translate-x-[1px] group-hover:-translate-y-[1px] md:h-8 md:w-8">
+                {user.avatarUrl ? (
+                  <Image
+                    src={user.avatarUrl}
+                    alt={user.malUsername}
+                    fill
+                    unoptimized
+                    sizes="32px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <User className="h-4 w-4 text-black" />
+                )}
+              </span>
+            </Link>
+          </div>
         </div>
       </header>
 

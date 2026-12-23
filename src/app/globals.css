@@ -221,3 +221,196 @@ body {
     box-shadow: 8px 8px 0px #000000;
   }
 }
+
+/* ============================================================================
+   Neo-Brutalist Dark Manga Zine Theme (High-Contrast WCAG AA/AAA Readability)
+   - Charcoal paper canvas (#111116) with light halftone dots
+   - Elevated slate surfaces (#1B1B22 / #262632) with warm off-white ink (#F5F2EB)
+   - Chalk borders (#E4DFD5) + crisp dark offset shadows
+   - High-contrast neon accents preserve dark ink (#09090B) on Yellow/Cyan/Lime
+     and white ink (#FFFFFF) on Hot Magenta so every color stays unmistakably clear.
+   ============================================================================ */
+
+html.dark {
+  --color-background: #111116;
+  --color-foreground: #F5F2EB;
+  --color-card: #1B1B22;
+  --color-card-foreground: #F5F2EB;
+  --color-muted: #262632;
+  --color-muted-foreground: #C4C4D4;
+  --color-border: #E4DFD5;
+  --color-ring: #FFE600;
+}
+
+html.dark * {
+  border-color: #E4DFD5;
+}
+
+html.dark body {
+  background-color: #111116;
+  background-image: radial-gradient(#ffffff1e 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: #F5F2EB;
+}
+
+/* Dark surfaces */
+html.dark .bg-white {
+  background-color: #1B1B22;
+  color: #F5F2EB;
+}
+
+html.dark .bg-white\/95 {
+  background-color: rgba(27, 27, 34, 0.96);
+  color: #F5F2EB;
+}
+
+html.dark .bg-\[\#F4F0EA\] {
+  background-color: #262632;
+  color: #F5F2EB;
+}
+
+html.dark .bg-\[\#E9E3D8\] {
+  background-color: #323240;
+}
+
+/* High-contrast text on dark surfaces */
+html.dark .text-black {
+  color: #F5F2EB;
+}
+
+html.dark .text-black\/80 {
+  color: rgba(245, 242, 235, 0.86);
+}
+
+html.dark .text-\[\#3F3F46\],
+html.dark .text-\[\#27272A\] {
+  color: #C4C4D4;
+}
+
+html.dark .border-black {
+  border-color: #E4DFD5;
+}
+
+html.dark .divide-black > :not(:last-child) {
+  border-color: #E4DFD5;
+}
+
+/* Crisp translucent win/loss boxes on dark backgrounds */
+html.dark .bg-\[\#A3E635\]\/25,
+html.dark .bg-\[\#A3E635\]\/35 {
+  background-color: rgba(163, 230, 53, 0.18);
+  color: #F5F2EB;
+}
+
+html.dark .bg-\[\#FF2E93\]\/15,
+html.dark .bg-\[\#FF2E93\]\/20 {
+  background-color: rgba(255, 46, 147, 0.22);
+  color: #F5F2EB;
+}
+
+/* Form controls in dark mode */
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #262632;
+  color: #F5F2EB;
+  border-color: #E4DFD5;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #9A9AAE;
+}
+
+/* Preserve crisp dark ink (#09090B) on bright neon surfaces (Acid Yellow, Electric Cyan, Acid Lime) */
+html.dark .bg-\[\#FFE600\],
+html.dark .bg-\[\#00F0FF\],
+html.dark .bg-\[\#A3E635\] {
+  color: #09090B;
+}
+
+html.dark .bg-\[\#FFE600\] .text-black,
+html.dark .bg-\[\#00F0FF\] .text-black,
+html.dark .bg-\[\#A3E635\] .text-black,
+html.dark .bg-\[\#FFE600\] .text-black\/80,
+html.dark .bg-\[\#00F0FF\] .text-black\/80,
+html.dark .bg-\[\#A3E635\] .text-black\/80,
+html.dark .bg-\[\#FFE600\] .text-\[\#3F3F46\],
+html.dark .bg-\[\#00F0FF\] .text-\[\#3F3F46\],
+html.dark .bg-\[\#A3E635\] .text-\[\#3F3F46\],
+html.dark .bg-\[\#FFE600\] svg,
+html.dark .bg-\[\#00F0FF\] svg,
+html.dark .bg-\[\#A3E635\] svg {
+  color: #09090B;
+}
+
+/* Exception: nested dark cards or badges inside neon surfaces keep light ink */
+html.dark .bg-\[\#FFE600\] .bg-white,
+html.dark .bg-\[\#00F0FF\] .bg-white,
+html.dark .bg-\[\#A3E635\] .bg-white,
+html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\],
+html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\],
+html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] {
+  color: #F5F2EB;
+}
+
+html.dark .bg-\[\#FFE600\] .bg-white svg,
+html.dark .bg-\[\#00F0FF\] .bg-white svg,
+html.dark .bg-\[\#A3E635\] .bg-white svg,
+html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\] svg,
+html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\] svg,
+html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] svg {
+  color: #F5F2EB;
+}
+
+/* Preserve white ink on Hot Magenta surfaces */
+html.dark .bg-\[\#FF2E93\],
+html.dark .bg-\[\#FF2E93\] .text-white,
+html.dark .bg-\[\#FF2E93\] svg {
+  color: #FFFFFF;
+}
+
+/* Hover transitions on dark interactive surfaces that turn bright yellow/cyan */
+html.dark .hover\:bg-\[\#FFE600\]:hover,
+html.dark .hover\:bg-\[\#00F0FF\]:hover,
+html.dark .hover\:bg-\[\#FFE600\]:hover *,
+html.dark .hover\:bg-\[\#00F0FF\]:hover * {
+  color: #09090B;
+}
+
+/* Halftone pattern & dark progress indicator */
+html.dark .zine-halftone {
+  background-image: radial-gradient(#ffffff24 1.25px, transparent 1.25px);
+}
+
+html.dark .bg-black {
+  background-color: #09090B;
+}
+
+/* Hard Neo-Brutalist offset shadows stay distinct against charcoal canvas */
+html.dark [class*="shadow-[2px_2px_0px_#000000]"],
+html.dark [class*="shadow-[3px_3px_0px_#000000]"] {
+  box-shadow: 3px 3px 0px #000000;
+}
+
+html.dark [class*="shadow-[4px_4px_0px_#000000]"],
+html.dark [class*="shadow-[5px_5px_0px_#000000]"],
+html.dark [class*="shadow-[6px_6px_0px_#000000]"] {
+  box-shadow: 5px 5px 0px #000000;
+}
+
+html.dark .card-frame-sovereign,
+html.dark .card-frame-ascendant,
+html.dark .card-frame-contender,
+html.dark .card-frame-eclipse,
+html.dark .card-frame-underdog,
+html.dark .card-frame-prism-left,
+html.dark .card-frame-prism-right,
+html.dark .card-frame-none {
+  border-color: #E4DFD5;
+  box-shadow: 5px 5px 0px #000000;
+}
+
+html.dark .card-frame-none {
+  background-color: #323240;
+}

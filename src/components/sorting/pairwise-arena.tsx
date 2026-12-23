@@ -41,6 +41,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { FloatingUndoToast } from "@/components/ui/floating-undo-toast";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { ThemeToggleButton } from "@/components/layout/theme-toggle-button";
 import { getJapaneseSubtitle } from "@/hooks/use-japanese-title-mode";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import type {
@@ -620,6 +621,8 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
               <InfinityIcon className="h-3.5 w-3.5 md:h-4 md:w-4" />
               <span>Endless</span>
             </Button>
+
+            <ThemeToggleButton compact className="md:hidden" />
 
             <Button
               variant={showMobileTools ? "secondary" : "outline"}
