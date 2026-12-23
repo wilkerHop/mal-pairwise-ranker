@@ -37,6 +37,7 @@ interface ExistingAnimeSnapshot {
   mediaType: string | null;
   source: string | null;
   rating: string | null;
+  relationSummary: string | null;
 }
 
 function stringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -70,6 +71,7 @@ function hasAnimeEntryChanged(
     existing.mediaType !== incoming.mediaType ||
     existing.source !== incoming.source ||
     existing.rating !== incoming.rating ||
+    existing.relationSummary !== incoming.relationSummary ||
     !stringArraysEqual(existing.studios, incoming.studios) ||
     !stringArraysEqual(existing.genres, incoming.genres)
   );
@@ -202,6 +204,7 @@ export async function syncUserAnimeList(
       mediaType: true,
       source: true,
       rating: true,
+      relationSummary: true,
     },
   });
 
@@ -245,6 +248,7 @@ export async function syncUserAnimeList(
         mediaType: entry.mediaType,
         source: entry.source,
         rating: entry.rating,
+        relationSummary: entry.relationSummary,
         syncedAt,
       })),
       skipDuplicates: true,
@@ -273,6 +277,7 @@ export async function syncUserAnimeList(
             mediaType: entry.mediaType,
             source: entry.source,
             rating: entry.rating,
+            relationSummary: entry.relationSummary,
             syncedAt,
           },
         })

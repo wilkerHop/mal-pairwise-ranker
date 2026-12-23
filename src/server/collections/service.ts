@@ -72,6 +72,7 @@ export interface AnimeCardDTO {
   mediaType: string | null;
   source: string | null;
   rating: string | null;
+  relationSummary: string | null;
 }
 
 export interface RankedCollectionItemDTO {
@@ -325,6 +326,7 @@ const ANIME_CARD_SELECT = {
   mediaType: true,
   source: true,
   rating: true,
+  relationSummary: true,
 } as const;
 
 /**

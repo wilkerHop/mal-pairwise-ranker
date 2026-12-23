@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  computeAllRelationSummaries,
+  type RelatedAnimeRef,
+} from "@/core/sorting/relations";
 
 export const ANIME_SEASONS = ["Winter", "Spring", "Summer", "Fall"] as const;
 export type AnimeSeason = (typeof ANIME_SEASONS)[number];
@@ -23,6 +27,15 @@ export type MalUserProfile = z.infer<typeof malUserProfileSchema>;
 const malNamedEntitySchema = z.object({
   id: z.number().int(),
   name: z.string().min(1),
+});
+
+const malRelatedAnimeSchema = z.object({
+  node: z.object({
+    id: z.number().int().positive(),
+    title: z.string().min(1),
+  }),
+  relation_type: z.string().min(1),
+  relation_type_formatted: z.string().optional(),
 });
 
 const malAnimeNodeSchema = z.object({
@@ -55,6 +68,7 @@ const malAnimeNodeSchema = z.object({
   media_type: z.string().optional().nullable(),
   source: z.string().optional().nullable(),
   rating: z.string().optional().nullable(),
+  related_anime: z.array(malRelatedAnimeSchema).optional(),
 });
 
 const malListStatusSchema = z.object({
@@ -99,6 +113,8 @@ export interface NormalizedAnimeEntry {
   mediaType: string | null;
   source: string | null;
   rating: string | null;
+  relatedAnime: RelatedAnimeRef[];
+  relationSummary: string | null;
 }
 
 const SEASON_MAP: Record<"winter" | "spring" | "summer" | "fall", AnimeSeason> = {
@@ -146,7 +162,18 @@ export function normalizeScoredMalEntries(
       mediaType: node.media_type ?? null,
       source: node.source ?? null,
       rating: node.rating ?? null,
+      relatedAnime: (node.related_anime ?? []).map((rel) => ({
+        malAnimeId: rel.node.id,
+        title: rel.node.title,
+        relationType: rel.relation_type,
+      })),
+      relationSummary: null,
     });
+  }
+
+  const summaries = computeAllRelationSummaries(results);
+  for (const entry of results) {
+    entry.relationSummary = summaries.get(entry.malAnimeId) ?? null;
   }
 
   return results;

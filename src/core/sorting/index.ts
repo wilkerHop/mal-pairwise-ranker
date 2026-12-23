@@ -28,6 +28,13 @@ export {
 } from "./profile-stats";
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
+export {
+  computeAllRelationSummaries,
+  computeRelationSummary,
+  formatOrdinal,
+  type RelatedAnimeRef,
+  type RelationGraphEntry,
+} from "./relations";
 export { computeItemSimilarity } from "./similarity";
 export { computeTierDecimalScore, formatTierDecimalScore } from "./tier-score";
 export {

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Calendar, Check, Clock, Film, Layers, Star, Tv, X } from "lucide-react";
+import { BookOpen, Calendar, Check, Clock, Film, GitBranch, Layers, Star, Tv, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getJapaneseSubtitle, type JapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
@@ -161,6 +161,15 @@ export function AnimeDetailSheet({
                   <p className="break-words text-xs font-medium text-[#3F3F46]">
                     {getJapaneseSubtitle(anime, japaneseTitleMode)}
                   </p>
+                  {anime.relationSummary ? (
+                    <p
+                      className="inline-flex max-w-full items-center gap-1 rounded-[2px] border-2 border-black bg-[#FFE600] px-1.5 py-0.5 font-mono text-[10px] font-bold text-black"
+                      data-testid="detail-sheet-relation"
+                    >
+                      <GitBranch className="h-3 w-3 shrink-0" />
+                      <span className="break-words">{anime.relationSummary}</span>
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     <span className="inline-flex items-center gap-1 rounded-[2px] border-2 border-black bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-black">
                       <Calendar className="h-3 w-3" />

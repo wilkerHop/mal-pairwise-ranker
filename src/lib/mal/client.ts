@@ -1,3 +1,4 @@
+import { computeAllRelationSummaries } from "@/core/sorting/relations";
 import { MAL_OAUTH_TOKEN_URL } from "./pkce";
 import {
   malAnimeListPageSchema,
@@ -11,7 +12,7 @@ import {
 
 const MAL_API_BASE = "https://api.myanimelist.net/v2";
 const ANIME_LIST_FIELDS =
-  "list_status{score,status,updated_at},alternative_titles,start_season,studios,genres,mean,media_type,source,rating,num_episodes,average_episode_duration";
+  "list_status{score,status,updated_at},alternative_titles,start_season,studios,genres,mean,media_type,source,rating,num_episodes,average_episode_duration,related_anime";
 
 export type FetchLike = typeof fetch;
 
@@ -179,5 +180,11 @@ export async function fetchAllScoredAnime(
     nextUrl = page.paging?.next;
   }
 
-  return Array.from(entriesByMalId.values());
+  const allEntries = Array.from(entriesByMalId.values());
+  const summaries = computeAllRelationSummaries(allEntries);
+  for (const entry of allEntries) {
+    entry.relationSummary = summaries.get(entry.malAnimeId) ?? null;
+  }
+
+  return allEntries;
 }
