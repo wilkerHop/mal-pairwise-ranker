@@ -854,6 +854,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
         anime={focusedEntry?.anime ?? null}
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={preferences.japaneseTitleMode}
+        showRelation={preferences.cardFields.showRelation}
         onClose={() => setFocusedEntry(null)}
         onPickWinner={handleSelectWinner}
       />

@@ -20,6 +20,7 @@ interface AnimeDetailSheetProps {
   anime: AnimeCardDTO | null;
   side: "left" | "right" | null;
   japaneseTitleMode: JapaneseTitleMode;
+  showRelation?: boolean;
   onClose: () => void;
   onPickWinner: (animeEntryId: string) => void;
 }
@@ -35,6 +36,7 @@ export function AnimeDetailSheet({
   anime,
   side,
   japaneseTitleMode,
+  showRelation = true,
   onClose,
   onPickWinner,
 }: AnimeDetailSheetProps) {
@@ -161,7 +163,7 @@ export function AnimeDetailSheet({
                   <p className="break-words text-xs font-medium text-[#3F3F46]">
                     {getJapaneseSubtitle(anime, japaneseTitleMode)}
                   </p>
-                  {anime.relationSummary ? (
+                  {showRelation && anime.relationSummary ? (
                     <p
                       className="inline-flex max-w-full items-center gap-1 rounded-[2px] border-2 border-black bg-[#FFE600] px-1.5 py-0.5 font-mono text-[10px] font-bold text-black"
                       data-testid="detail-sheet-relation"

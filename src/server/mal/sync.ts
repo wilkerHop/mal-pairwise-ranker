@@ -1,5 +1,6 @@
 import { getServerEnv } from "@/lib/env";
 import {
+  enrichMissingAnimeRelations,
   fetchAllScoredAnime,
   refreshMalAccessToken,
   type FetchLike,
@@ -211,6 +212,29 @@ export async function syncUserAnimeList(
   const existingByMalId = new Map<number, ExistingAnimeSnapshot>(
     existingEntries.map((entry) => [entry.malAnimeId, entry])
   );
+
+  // Carry forward cached relationSummary for already-enriched entries and fall back to
+  // throttled GET /anime/{id}?fields=related_anime if /users/@me/animelist omitted related_anime.
+  const cachedRelationIds = new Set<number>();
+  for (const entry of scoredEntries) {
+    const existing = existingByMalId.get(entry.malAnimeId);
+    if (existing?.relationSummary && entry.relatedAnime.length === 0) {
+      entry.relationSummary = existing.relationSummary;
+      cachedRelationIds.add(entry.malAnimeId);
+    }
+  }
+
+  const relationStats = await enrichMissingAnimeRelations(
+    accessToken,
+    scoredEntries,
+    { skipMalIds: cachedRelationIds },
+    fetchImpl
+  );
+  if (scoredEntries.length > 0 && relationStats.inlineCount === 0) {
+    console.info(
+      `[mal-sync] /users/@me/animelist omitted related_anime; enriched ${relationStats.fetchedCount} entries via /anime/{id} (resolved=${relationStats.resolvedCount}, missing=${relationStats.missingCount}, rateLimited=${relationStats.rateLimited})`
+    );
+  }
 
   const toCreate: NormalizedAnimeEntry[] = [];
   const toUpdate: Array<{ id: string; entry: NormalizedAnimeEntry }> = [];

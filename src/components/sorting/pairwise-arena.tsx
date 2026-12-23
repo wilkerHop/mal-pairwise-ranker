@@ -1155,6 +1155,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         anime={focusedEntry?.anime ?? null}
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={japaneseTitleMode}
+        showRelation={preferences.cardFields.showRelation}
         onClose={() => setFocusedEntry(null)}
         onPickWinner={handleSelectWinner}
       />

@@ -13,7 +13,7 @@ export interface RelationGraphEntry {
 }
 
 const MAX_RELATED_TITLE_LENGTH = 36;
-const MAX_CHAIN_DEPTH = 20;
+export const MAX_RELATION_CHAIN_DEPTH = 20;
 
 export function formatOrdinal(n: number): string {
   const abs = Math.abs(Math.trunc(n));
@@ -56,8 +56,8 @@ function normalizeRelationType(raw: string): string {
 
 /**
  * Computes a concise human-readable relation description for an anime card based on
- * MAL's `related_anime` links (e.g., "3rd entry of X", "Prequel of X", "Music from X",
- * "Side story of X", "Spin-off from X", "X's spawn").
+ * MAL's `related_anime` links (e.g., "3rd entry of X", "Sequel of X", "Prequel of X",
+ * "Music from X", "Side story of X", "Spin-off from X", "Full story of X").
  */
 export function computeRelationSummary(
   entry: RelationGraphEntry,
@@ -95,19 +95,22 @@ export function computeRelationSummary(
     return `Music from ${resolveDisplayTitle(target, entriesByMalId)}`;
   }
 
-  // 2. Sequel chain: trace prequels back to the root entry ("2nd entry of X", "3rd entry of X", ...)
+  // 2. Sequel chain: only emit an exact ordinal ("2nd/3rd entry of X") when traversal
+  // reaches a verified root entry in entriesByMalId with no prequel, cycle, or depth overflow.
   const directPrequel = firstOf("prequel");
   if (directPrequel) {
     const visited = new Set<number>([entry.malAnimeId]);
     let steps = 0;
     let currentRef: RelatedAnimeRef = directPrequel;
+    let verifiedRoot = false;
 
-    while (steps < MAX_CHAIN_DEPTH) {
-      steps += 1;
+    while (steps < MAX_RELATION_CHAIN_DEPTH) {
       if (visited.has(currentRef.malAnimeId)) {
         break;
       }
       visited.add(currentRef.malAnimeId);
+      steps += 1;
+
       const prevNode = entriesByMalId.get(currentRef.malAnimeId);
       if (!prevNode) {
         break;
@@ -116,13 +119,18 @@ export function computeRelationSummary(
         (r) => normalizeRelationType(r.relationType) === "prequel"
       );
       if (!nextPrequel) {
+        verifiedRoot = true;
         break;
       }
       currentRef = nextPrequel;
     }
 
-    const rootTitle = resolveDisplayTitle(currentRef, entriesByMalId);
-    return `${formatOrdinal(steps + 1)} entry of ${rootTitle}`;
+    if (verifiedRoot) {
+      const rootTitle = resolveDisplayTitle(currentRef, entriesByMalId);
+      return `${formatOrdinal(steps + 1)} entry of ${rootTitle}`;
+    }
+
+    return `Sequel of ${resolveDisplayTitle(directPrequel, entriesByMalId)}`;
   }
 
   // 3. Parent story -> this entry is a side story of the parent
@@ -160,10 +168,10 @@ export function computeRelationSummary(
     return `Alt setting of ${resolveDisplayTitle(altSetting, entriesByMalId)}`;
   }
 
-  // 8. Summary link
+  // 8. Summary link: linked entry summarizes THIS entry -> this entry is the full story
   const summary = firstOf("summary");
   if (summary) {
-    return `Summary of ${resolveDisplayTitle(summary, entriesByMalId)}`;
+    return `Full story of ${resolveDisplayTitle(summary, entriesByMalId)}`;
   }
 
   // 9. Side story (when this entry itself has a side story)
@@ -172,9 +180,15 @@ export function computeRelationSummary(
     return `Main story of ${resolveDisplayTitle(sideStory, entriesByMalId)}`;
   }
 
-  // 10. Character / Other / derivative spawn
-  const spawn = firstOf("character", "other") ?? entry.relatedAnime[0]!;
-  return `${resolveDisplayTitle(spawn, entriesByMalId)}'s spawn`;
+  // 10. Shared characters (neutral relationship without implying derivative direction)
+  const character = firstOf("character");
+  if (character) {
+    return `Shares characters with ${resolveDisplayTitle(character, entriesByMalId)}`;
+  }
+
+  // 11. Other / fallback neutral relation
+  const other = firstOf("other") ?? entry.relatedAnime[0]!;
+  return `Related to ${resolveDisplayTitle(other, entriesByMalId)}`;
 }
 
 /**

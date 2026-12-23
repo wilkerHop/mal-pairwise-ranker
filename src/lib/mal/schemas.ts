@@ -1,11 +1,13 @@
 import { z } from "zod";
-import {
-  computeAllRelationSummaries,
-  type RelatedAnimeRef,
-} from "@/core/sorting/relations";
 
 export const ANIME_SEASONS = ["Winter", "Spring", "Summer", "Fall"] as const;
 export type AnimeSeason = (typeof ANIME_SEASONS)[number];
+
+export interface MalRelatedAnimeRef {
+  readonly malAnimeId: number;
+  readonly title: string;
+  readonly relationType: string;
+}
 
 export const malTokenResponseSchema = z.object({
   token_type: z.string(),
@@ -29,13 +31,18 @@ const malNamedEntitySchema = z.object({
   name: z.string().min(1),
 });
 
-const malRelatedAnimeSchema = z.object({
+export const malRelatedAnimeSchema = z.object({
   node: z.object({
     id: z.number().int().positive(),
     title: z.string().min(1),
   }),
   relation_type: z.string().min(1),
   relation_type_formatted: z.string().optional(),
+});
+
+export const malAnimeRelationsResponseSchema = z.object({
+  id: z.number().int().positive().optional(),
+  related_anime: z.array(malRelatedAnimeSchema).optional(),
 });
 
 const malAnimeNodeSchema = z.object({
@@ -113,7 +120,7 @@ export interface NormalizedAnimeEntry {
   mediaType: string | null;
   source: string | null;
   rating: string | null;
-  relatedAnime: RelatedAnimeRef[];
+  relatedAnime: MalRelatedAnimeRef[];
   relationSummary: string | null;
 }
 
@@ -169,11 +176,6 @@ export function normalizeScoredMalEntries(
       })),
       relationSummary: null,
     });
-  }
-
-  const summaries = computeAllRelationSummaries(results);
-  for (const entry of results) {
-    entry.relationSummary = summaries.get(entry.malAnimeId) ?? null;
   }
 
   return results;
