@@ -1,0 +1,40 @@
+name: Auto-Tag Main Releases
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag-main:
+    name: Tag commit on main with package.json version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create and push version tag if missing
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          echo "Detected package.json version: ${VERSION} -> tag ${TAG}"
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            TAG_TARGET=$(git rev-list -n 1 "${TAG}")
+            if [ "${TAG_TARGET}" = "${GITHUB_SHA}" ]; then
+              echo "Tag ${TAG} already points to ${GITHUB_SHA}."
+              exit 0
+            fi
+            echo "ERROR: Tag ${TAG} already exists on commit ${TAG_TARGET}, cannot re-tag ${GITHUB_SHA}. Bump package.json version before merging to main."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" -m "Release ${TAG}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${TAG}"
+          echo "Created and pushed annotated tag ${TAG} on ${GITHUB_SHA}."

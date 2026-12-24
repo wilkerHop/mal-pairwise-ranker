@@ -35,6 +35,15 @@ A zero-cost, full-stack web application that lets MyAnimeList (MAL) users manual
 - `npm run typecheck` — TypeScript strict check
 - `npm run test` — Vitest unit/integration tests + coverage on `src/core/`
 - `npm run test:e2e` — Playwright end-to-end tests
+- `npm run version:check` — Validates Primary/Secondary/Tertiary version bump and changelog rules
+
+## Versioning & Branching Policy
+See [`VERSIONING.md`](./VERSIONING.md) for full details.
+- **Squash Merge Only (Mandatory):** All PRs into `main` and `develop` MUST be squash merged (`gh pr merge --squash --delete-branch`).
+- **Primary (`X.0.0`)** (`npm run version:primary`): Stable production release from `develop` → `main` (resets secondary & tertiary to `0`, requires adding a `vX.0.0` entry to `src/data/changelog.ts`).
+- **Secondary (`0.X.0`)** (`npm run version:secondary`): Features, fixes, user QoL, DB changes, or anything that could crash resolved on `develop` (resets tertiary to `0`).
+- **Tertiary (`0.0.X`)** (`npm run version:tertiary`): Dev QoL, static content/docs, or hotfixes straight to `main` or `develop`.
+- **Main Release Tags:** Every commit on `main` is automatically tagged `v<version>` via GitHub Actions.
 
 ## Deploying to Vercel (Zero-Cost Production)
 1. **Database (Supabase PostgreSQL):**

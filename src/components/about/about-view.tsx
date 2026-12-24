@@ -28,6 +28,7 @@ import { ChangelogSection } from "@/components/about/changelog-section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { APP_VERSION_TAG } from "@/lib/versioning";
 
 interface AboutViewProps {
   isSignedIn: boolean;
@@ -491,7 +492,7 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
         <div className="mt-3 space-y-6">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="default">ISSUE #00 • TECHNICAL ZINE</Badge>
-            <Badge variant="secondary">v0.2.1</Badge>
+            <Badge variant="secondary">{APP_VERSION_TAG}</Badge>
             <Badge variant="magenta">ZERO-COST FULL-STACK</Badge>
           </div>
 

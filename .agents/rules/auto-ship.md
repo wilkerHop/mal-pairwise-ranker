@@ -14,4 +14,4 @@ When you finish implementing a requested feature, bug fix, or refactor—and the
 ## When NOT to Trigger
 - The user only asked a question, brainstorm, or implementation plan.
 - The work is explicitly paused mid-task or awaiting a user decision.
-- You are on `main` (switch to a feature branch first—never push directly to `main`).
+- You are on `main` or `develop` (switch to a feature/fix/chore branch first—never push directly to `main` or `develop`, and always **squash merge** PRs into both branches).
