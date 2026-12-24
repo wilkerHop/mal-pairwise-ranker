@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { isLegacyUnanchoredRelationSummary } from "@/core/sorting/relations";
 import { getServerEnv } from "@/lib/env";
 import {
   enrichMissingAnimeRelations,
@@ -225,13 +226,17 @@ export async function syncUserAnimeList(
   );
 
   // Carry forward cached relationSummary (including "" confirmed-standalone sentinel)
-  // and fall back to throttled GET /anime/{id}?fields=related_anime if /users/@me/animelist omitted related_anime.
+  // and fall back to throttled GET /anime/{id}?fields=related_anime,... if /users/@me/animelist omitted related_anime.
+  // Legacy pre-chronological sequel/prequel summaries (missing `(YYYY)`) stay as a fallback if skipped/rate-limited
+  // but are NOT added to `cachedRelationIds` so sync actively refreshes them.
   const cachedRelationIds = new Set<number>();
   for (const entry of scoredEntries) {
     const existing = existingByMalId.get(entry.malAnimeId);
     if (existing && existing.relationSummary !== null && entry.relatedAnime.length === 0) {
       entry.relationSummary = existing.relationSummary;
-      cachedRelationIds.add(entry.malAnimeId);
+      if (!isLegacyUnanchoredRelationSummary(existing.relationSummary)) {
+        cachedRelationIds.add(entry.malAnimeId);
+      }
     }
   }
 

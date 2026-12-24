@@ -5,6 +5,7 @@ import { resolveAnimeRelationsForEntries } from "@/server/mal/relations";
 
 const requestSchema = z.object({
   animeEntryIds: z.array(z.string().min(1)).min(1).max(12),
+  forceRefresh: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -31,7 +32,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await resolveAnimeRelationsForEntries(userId, parsed.data.animeEntryIds);
+    const result = await resolveAnimeRelationsForEntries(
+      userId,
+      parsed.data.animeEntryIds,
+      fetch,
+      { forceRefresh: parsed.data.forceRefresh }
+    );
     return NextResponse.json(result);
   } catch {
     return NextResponse.json({ relations: {}, fetchedCount: 0 });

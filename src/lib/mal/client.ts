@@ -1,4 +1,8 @@
-import { computeAllRelationSummaries } from "@/core/sorting/relations";
+import {
+  computeAllRelationSummaries,
+  type RelationGraphEntry,
+  type RelationTargetMetadata,
+} from "@/core/sorting/relations";
 import { MAL_OAUTH_TOKEN_URL } from "./pkce";
 import {
   malAnimeListPageSchema,
@@ -6,6 +10,10 @@ import {
   malTokenResponseSchema,
   malUserProfileSchema,
   normalizeScoredMalEntries,
+  parseStartDateSeason,
+  parseStartDateYear,
+  SEASON_MAP,
+  type AnimeSeason,
   type MalRelatedAnimeRef,
   type MalTokenResponse,
   type MalUserProfile,
@@ -14,7 +22,9 @@ import {
 
 const MAL_API_BASE = "https://api.myanimelist.net/v2";
 const ANIME_LIST_FIELDS =
-  "list_status{score,status,updated_at},alternative_titles,start_season,studios,genres,mean,media_type,source,rating,num_episodes,average_episode_duration,related_anime";
+  "list_status{score,status,updated_at},alternative_titles,start_season,start_date,studios,genres,mean,media_type,source,rating,num_episodes,average_episode_duration,related_anime";
+const ANIME_RELATION_DETAIL_FIELDS =
+  "related_anime,start_season,start_date,alternative_titles,media_type";
 
 export type FetchLike = typeof fetch;
 
@@ -130,12 +140,23 @@ export async function fetchMalUserProfile(
   return malUserProfileSchema.parse(json);
 }
 
-export async function fetchAnimeRelatedEntries(
+export interface MalAnimeRelationDetails {
+  readonly malAnimeId: number;
+  readonly titleMain: string | null;
+  readonly titleEn: string | null;
+  readonly mediaType: string | null;
+  readonly season: AnimeSeason | null;
+  readonly seasonYear: number | null;
+  readonly startDate: string | null;
+  readonly relatedAnime: MalRelatedAnimeRef[];
+}
+
+export async function fetchAnimeRelationDetails(
   accessToken: string,
   malAnimeId: number,
   fetchImpl: FetchLike = fetch
-): Promise<MalRelatedAnimeRef[]> {
-  const url = `${MAL_API_BASE}/anime/${malAnimeId}?fields=related_anime`;
+): Promise<MalAnimeRelationDetails> {
+  const url = `${MAL_API_BASE}/anime/${malAnimeId}?fields=${ANIME_RELATION_DETAIL_FIELDS}`;
   const response = await fetchImpl(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -151,11 +172,36 @@ export async function fetchAnimeRelatedEntries(
 
   const json: unknown = await response.json();
   const parsed = malAnimeRelationsResponseSchema.parse(json);
-  return (parsed.related_anime ?? []).map((rel) => ({
-    malAnimeId: rel.node.id,
-    title: rel.node.title,
-    relationType: rel.relation_type,
-  }));
+  const enCandidate = parsed.alternative_titles?.en?.trim();
+  const titleMain = parsed.title?.trim() ?? null;
+  const titleEn = enCandidate && enCandidate.length > 0 ? enCandidate : titleMain;
+  const startDate = parsed.start_date?.trim() || null;
+
+  return {
+    malAnimeId: parsed.id ?? malAnimeId,
+    titleMain,
+    titleEn,
+    mediaType: parsed.media_type ?? null,
+    season: parsed.start_season
+      ? SEASON_MAP[parsed.start_season.season]
+      : parseStartDateSeason(startDate),
+    seasonYear: parsed.start_season?.year ?? parseStartDateYear(startDate),
+    startDate,
+    relatedAnime: (parsed.related_anime ?? []).map((rel) => ({
+      malAnimeId: rel.node.id,
+      title: rel.node.title,
+      relationType: rel.relation_type,
+    })),
+  };
+}
+
+export async function fetchAnimeRelatedEntries(
+  accessToken: string,
+  malAnimeId: number,
+  fetchImpl: FetchLike = fetch
+): Promise<MalRelatedAnimeRef[]> {
+  const details = await fetchAnimeRelationDetails(accessToken, malAnimeId, fetchImpl);
+  return details.relatedAnime;
 }
 
 export interface EnrichRelationsOptions {
@@ -195,7 +241,9 @@ export async function enrichMissingAnimeRelations(
   fetchImpl: FetchLike = fetch
 ): Promise<EnrichRelationsStats> {
   const inlineCount = entries.filter((e) => e.relatedAnime.length > 0).length;
-  const fetchedMalIds = new Set<number>();
+  const fetchedDetailsByMalId = new Map<number, MalAnimeRelationDetails>();
+  const refTitleByMalId = new Map<number, string>();
+  const entriesByMalId = new Map(entries.map((entry) => [entry.malAnimeId, entry]));
   let fetchedCount = 0;
   let rateLimited = false;
 
@@ -204,56 +252,158 @@ export async function enrichMissingAnimeRelations(
     const concurrency = Math.max(1, Math.min(8, options.concurrency ?? 6));
     const delayMs = options.delayMs ?? 40;
     const maxFetches = Math.max(0, options.maxFetches ?? 100);
+    let fetchesRemaining = maxFetches;
+
+    async function fetchDetailBatch(malIds: readonly number[]): Promise<number[]> {
+      const newlyFetched: number[] = [];
+      for (let i = 0; i < malIds.length; i += concurrency) {
+        if (rateLimited) {
+          break;
+        }
+        const batch = malIds.slice(i, i + concurrency);
+        const results = await Promise.all(
+          batch.map(async (malAnimeId) => {
+            try {
+              const details = await fetchAnimeRelationDetails(accessToken, malAnimeId, fetchImpl);
+              return { malAnimeId, details, rateLimited: false };
+            } catch (err) {
+              if (err instanceof MalApiError && err.status === 429) {
+                return { malAnimeId, details: null, rateLimited: true };
+              }
+              return { malAnimeId, details: null, rateLimited: false };
+            }
+          })
+        );
+
+        for (const item of results) {
+          if (item.rateLimited) {
+            rateLimited = true;
+          } else if (item.details !== null) {
+            fetchedDetailsByMalId.set(item.malAnimeId, item.details);
+            newlyFetched.push(item.malAnimeId);
+            fetchedCount += 1;
+
+            for (const rel of item.details.relatedAnime) {
+              if (!refTitleByMalId.has(rel.malAnimeId)) {
+                refTitleByMalId.set(rel.malAnimeId, rel.title);
+              }
+            }
+
+            const localEntry = entriesByMalId.get(item.malAnimeId);
+            if (localEntry) {
+              localEntry.relatedAnime = item.details.relatedAnime;
+              if (localEntry.seasonYear === null && item.details.seasonYear !== null) {
+                localEntry.seasonYear = item.details.seasonYear;
+              }
+              if (localEntry.season === null && item.details.season !== null) {
+                localEntry.season = item.details.season;
+              }
+              if (!localEntry.startDate && item.details.startDate) {
+                localEntry.startDate = item.details.startDate;
+              }
+              if (localEntry.mediaType === null && item.details.mediaType !== null) {
+                localEntry.mediaType = item.details.mediaType;
+              }
+            }
+          }
+        }
+
+        if (!rateLimited && delayMs > 0 && i + concurrency < malIds.length) {
+          await sleep(delayMs);
+        }
+      }
+      return newlyFetched;
+    }
 
     const targets = entries
       .filter((entry) => !skipMalIds.has(entry.malAnimeId))
-      .slice(0, maxFetches);
+      .slice(0, fetchesRemaining)
+      .map((entry) => entry.malAnimeId);
 
-    for (let i = 0; i < targets.length; i += concurrency) {
-      if (rateLimited) {
-        break;
-      }
-      const batch = targets.slice(i, i + concurrency);
-      const results = await Promise.all(
-        batch.map(async (entry) => {
-          try {
-            const rels = await fetchAnimeRelatedEntries(accessToken, entry.malAnimeId, fetchImpl);
-            return { entry, rels, rateLimited: false };
-          } catch (err) {
-            if (err instanceof MalApiError && err.status === 429) {
-              return { entry, rels: null, rateLimited: true };
-            }
-            return { entry, rels: null, rateLimited: false };
+    fetchesRemaining -= targets.length;
+    let frontier = await fetchDetailBatch(targets);
+
+    // Follow prequel hops (including external/unscored prequels like JJK 0) within remaining budget
+    // so multi-season chains always resolve their chronological anchor accurately during sync.
+    const maxPrequelHops = 6;
+    for (let hop = 0; hop < maxPrequelHops && !rateLimited && fetchesRemaining > 0; hop += 1) {
+      const nextMalIds: number[] = [];
+      const seenNext = new Set<number>();
+      for (const malId of frontier) {
+        const details = fetchedDetailsByMalId.get(malId);
+        if (!details) continue;
+        for (const rel of details.relatedAnime) {
+          if (rel.relationType.trim().toLowerCase() !== "prequel") continue;
+          if (!fetchedDetailsByMalId.has(rel.malAnimeId) && !seenNext.has(rel.malAnimeId)) {
+            seenNext.add(rel.malAnimeId);
+            nextMalIds.push(rel.malAnimeId);
           }
-        })
-      );
-
-      for (const item of results) {
-        if (item.rateLimited) {
-          rateLimited = true;
-        } else if (item.rels !== null) {
-          item.entry.relatedAnime = item.rels;
-          fetchedMalIds.add(item.entry.malAnimeId);
-          fetchedCount += 1;
         }
       }
-
-      if (!rateLimited && delayMs > 0 && i + concurrency < targets.length) {
-        await sleep(delayMs);
+      if (nextMalIds.length === 0) {
+        break;
       }
+      const batch = nextMalIds.slice(0, fetchesRemaining);
+      fetchesRemaining -= batch.length;
+      frontier = await fetchDetailBatch(batch);
     }
   }
 
   // Only include entries whose related_anime was actually retrieved in the relation graph
   // so un-fetched intermediates aren't falsely treated as franchise roots, while passing
-  // full-library title/mediaType metadata for English title resolution and music/PV filtering.
-  const libraryMetaByMalId = new Map(entries.map((entry) => [entry.malAnimeId, entry]));
-  const graphInputs =
-    inlineCount > 0 ? entries : entries.filter((entry) => fetchedMalIds.has(entry.malAnimeId));
+  // full-library + fetched detail metadata for English titles, chronological years, and MV filtering.
+  const libraryMetaByMalId = new Map<number, RelationTargetMetadata>();
+  for (const entry of entries) {
+    libraryMetaByMalId.set(entry.malAnimeId, entry);
+  }
+  for (const [malAnimeId, details] of fetchedDetailsByMalId.entries()) {
+    const existing = libraryMetaByMalId.get(malAnimeId);
+    const fallbackTitle = refTitleByMalId.get(malAnimeId) ?? "";
+    if (!existing) {
+      libraryMetaByMalId.set(malAnimeId, {
+        titleEn: details.titleEn || details.titleMain || fallbackTitle,
+        titleMain: details.titleMain || details.titleEn || fallbackTitle,
+        mediaType: details.mediaType,
+        seasonYear: details.seasonYear,
+        season: details.season,
+        startDate: details.startDate,
+      });
+    } else {
+      libraryMetaByMalId.set(malAnimeId, {
+        titleEn: existing.titleEn || details.titleEn || details.titleMain || fallbackTitle,
+        titleMain: existing.titleMain || details.titleMain || fallbackTitle,
+        mediaType: existing.mediaType ?? details.mediaType,
+        seasonYear: existing.seasonYear ?? details.seasonYear,
+        season: existing.season ?? details.season,
+        startDate: existing.startDate ?? details.startDate,
+      });
+    }
+  }
+
+  const graphInputs: RelationGraphEntry[] = [];
+  if (inlineCount > 0) {
+    graphInputs.push(...entries);
+  } else {
+    for (const [malAnimeId, details] of fetchedDetailsByMalId.entries()) {
+      const meta = libraryMetaByMalId.get(malAnimeId);
+      const fallbackTitle = refTitleByMalId.get(malAnimeId) ?? "";
+      graphInputs.push({
+        malAnimeId,
+        titleEn: meta?.titleEn || details.titleEn || details.titleMain || fallbackTitle,
+        titleMain: meta?.titleMain || details.titleMain || fallbackTitle,
+        mediaType: meta?.mediaType ?? details.mediaType,
+        seasonYear: meta?.seasonYear ?? details.seasonYear,
+        season: meta?.season ?? details.season,
+        startDate: meta?.startDate ?? details.startDate,
+        relatedAnime: details.relatedAnime,
+      });
+    }
+  }
+
   const summaries = computeAllRelationSummaries(graphInputs, libraryMetaByMalId);
   let resolvedCount = 0;
   for (const entry of entries) {
-    const wasChecked = inlineCount > 0 || fetchedMalIds.has(entry.malAnimeId);
+    const wasChecked = inlineCount > 0 || fetchedDetailsByMalId.has(entry.malAnimeId);
     if (wasChecked) {
       const computed = summaries.get(entry.malAnimeId) ?? null;
       // Persist "" sentinel for confirmed-standalone entries so future syncs skip them

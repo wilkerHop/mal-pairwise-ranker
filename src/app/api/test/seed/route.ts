@@ -41,7 +41,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "visual_novel",
     rating: "pg_13",
-    relationSummary: "Prequel of Steins;Gate 0",
+    relationSummary: "Prequel of Steins;Gate 0 (2018)",
   },
   {
     malAnimeId: 1,
@@ -81,7 +81,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "original",
     rating: "r",
-    relationSummary: "Prequel of Psycho-Pass 2",
+    relationSummary: "Prequel of Psycho-Pass 2 (2014)",
   },
   {
     malAnimeId: 1535,
@@ -120,7 +120,7 @@ const SAMPLE_ANIME = [
     mediaType: "tv",
     source: "web_manga",
     rating: "r",
-    relationSummary: "Prequel of One Punch Man Season 2",
+    relationSummary: "Prequel of One Punch Man Season 2 (2019)",
   },
   {
     malAnimeId: 52991,

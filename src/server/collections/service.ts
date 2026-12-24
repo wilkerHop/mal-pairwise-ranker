@@ -11,6 +11,7 @@ import {
   formatTierDecimalScore,
   getCurrentPair,
   getProgress,
+  isLegacyUnanchoredRelationSummary,
   reconcileSessionItems,
   recordChoice,
   resetSession,
@@ -343,7 +344,8 @@ function toAnimeCardDTO(row: RawAnimeCardRow): AnimeCardDTO {
   return {
     ...row,
     relationSummary: row.relationSummary && row.relationSummary.length > 0 ? row.relationSummary : null,
-    relationChecked: row.relationSummary !== null,
+    relationChecked:
+      row.relationSummary !== null && !isLegacyUnanchoredRelationSummary(row.relationSummary),
   };
 }
 

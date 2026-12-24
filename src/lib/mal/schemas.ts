@@ -42,6 +42,23 @@ export const malRelatedAnimeSchema = z.object({
 
 export const malAnimeRelationsResponseSchema = z.object({
   id: z.number().int().positive().optional(),
+  title: z.string().min(1).optional(),
+  alternative_titles: z
+    .object({
+      synonyms: z.array(z.string()).optional(),
+      en: z.string().optional(),
+      ja: z.string().optional(),
+    })
+    .optional(),
+  start_season: z
+    .object({
+      year: z.number().int(),
+      season: z.enum(["winter", "spring", "summer", "fall"]),
+    })
+    .optional()
+    .nullable(),
+  start_date: z.string().optional().nullable(),
+  media_type: z.string().optional().nullable(),
   related_anime: z.array(malRelatedAnimeSchema).optional(),
 });
 
@@ -67,6 +84,7 @@ const malAnimeNodeSchema = z.object({
       season: z.enum(["winter", "spring", "summer", "fall"]),
     })
     .optional(),
+  start_date: z.string().optional().nullable(),
   studios: z.array(malNamedEntitySchema).optional(),
   genres: z.array(malNamedEntitySchema).optional(),
   mean: z.number().optional().nullable(),
@@ -110,6 +128,7 @@ export interface NormalizedAnimeEntry {
   posterUrl: string | null;
   season: AnimeSeason | null;
   seasonYear: number | null;
+  startDate?: string | null;
   studios: string[];
   genres: string[];
   malScore: number;
@@ -124,12 +143,34 @@ export interface NormalizedAnimeEntry {
   relationSummary: string | null;
 }
 
-const SEASON_MAP: Record<"winter" | "spring" | "summer" | "fall", AnimeSeason> = {
+export const SEASON_MAP: Record<"winter" | "spring" | "summer" | "fall", AnimeSeason> = {
   winter: "Winter",
   spring: "Spring",
   summer: "Summer",
   fall: "Fall",
 };
+
+const START_DATE_PARTS = /^(\d{4})(?:-(\d{2}))?/;
+
+export function parseStartDateYear(startDate: string | null | undefined): number | null {
+  if (!startDate) return null;
+  const match = START_DATE_PARTS.exec(startDate.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  return Number.isInteger(year) && year > 0 ? year : null;
+}
+
+export function parseStartDateSeason(startDate: string | null | undefined): AnimeSeason | null {
+  if (!startDate) return null;
+  const match = START_DATE_PARTS.exec(startDate.trim());
+  if (!match || !match[2]) return null;
+  const month = Number(match[2]);
+  if (month >= 1 && month <= 3) return "Winter";
+  if (month >= 4 && month <= 6) return "Spring";
+  if (month >= 7 && month <= 9) return "Summer";
+  if (month >= 10 && month <= 12) return "Fall";
+  return null;
+}
 
 function dedupeSorted(values: readonly string[]): string[] {
   return Array.from(new Set(values.map((v) => v.trim()).filter((v) => v.length > 0))).sort((a, b) =>
@@ -157,8 +198,11 @@ export function normalizeScoredMalEntries(
       titleEn: enCandidate && enCandidate.length > 0 ? enCandidate : node.title,
       titleJa: jaCandidate && jaCandidate.length > 0 ? jaCandidate : node.title,
       posterUrl: node.main_picture?.large ?? node.main_picture?.medium ?? null,
-      season: node.start_season ? SEASON_MAP[node.start_season.season] : null,
-      seasonYear: node.start_season?.year ?? null,
+      season: node.start_season
+        ? SEASON_MAP[node.start_season.season]
+        : parseStartDateSeason(node.start_date),
+      seasonYear: node.start_season?.year ?? parseStartDateYear(node.start_date),
+      startDate: node.start_date ?? null,
       studios: dedupeSorted((node.studios ?? []).map((s) => s.name)),
       genres: dedupeSorted((node.genres ?? []).map((g) => g.name)),
       malScore: list_status.score,

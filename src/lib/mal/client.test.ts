@@ -276,8 +276,8 @@ describe("MAL API v2 client", () => {
     expect(stats.fetchedCount).toBe(2);
     expect(stats.resolvedCount).toBe(3);
     expect(stats.rateLimited).toBe(false);
-    expect(entries[0]!.relationSummary).toBe("Prequel of Mob Psycho 100 II");
-    expect(entries[1]!.relationSummary).toBe("2nd entry of Mob Psycho 100");
+    expect(entries[0]!.relationSummary).toBe("Prequel of Mob Psycho 100 II (2019)");
+    expect(entries[1]!.relationSummary).toBe("2nd entry of Mob Psycho 100 (2016)");
     expect(entries[2]!.relationSummary).toBe("Side story of Cached Root");
 
     // Verify 429 rate-limit stops cleanly without throwing
@@ -293,5 +293,96 @@ describe("MAL API v2 client", () => {
     );
     expect(rlStats.rateLimited).toBe(true);
     expect(rlStats.fetchedCount).toBe(0);
+  });
+
+  it("follows external prequel hops with start_season/start_date so retroactive prequels like JJK 0 do not shift sequel numbering", async () => {
+    const entries = [
+      {
+        malAnimeId: 57658,
+        titleMain: "Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen",
+        titleEn: "Jujutsu Kaisen: The Culling Game Part 1",
+        titleJa: "呪術廻戦 死滅回游 前編",
+        posterUrl: null,
+        season: "Winter" as const,
+        seasonYear: 2026,
+        studios: ["MAPPA"],
+        genres: ["Action"],
+        malScore: 9,
+        malStatus: "completed",
+        meanScore: 8.6,
+        numEpisodes: 12,
+        averageEpisodeDuration: 1440,
+        mediaType: "tv",
+        source: "manga",
+        rating: "r",
+        relatedAnime: [],
+        relationSummary: null,
+      },
+    ];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      expect(url).toContain("start_season");
+      expect(url).toContain("start_date");
+      if (url.includes("/anime/57658?")) {
+        return mockJsonResponse({
+          id: 57658,
+          title: "Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen",
+          alternative_titles: { en: "Jujutsu Kaisen: The Culling Game Part 1" },
+          start_season: { year: 2026, season: "winter" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 51009, title: "Jujutsu Kaisen 2nd Season" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/51009?")) {
+        return mockJsonResponse({
+          id: 51009,
+          title: "Jujutsu Kaisen 2nd Season",
+          alternative_titles: { en: "Jujutsu Kaisen Season 2" },
+          start_season: { year: 2023, season: "summer" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 40748, title: "Jujutsu Kaisen" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/40748?")) {
+        return mockJsonResponse({
+          id: 40748,
+          title: "Jujutsu Kaisen",
+          alternative_titles: { en: "Jujutsu Kaisen" },
+          start_season: { year: 2020, season: "fall" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 48561, title: "Jujutsu Kaisen 0 Movie" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/48561?")) {
+        return mockJsonResponse({
+          id: 48561,
+          title: "Jujutsu Kaisen 0 Movie",
+          alternative_titles: { en: "Jujutsu Kaisen 0" },
+          start_date: "2021-12-24",
+          media_type: "movie",
+          related_anime: [
+            { node: { id: 40748, title: "Jujutsu Kaisen" }, relation_type: "sequel" },
+          ],
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const stats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      entries,
+      { concurrency: 2, delayMs: 0, maxFetches: 10 },
+      fetchMock
+    );
+
+    expect(stats.fetchedCount).toBe(4);
+    expect(entries[0]!.relationSummary).toBe("3rd entry of Jujutsu Kaisen (2020)");
   });
 });
