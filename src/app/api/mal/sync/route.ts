@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { MalApiError } from "@/lib/mal/client";
-import { getSessionUserId } from "@/server/auth";
+import { getSessionUserId, isCurrentSessionDevPreview } from "@/server/auth";
 import { syncUserAnimeList } from "@/server/mal/sync";
 
 export const maxDuration = 60;
@@ -9,6 +9,13 @@ export async function POST() {
   const userId = await getSessionUserId();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (await isCurrentSessionDevPreview()) {
+    return NextResponse.json(
+      { error: "Live MAL sync is disabled in Preview Dev Mode (using pre-saved database entries)." },
+      { status: 403 }
+    );
   }
 
   try {
