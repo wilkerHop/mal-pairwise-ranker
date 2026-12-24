@@ -1,6 +1,7 @@
 [config]
 model = "gemini/gemini-3.5-flash-lite"
 fallback_models = []
+ignore_pr_target_branches = ["^(?!main$).*"]
 
 [pr_reviewer]
 extra_instructions = """
