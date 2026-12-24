@@ -176,9 +176,13 @@ describe("tutorial persistence & prompt scheduling state", () => {
       kind: "delayed-hint",
     });
 
-    // Settings route still has its own unseen first-time prompt
+    // Settings and Constellation routes still have their own unseen first-time prompts
     expect(pickRouteTutorialPrompt("settings", state, t0 + 1_000)).toEqual({
       tutorialId: "settings-guide",
+      kind: "first-time",
+    });
+    expect(pickRouteTutorialPrompt("constellation", state, t0 + 1_000)).toEqual({
+      tutorialId: "constellation-guide",
       kind: "first-time",
     });
   });

@@ -83,9 +83,9 @@ test("complete user experience: Endless Mode, Server-Side Top 15/Bottom 10 (+20)
 
   // 5. Constellation Graph: inspect star, optimistic flip, then Floating Undo Flip!
   await page.goto(`/collections/${rated8!.id}/constellation`);
-  await expect(page.getByTestId("constellation-svg")).toBeVisible();
-  const starNodes = page.locator('[data-testid^="constellation-node-"]');
-  await starNodes.first().click();
+  await expect(page.getByTestId("constellation-canvas")).toBeVisible();
+  const quickNodes = page.locator('[data-testid^="constellation-quick-node-"]');
+  await quickNodes.first().click();
   await expect(page.getByTestId("constellation-inspector")).toBeVisible();
 
   const constellationFlip = page.locator('[data-testid^="flip-constellation-"]').first();

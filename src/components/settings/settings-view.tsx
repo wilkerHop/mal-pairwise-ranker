@@ -748,7 +748,7 @@ export function SettingsView({
             </CardTitle>
             <CardDescription>
               Interactive step-by-step walkthroughs for pairwise ranking, Endless Mode list
-              filtering, and comparison card customization.
+              filtering, comparison card customization, and the Constellation Graph map.
             </CardDescription>
           </div>
           <Button

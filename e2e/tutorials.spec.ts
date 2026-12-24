@@ -132,10 +132,11 @@ test.describe("Interactive Guided Tutorials", () => {
     await page.getByTestId("tutorial-prompt-later").click();
     await expect(page.getByTestId("tutorial-prompt-banner")).toBeHidden();
 
-    // Verify Settings Guided Tutorials Hub lists all 3 tutorials
+    // Verify Settings Guided Tutorials Hub lists all 4 tutorials
     await expect(page.getByTestId("start-tutorial-ranking-basics")).toBeVisible();
     await expect(page.getByTestId("start-tutorial-endless-mode")).toBeVisible();
     await expect(page.getByTestId("start-tutorial-settings-guide")).toBeVisible();
+    await expect(page.getByTestId("start-tutorial-constellation-guide")).toBeVisible();
 
     // Launch settings-guide immediately and complete via REAL Settings interactions!
     await page.getByTestId("start-tutorial-settings-guide").click();

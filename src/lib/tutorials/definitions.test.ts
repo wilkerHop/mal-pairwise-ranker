@@ -10,9 +10,14 @@ import {
 } from "./definitions";
 
 describe("tutorial definitions", () => {
-  it("defines all three guided tutorials with valid metadata and interactive action triggers", () => {
-    expect(TUTORIAL_IDS).toEqual(["ranking-basics", "endless-mode", "settings-guide"]);
-    expect(TUTORIAL_DEFINITIONS).toHaveLength(3);
+  it("defines all four guided tutorials with valid metadata and interactive action triggers", () => {
+    expect(TUTORIAL_IDS).toEqual([
+      "ranking-basics",
+      "endless-mode",
+      "settings-guide",
+      "constellation-guide",
+    ]);
+    expect(TUTORIAL_DEFINITIONS).toHaveLength(4);
 
     for (const def of TUTORIAL_DEFINITIONS) {
       expect(def.title.length).toBeGreaterThan(0);
@@ -66,6 +71,19 @@ describe("tutorial definitions", () => {
       "endless-mode",
     ]);
     expect(getTutorialsForRoute("settings").map((t) => t.id)).toEqual(["settings-guide"]);
+    expect(getTutorialsForRoute("constellation").map((t) => t.id)).toEqual(["constellation-guide"]);
+  });
+
+  it("defines desktop and mobile interactive steps for the Constellation Graph tutorial", () => {
+    const desktopSteps = getTutorialSteps("constellation-guide", "desktop");
+    const mobileSteps = getTutorialSteps("constellation-guide", "mobile");
+    expect(desktopSteps).toHaveLength(3);
+    expect(mobileSteps).toHaveLength(3);
+    expect(desktopSteps[0]?.requiredActions).toEqual(["constellation:navigate"]);
+    expect(desktopSteps[1]?.requiredActions).toEqual(["constellation:select-node"]);
+    expect(desktopSteps[2]?.requiredActions).toEqual(["constellation:manage-view"]);
+    expect(mobileSteps[0]?.title).toMatch(/Pinch|Pan/i);
+    expect(mobileSteps[1]?.badge).toMatch(/Slide-Up/i);
   });
 
   it("emphasizes interactive card customization and live preview in settings-guide", () => {
@@ -85,17 +103,21 @@ describe("tutorial definitions", () => {
     expect(isTutorialId("ranking-basics")).toBe(true);
     expect(isTutorialId("endless-mode")).toBe(true);
     expect(isTutorialId("settings-guide")).toBe(true);
+    expect(isTutorialId("constellation-guide")).toBe(true);
     expect(isTutorialId("unknown-tour")).toBe(false);
     expect(isTutorialId(null)).toBe(false);
 
     expect(getTutorialById("endless-mode")?.launchHref).toBe("/");
     expect(getTutorialById("settings-guide")?.launchHref).toBe("/settings");
+    expect(getTutorialById("constellation-guide")?.launchHref).toBe("/constellation");
     expect(getTutorialById("nope")).toBeUndefined();
 
     expect(matchRouteKey("/")).toBe("endless");
     expect(matchRouteKey("/settings")).toBe("settings");
     expect(matchRouteKey("/collections/abc123/sort")).toBe("sort");
     expect(matchRouteKey("/collections/abc123/sort/")).toBe("sort");
+    expect(matchRouteKey("/constellation")).toBe("constellation");
+    expect(matchRouteKey("/collections/abc123/constellation")).toBe("constellation");
     expect(matchRouteKey("/collections/abc123")).toBeNull();
     expect(matchRouteKey("/dashboard")).toBeNull();
   });

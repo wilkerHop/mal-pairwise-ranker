@@ -22,6 +22,7 @@ const MOBILE_FIXED_OFFSET: Record<TutorialRouteKey, string> = {
   endless: "bottom-[116px]",
   sort: "bottom-[66px]",
   settings: "bottom-[66px]",
+  constellation: "bottom-[66px]",
 };
 
 export function RouteTutorialController({ route }: RouteTutorialControllerProps) {

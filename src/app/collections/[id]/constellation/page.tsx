@@ -1,12 +1,16 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { ConstellationView } from "@/components/collections/constellation-view";
+import {
+  ConstellationWorkspace,
+  type ConstellationCollectionOption,
+} from "@/components/constellation";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { getCurrentUserBasic } from "@/server/auth";
 import {
   CollectionNotFoundError,
   getCollectionHistoryDetails,
+  listUserCollections,
 } from "@/server/collections/service";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +27,12 @@ async function ConstellationStream({
   collectionId: string;
 }) {
   let collection;
+  let summaries;
   try {
-    collection = await getCollectionHistoryDetails(userId, collectionId);
+    [collection, summaries] = await Promise.all([
+      getCollectionHistoryDetails(userId, collectionId),
+      listUserCollections(userId),
+    ]);
   } catch (error) {
     if (error instanceof CollectionNotFoundError) {
       notFound();
@@ -32,7 +40,22 @@ async function ConstellationStream({
     throw error;
   }
 
-  return <ConstellationView collection={collection} />;
+  const options: ConstellationCollectionOption[] = summaries.map((s) => ({
+    id: s.id,
+    name: s.name,
+    itemCount: s.itemCount,
+    completedPairs: s.progress.completed,
+    totalPairs: s.progress.total,
+    isBasicRating: s.isBasicRating,
+  }));
+
+  return (
+    <ConstellationWorkspace
+      initialCollection={collection}
+      collections={options}
+      routeMode="collection"
+    />
+  );
 }
 
 export default async function ConstellationPage({ params }: ConstellationPageProps) {
@@ -46,8 +69,8 @@ export default async function ConstellationPage({ params }: ConstellationPagePro
   return (
     <div className="min-h-screen">
       <AppNavbar user={{ malUsername: user.malUsername, avatarUrl: user.avatarUrl }} />
-      <main className="mx-auto max-w-7xl px-3 py-5 pb-24 sm:px-6 sm:py-10 md:pb-10">
-        <Suspense fallback={<PageLoadingSkeleton variant="list" />}>
+      <main className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-8 md:pb-10">
+        <Suspense fallback={<PageLoadingSkeleton title="Loading Constellation..." cards={2} />}>
           <ConstellationStream userId={user.id} collectionId={id} />
         </Suspense>
       </main>

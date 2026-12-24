@@ -48,6 +48,7 @@ export function createDefaultTutorialState(): TutorialStorageState {
     "ranking-basics": createDefaultTutorialRecord(),
     "endless-mode": createDefaultTutorialRecord(),
     "settings-guide": createDefaultTutorialRecord(),
+    "constellation-guide": createDefaultTutorialRecord(),
   };
 }
 
@@ -100,6 +101,7 @@ export function parseTutorialState(raw: string | null): TutorialStorageState {
       "ranking-basics": sanitizeRecord(obj["ranking-basics"]),
       "endless-mode": sanitizeRecord(obj["endless-mode"]),
       "settings-guide": sanitizeRecord(obj["settings-guide"]),
+      "constellation-guide": sanitizeRecord(obj["constellation-guide"]),
     };
   } catch {
     return defaults;
