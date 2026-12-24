@@ -1,6 +1,6 @@
 # MAL Pairwise Ranker
 
-A zero-cost, full-stack web application that lets MyAnimeList (MAL) users manually sort and rank their scored anime entries through exhaustive pairwise comparisons across independent, dynamically filtered collections.
+A full-stack web application that lets MyAnimeList (MAL) users manually sort and rank their scored anime entries through exhaustive pairwise comparisons across independent, dynamically filtered collections.
 
 ## Tech Stack
 - **Framework:** Next.js (App Router) + React + TypeScript (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`)
@@ -45,7 +45,7 @@ See [`VERSIONING.md`](./VERSIONING.md) for full details.
 - **Tertiary (`0.0.X`)** (`npm run version:tertiary`): Dev QoL, static content/docs, or hotfixes straight to `main` or `develop`.
 - **Main Release Tags:** Every commit on `main` is automatically tagged `v<version>` via GitHub Actions.
 
-## Deploying to Vercel (Zero-Cost Production)
+## Deploying to Vercel
 1. **Database (Supabase PostgreSQL):**
    - Push the Prisma schema against the production database before deploying any release with schema changes: `npm run db:push` (or apply the idempotent SQL scripts in `prisma/sql/`).
    - In Vercel Project Settings → Environment Variables, set:

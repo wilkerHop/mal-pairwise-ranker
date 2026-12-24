@@ -1,7 +1,7 @@
 # AGENTS.md — MAL Pairwise Ranker
 
 ## 1. Product Requirements (Source of Truth)
-Build a zero-cost, full-stack web application that lets a MyAnimeList (MAL) user manually sort and rank their scored anime entries through pairwise comparisons.
+Build a full-stack web application that lets a MyAnimeList (MAL) user manually sort and rank their scored anime entries through pairwise comparisons.
 
 ### Core Functional Requirements
 1. **MAL Authentication & Sync ("Connect to MAL")**
@@ -25,13 +25,12 @@ Build a zero-cost, full-stack web application that lets a MyAnimeList (MAL) user
 
 ---
 
-## 2. Tech Stack & Zero-Cost Constraints
+## 2. Tech Stack
 - **Framework:** Next.js (App Router) + React + TypeScript
 - **Styling & UI:** Tailwind CSS + shadcn/ui
-- **Database & ORM:** Prisma ORM + Supabase (PostgreSQL) — free tier only
+- **Database & ORM:** Prisma ORM + Supabase (PostgreSQL)
 - **Testing:** Vitest (unit/integration) + Playwright (E2E)
-- **Hosting & CI/CD:** Vercel (Hobby) + GitHub Actions
-- **Cost Rule:** Never introduce paid third-party services, paid auth providers, or paid APIs.
+- **Hosting & CI/CD:** Vercel + GitHub Actions
 
 ---
 
