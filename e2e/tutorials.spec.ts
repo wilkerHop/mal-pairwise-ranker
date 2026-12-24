@@ -1,5 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function performArenaSwipe(
+  page: Page,
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number
+) {
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  const steps = 8;
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    await page.mouse.move(startX + (endX - startX) * t, startY + (endY - startY) * t);
+  }
+  await page.mouse.up();
+}
+
 async function assertNoHorizontalOverflow(page: Page, label: string) {
   const metrics = await page.evaluate(() => {
     const vw = window.innerWidth;
@@ -43,7 +60,7 @@ async function assertNoHorizontalOverflow(page: Page, label: string) {
 }
 
 test.describe("Interactive Guided Tutorials", () => {
-  test("Desktop: first-time polite prompt on Endless Mode & Settings, stepping through, skipping mid-tour, delayed hint, and Settings Tutorial Hub cross-page launch", async ({
+  test("Desktop: slim fixed hovering prompt, interaction-driven progression (no Next button), skipping mid-tour, Settings Hub, cross-page launch, and delayed hint", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -59,27 +76,41 @@ test.describe("Interactive Guided Tutorials", () => {
     test.skip(seedRes.status() === 404, "Test auth seed endpoint is disabled outside E2E DB mode");
     expect(seedRes.ok()).toBe(true);
 
-    // 1. First visit to "/" shows polite non-blocking first-time prompt for ranking-basics
+    // 1. First visit to "/" shows slim fixed hovering prompt for ranking-basics
     await page.goto("/");
     await expect(page.getByTestId("endless-arena")).toBeVisible();
     const promptBanner = page.getByTestId("tutorial-prompt-banner");
     await expect(promptBanner).toBeVisible();
     await expect(promptBanner).toHaveAttribute("data-tutorial-id", "ranking-basics");
 
-    // Prompt does NOT block clicking cards while visible
+    // Verify prompt is slim (single compact row) and fixed-positioned
+    const promptLayout = await promptBanner.evaluate((el) => {
+      const aside = el.closest("aside");
+      const rect = el.getBoundingClientRect();
+      return {
+        position: aside ? window.getComputedStyle(aside).position : "",
+        height: Math.round(rect.height),
+      };
+    });
+    expect(promptLayout.position).toBe("fixed");
+    expect(promptLayout.height).toBeLessThanOrEqual(56);
+
+    // Fixed hovering prompt does NOT block clicking cards or Undo
     await page.getByTestId("card-left").click();
     await expect(page.getByTestId("endless-undo-button")).toBeEnabled();
     await page.getByTestId("endless-undo-button").click();
 
-    // Start tour from prompt banner -> steps through Desktop controls, then Skip mid-tour
+    // Start tour -> no Next button; real card pick advances Step 1 -> Step 2!
     await page.getByTestId("tutorial-prompt-start").click();
     await expect(page.getByTestId("tutorial-overlay")).toBeVisible();
+    await expect(page.getByTestId("tutorial-next-button")).toHaveCount(0);
     await expect(page.getByTestId("tutorial-viewport-badge")).toContainText("Desktop Controls");
     await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 1 / 4");
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Pick Left or Right/i);
+    await expect(page.getByTestId("tutorial-action-prompt")).toBeVisible();
 
-    // Step forward -> Step 2 (Inspect Full Details)
-    await page.getByTestId("tutorial-next-button").click();
+    // Perform real interaction: click card-left -> advances automatically to Step 2!
+    await page.getByTestId("card-left").click();
     await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 2 / 4");
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Inspect Full Details/i);
 
@@ -88,7 +119,7 @@ test.describe("Interactive Guided Tutorials", () => {
     await expect(page.getByTestId("tutorial-overlay")).toBeHidden();
     await expect(page.getByTestId("tutorial-prompt-banner")).toBeHidden();
 
-    // 2. Navigate to /settings -> first-time prompt for settings-guide appears
+    // 2. Navigate to /settings -> slim fixed prompt for settings-guide appears
     await page.goto("/settings");
     await expect(page.getByTestId("settings-tutorials-section")).toBeVisible();
     await expect(page.getByTestId("tutorial-prompt-banner")).toBeVisible();
@@ -97,7 +128,7 @@ test.describe("Interactive Guided Tutorials", () => {
       "settings-guide"
     );
 
-    // Dismiss via "Maybe Later"
+    // Dismiss via "Later"
     await page.getByTestId("tutorial-prompt-later").click();
     await expect(page.getByTestId("tutorial-prompt-banner")).toBeHidden();
 
@@ -106,20 +137,22 @@ test.describe("Interactive Guided Tutorials", () => {
     await expect(page.getByTestId("start-tutorial-endless-mode")).toBeVisible();
     await expect(page.getByTestId("start-tutorial-settings-guide")).toBeVisible();
 
-    // Launch settings-guide immediately from Settings Hub and complete all 4 steps
+    // Launch settings-guide immediately and complete via REAL Settings interactions!
     await page.getByTestId("start-tutorial-settings-guide").click();
     await expect(page.getByTestId("tutorial-overlay")).toBeVisible();
-    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 1 / 4");
+    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 1 / 3");
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Live Card Preview/i);
 
-    await page.getByTestId("tutorial-next-button").click();
-    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 2 / 4");
-    await page.getByTestId("tutorial-next-button").click();
-    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 3 / 4");
-    await page.getByTestId("tutorial-next-button").click();
-    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 4 / 4");
-    await page.getByTestId("tutorial-next-button").click();
+    // Step 1: Toggle a card display field -> advances to Step 2
+    await page.getByTestId("settings-field-showMalScore").click();
+    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 2 / 3");
 
+    // Step 2: Toggle Strength Borders -> advances to Step 3
+    await page.getByTestId("settings-strength-border-toggle").click();
+    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 3 / 3");
+
+    // Step 3: Switch theme to Dark Mode -> completes settings-guide!
+    await page.getByTestId("settings-theme-dark").click();
     await expect(page.getByTestId("tutorial-overlay")).toBeHidden();
     await expect(page.getByTestId("tutorial-status-settings-guide")).toHaveText("Completed");
     await expect(page.getByTestId("start-tutorial-settings-guide")).toContainText("Replay");
@@ -133,16 +166,17 @@ test.describe("Interactive Guided Tutorials", () => {
       "endless-mode"
     );
     await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 1 / 3");
-    await expect(page.getByTestId("tutorial-step-title")).toContainText(
-      /Endless Mode vs\. Single-Collection Sorting/i
-    );
 
-    // Step through and complete endless-mode
-    await page.getByTestId("tutorial-next-button").click();
-    await expect(page.getByTestId("tutorial-step-title")).toContainText(/Filter \/ Lock/i);
-    await page.getByTestId("tutorial-next-button").click();
+    // Step 1: Click a collection lock pill -> advances to Step 2
+    await page.locator('[data-testid^="lock-collection-"]').first().click();
+    await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 2 / 3");
+
+    // Step 2: Click Endless button to unlock -> advances to Step 3
+    await page.getByTestId("mode-endless-button").click();
     await expect(page.getByTestId("tutorial-step-counter")).toHaveText("Step 3 / 3");
-    await page.getByTestId("tutorial-next-button").click();
+
+    // Step 3: Pick a card -> completes endless-mode!
+    await page.getByTestId("card-left").click();
     await expect(page.getByTestId("tutorial-overlay")).toBeHidden();
 
     // 4. Verify delayed re-hint pill triggers for previously skipped ranking-basics after 3 visits
@@ -166,7 +200,7 @@ test.describe("Interactive Guided Tutorials", () => {
     );
   });
 
-  test("Mobile (360x800): adaptive swipe/tap steps and zero horizontal overflow", async ({
+  test("Mobile (360x800): adaptive swipe/tap interaction progression and zero horizontal overflow", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -187,31 +221,48 @@ test.describe("Interactive Guided Tutorials", () => {
     await expect(page.getByTestId("tutorial-prompt-banner")).toBeVisible();
     await assertNoHorizontalOverflow(page, "mobile / with tutorial prompt banner");
 
-    // Start ranking-basics on mobile -> shows adaptive Mobile swipe/tap copy
+    // Start ranking-basics on mobile -> shows adaptive Mobile swipe/tap copy (no Next button)
     await page.getByTestId("tutorial-prompt-start").click();
     await expect(page.getByTestId("tutorial-overlay")).toBeVisible();
+    await expect(page.getByTestId("tutorial-next-button")).toHaveCount(0);
     await expect(page.getByTestId("tutorial-viewport-badge")).toContainText("Mobile Controls");
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Swipe Left or Right/i);
     await assertNoHorizontalOverflow(page, "mobile / tutorial overlay step 1");
 
-    await page.getByTestId("tutorial-next-button").click();
+    // Step 1: Swipe right on arena stage to pick -> advances automatically to Step 2!
+    const arenaBox = (await page.getByTestId("endless-arena").boundingBox())!;
+    const cx = arenaBox.x + arenaBox.width / 2;
+    const cy = arenaBox.y + arenaBox.height / 2;
+    await performArenaSwipe(page, cx - 60, cy, cx + 70, cy);
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Tap a Card for Details/i);
     await assertNoHorizontalOverflow(page, "mobile / tutorial overlay step 2");
 
-    await page.getByTestId("tutorial-next-button").click();
+    // Step 2: Tap card-left to open Spotlight -> close Spotlight -> advances to Step 3!
+    await page.getByTestId("card-left").click();
+    await expect(page.getByTestId("anime-detail-sheet")).toBeVisible();
+    await expect(page.getByTestId("tutorial-overlay")).toHaveAttribute(
+      "data-tutorial-awaiting-close",
+      "true"
+    );
+    await page.getByTestId("detail-sheet-close").click();
+    await expect(page.getByTestId("anime-detail-sheet")).toBeHidden();
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Swipe Down/i);
 
-    await page.getByTestId("tutorial-next-button").click();
+    // Step 3: Tap Undo -> advances to Step 4!
+    await page.getByTestId("endless-undo-button").click();
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Swipe Up/i);
-    await page.getByTestId("tutorial-next-button").click();
+
+    // Step 4: Tap Skip -> completes ranking-basics automatically!
+    await page.getByTestId("endless-skip-button").click();
     await expect(page.getByTestId("tutorial-overlay")).toBeHidden();
+    await expect(page.getByTestId("tutorial-complete-toast")).toBeVisible();
 
     // Settings Guided Tutorials section also has zero horizontal overflow at 360x800
     await page.goto("/settings");
     await expect(page.getByTestId("settings-tutorials-section")).toBeVisible();
     await assertNoHorizontalOverflow(page, "mobile /settings with tutorial hub & prompt");
 
-    // Test Reset Tutorial Prompts button
+    // Test Mute & Reset Tutorial Prompts button
     await page.getByTestId("tutorial-prompt-mute").click();
     await expect(page.getByTestId("tutorial-prompt-banner")).toBeHidden();
     await page.getByTestId("settings-reset-tutorials-button").click();

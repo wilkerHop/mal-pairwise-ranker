@@ -58,6 +58,7 @@ import { AnimeDetailSheet } from "./anime-detail-sheet";
 import { ArenaPromptBanner } from "./arena-prompt-banner";
 import { useArenaSwipe } from "./use-arena-swipe";
 import { RouteTutorialController } from "@/components/tutorials/route-tutorial-controller";
+import { emitTutorialAction } from "@/hooks/use-tutorials";
 
 interface PairwiseArenaProps {
   initialCollection: CollectionDetailDTO;
@@ -234,6 +235,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
       setFocusedEntry(null);
       showToast(`+1 ${winnerTitle.slice(0, 20)}`, "bg-[#A3E635] text-black");
       enqueueOperation({ type: "pick", winnerAnimeEntryId, timestamp });
+      emitTutorialAction("ranking:pick");
     },
     [animeById, enqueueOperation, resetting, showToast]
   );
@@ -252,6 +254,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     setFocusedEntry(null);
     showToast("UNDONE", "bg-[#FF2E93] text-white");
     enqueueOperation({ type: "undo" });
+    emitTutorialAction("ranking:undo");
   }, [enqueueOperation, resetting, showToast]);
 
   const handleSkip = useCallback(() => {
@@ -271,6 +274,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
     setFocusedEntry(null);
     showToast("SKIPPED", "bg-[#00F0FF] text-black");
     enqueueOperation({ type: "skip" });
+    emitTutorialAction("ranking:skip");
   }, [enqueueOperation, resetting, showToast]);
 
   const handleEditComparison = useCallback(
@@ -861,6 +865,7 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
 
             {/* Side-by-Side Non-Touching Floating Cards */}
             <div
+              data-tutorial-id="arena-cards-stage"
               style={{
                 transform: `translate3d(${stageTranslateX}px, ${stageTranslateY}px, 0)`,
                 transition: swipeState.active ? "none" : "transform 160ms ease-out",
@@ -880,7 +885,10 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                   isFocused={focusedEntry?.anime.id === currentPair.left.id}
                   shouldSuppressClick={wasRecentSwipe}
                   onSelect={handleSelectWinner}
-                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                  onInspect={(anime, side) => {
+                    setFocusedEntry({ anime, side });
+                    emitTutorialAction("ranking:inspect-open");
+                  }}
                 />
               </div>
 
@@ -907,7 +915,10 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
                   isFocused={focusedEntry?.anime.id === currentPair.right.id}
                   shouldSuppressClick={wasRecentSwipe}
                   onSelect={handleSelectWinner}
-                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                  onInspect={(anime, side) => {
+                    setFocusedEntry({ anime, side });
+                    emitTutorialAction("ranking:inspect-open");
+                  }}
                 />
               </div>
             </div>
@@ -1198,7 +1209,10 @@ export function PairwiseArena({ initialCollection }: PairwiseArenaProps) {
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={japaneseTitleMode}
         showRelation={preferences.cardFields.showRelation}
-        onClose={() => setFocusedEntry(null)}
+        onClose={() => {
+          setFocusedEntry(null);
+          emitTutorialAction("ranking:inspect-close");
+        }}
         onPickWinner={handleSelectWinner}
       />
 

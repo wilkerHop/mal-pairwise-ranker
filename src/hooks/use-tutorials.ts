@@ -5,6 +5,7 @@ import {
   completeTutorialRecord,
   createDefaultTutorialState,
   dismissTutorialRecord,
+  getTutorialById,
   getTutorialSteps,
   incrementRouteDismissedVisits,
   isTutorialId,
@@ -15,6 +16,7 @@ import {
   resetAllTutorialsState,
   serializeTutorialState,
   TUTORIALS_STORAGE_KEY,
+  type TutorialAction,
   type TutorialId,
   type TutorialProgressRecord,
   type TutorialRouteKey,
@@ -28,18 +30,23 @@ const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 interface ActiveTutorialSnapshot {
   tutorialId: TutorialId | null;
   stepIndex: number;
+  awaitingClose: boolean;
+  completedToastTitle: string | null;
 }
 
 const DEFAULT_STATE: TutorialStorageState = createDefaultTutorialState();
 const EMPTY_ACTIVE_SNAPSHOT: ActiveTutorialSnapshot = {
   tutorialId: null,
   stepIndex: 0,
+  awaitingClose: false,
+  completedToastTitle: null,
 };
 
 let cachedRaw: string | null = null;
 let cachedState: TutorialStorageState = DEFAULT_STATE;
 
 let activeSnapshot: ActiveTutorialSnapshot = EMPTY_ACTIVE_SNAPSHOT;
+let toastClearTimer: ReturnType<typeof setTimeout> | null = null;
 const activeListeners = new Set<() => void>();
 
 function notifyActiveListeners(): void {
@@ -132,17 +139,117 @@ function emptySubscribe(): () => void {
   return () => {};
 }
 
+function completeAndFinishActiveTutorial(tutorialId: TutorialId): void {
+  const current = readTutorialState();
+  writeTutorialState({
+    ...current,
+    [tutorialId]: completeTutorialRecord(current[tutorialId]),
+  });
+
+  const title = getTutorialById(tutorialId)?.shortTitle ?? "Tour";
+  if (toastClearTimer) {
+    clearTimeout(toastClearTimer);
+  }
+  activeSnapshot = {
+    tutorialId: null,
+    stepIndex: 0,
+    awaitingClose: false,
+    completedToastTitle: title,
+  };
+  notifyActiveListeners();
+
+  toastClearTimer = setTimeout(() => {
+    toastClearTimer = null;
+    if (activeSnapshot.completedToastTitle !== null) {
+      activeSnapshot = { ...activeSnapshot, completedToastTitle: null };
+      notifyActiveListeners();
+    }
+  }, 2400);
+}
+
+function advanceActiveStep(): void {
+  const currentId = activeSnapshot.tutorialId;
+  if (!currentId) {
+    return;
+  }
+  const steps = getTutorialSteps(currentId, getViewportSnapshot());
+  if (activeSnapshot.stepIndex + 1 >= steps.length) {
+    completeAndFinishActiveTutorial(currentId);
+    return;
+  }
+  activeSnapshot = {
+    tutorialId: currentId,
+    stepIndex: activeSnapshot.stepIndex + 1,
+    awaitingClose: false,
+    completedToastTitle: null,
+  };
+  notifyActiveListeners();
+}
+
 export function launchTutorial(id: TutorialId): void {
-  activeSnapshot = { tutorialId: id, stepIndex: 0 };
+  if (toastClearTimer) {
+    clearTimeout(toastClearTimer);
+    toastClearTimer = null;
+  }
+  activeSnapshot = {
+    tutorialId: id,
+    stepIndex: 0,
+    awaitingClose: false,
+    completedToastTitle: null,
+  };
   notifyActiveListeners();
 }
 
 export function closeActiveTutorial(): void {
-  if (activeSnapshot.tutorialId === null) {
+  if (activeSnapshot.tutorialId === null && activeSnapshot.completedToastTitle === null) {
     return;
   }
-  activeSnapshot = EMPTY_ACTIVE_SNAPSHOT;
+  activeSnapshot = {
+    ...activeSnapshot,
+    tutorialId: null,
+    stepIndex: 0,
+    awaitingClose: false,
+  };
   notifyActiveListeners();
+}
+
+/**
+ * Notify the active guided tutorial that the user performed a real UI interaction.
+ * If it matches the current step's required interaction, the tutorial automatically
+ * progresses (or completes on the final step).
+ */
+export function emitTutorialAction(action: TutorialAction): void {
+  const currentId = activeSnapshot.tutorialId;
+  if (!currentId) {
+    return;
+  }
+  const steps = getTutorialSteps(currentId, getViewportSnapshot());
+  const step = steps[activeSnapshot.stepIndex];
+  if (!step) {
+    return;
+  }
+
+  if (activeSnapshot.awaitingClose) {
+    if (action === step.waitForCloseAction || action === "ranking:pick") {
+      advanceActiveStep();
+    }
+    return;
+  }
+
+  if (!step.requiredActions.includes(action)) {
+    return;
+  }
+
+  if (step.waitForCloseAction) {
+    activeSnapshot = {
+      ...activeSnapshot,
+      awaitingClose: true,
+    };
+    notifyActiveListeners();
+    return;
+  }
+
+  advanceActiveStep();
 }
 
 export function setPendingTutorialLaunch(id: TutorialId): void {
@@ -288,23 +395,9 @@ export function useTutorials() {
     writeTutorialState(resetAllTutorialsState());
   }, []);
 
-  const nextStep = useCallback(() => {
-    const currentId = activeSnapshot.tutorialId;
-    if (!currentId) {
-      return;
-    }
-    const steps = getTutorialSteps(currentId, getViewportSnapshot());
-    if (activeSnapshot.stepIndex + 1 >= steps.length) {
-      completeTutorial(currentId);
-      closeActiveTutorial();
-      return;
-    }
-    activeSnapshot = {
-      tutorialId: currentId,
-      stepIndex: activeSnapshot.stepIndex + 1,
-    };
-    notifyActiveListeners();
-  }, [completeTutorial]);
+  const advanceFallbackStep = useCallback(() => {
+    advanceActiveStep();
+  }, []);
 
   const prevStep = useCallback(() => {
     const currentId = activeSnapshot.tutorialId;
@@ -314,6 +407,8 @@ export function useTutorials() {
     activeSnapshot = {
       tutorialId: currentId,
       stepIndex: activeSnapshot.stepIndex - 1,
+      awaitingClose: false,
+      completedToastTitle: null,
     };
     notifyActiveListeners();
   }, []);
@@ -338,8 +433,10 @@ export function useTutorials() {
     viewport,
     activeTutorialId: active.tutorialId,
     activeStepIndex: active.stepIndex,
+    awaitingClose: active.awaitingClose,
+    completedToastTitle: active.completedToastTitle,
     startTutorial,
-    nextStep,
+    advanceFallbackStep,
     prevStep,
     skipActiveTutorial,
     closeActiveTutorial,

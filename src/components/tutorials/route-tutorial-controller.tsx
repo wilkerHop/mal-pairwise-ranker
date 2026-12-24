@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Compass, HelpCircle, Play, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, Compass, HelpCircle, Play, Sparkles, X } from "lucide-react";
 import {
   consumePendingTutorialLaunch,
   useTutorials,
@@ -18,16 +18,10 @@ interface RouteTutorialControllerProps {
   route: TutorialRouteKey;
 }
 
-const MOBILE_DOCK_POSITION: Record<TutorialRouteKey, string> = {
-  endless: "inset-x-2 bottom-[114px]",
-  sort: "inset-x-2 bottom-[64px]",
-  settings: "inset-x-3 bottom-[64px]",
-};
-
-const MOBILE_HINT_POSITION: Record<TutorialRouteKey, string> = {
-  endless: "right-2 bottom-[116px]",
-  sort: "right-2 bottom-[66px]",
-  settings: "right-3 bottom-[66px]",
+const MOBILE_FIXED_OFFSET: Record<TutorialRouteKey, string> = {
+  endless: "bottom-[116px]",
+  sort: "bottom-[66px]",
+  settings: "bottom-[66px]",
 };
 
 export function RouteTutorialController({ route }: RouteTutorialControllerProps) {
@@ -37,8 +31,10 @@ export function RouteTutorialController({ route }: RouteTutorialControllerProps)
     viewport,
     activeTutorialId,
     activeStepIndex,
+    awaitingClose,
+    completedToastTitle,
     startTutorial,
-    nextStep,
+    advanceFallbackStep,
     prevStep,
     skipActiveTutorial,
     dismissTutorial,
@@ -103,8 +99,9 @@ export function RouteTutorialController({ route }: RouteTutorialControllerProps)
         <TutorialOverlay
           tutorialId={activeTutorialId}
           stepIndex={activeStepIndex}
+          awaitingClose={awaitingClose}
           viewport={viewport}
-          onNext={nextStep}
+          onFallbackAdvance={advanceFallbackStep}
           onPrev={prevStep}
           onSkip={() => {
             setSessionSuppressed(true);
@@ -113,121 +110,165 @@ export function RouteTutorialController({ route }: RouteTutorialControllerProps)
         />
       ) : null}
 
-      {!activeTutorialId && prompt && promptDef && prompt.kind === "first-time" ? (
-        <aside
-          aria-label={`Guided tutorial prompt: ${promptDef.title}`}
-          className={`pointer-events-none fixed z-40 ${MOBILE_DOCK_POSITION[route]} md:static md:z-auto md:mt-3 md:flex md:w-full md:justify-end`}
-        >
-          <div
-            data-testid="tutorial-prompt-banner"
-            data-tutorial-id={promptDef.id}
-            className="pointer-events-auto mx-auto w-full max-w-[calc(100vw-16px)] overflow-hidden rounded-[2px] border-[3px] border-black bg-white shadow-[4px_4px_0px_#000000] md:mx-0 md:w-[320px] md:max-w-[320px]"
+      {/* Celebratory slim completion toast */}
+      <AnimatePresence>
+        {completedToastTitle ? (
+          <div className="pointer-events-none fixed inset-x-3 top-16 z-50 flex justify-center md:top-16">
+            <motion.div
+              key={completedToastTitle}
+              initial={{ opacity: 0, y: -14, scale: 0.9, rotate: -2 }}
+              animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+              exit={{ opacity: 0, y: -10, scale: 0.94 }}
+              transition={{ type: "spring", stiffness: 460, damping: 24 }}
+              data-testid="tutorial-complete-toast"
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-[2px] border-[3px] border-black bg-[#A3E635] px-3 py-1.5 font-mono text-xs font-bold uppercase text-black shadow-[4px_4px_0px_#000000]"
+            >
+              <Check className="h-4 w-4 shrink-0 stroke-[3]" />
+              <span>{completedToastTitle} complete!</span>
+            </motion.div>
+          </div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* Fixed, Slim, Quirky Hovering First-Time Prompt */}
+      <AnimatePresence>
+        {!activeTutorialId && prompt && promptDef && prompt.kind === "first-time" ? (
+          <aside
+            aria-label={`Guided tutorial prompt: ${promptDef.title}`}
+            className={`pointer-events-none fixed inset-x-3 z-40 flex justify-center ${MOBILE_FIXED_OFFSET[route]} md:inset-x-auto md:bottom-3 md:left-1/2 md:-translate-x-1/2`}
           >
-            <div className="flex items-center justify-between gap-2 border-b-2 border-black bg-[#FFE600] px-2.5 py-1 text-black">
-              <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-tight">
-                <Compass className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Quick Guide • {promptDef.shortTitle}</span>
-              </span>
-              <button
-                type="button"
-                aria-label="Dismiss tutorial prompt"
-                onClick={() => {
-                  setSessionSuppressed(true);
-                  dismissTutorial(promptDef.id);
-                }}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] border border-black bg-white text-black hover:bg-[#00F0FF] cursor-pointer"
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.9, rotate: -3 }}
+              animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+              exit={{ opacity: 0, y: 14, scale: 0.94 }}
+              transition={{ type: "spring", stiffness: 430, damping: 20 }}
+              className="relative max-w-[calc(100vw-24px)]"
+            >
+              {/* Quirky animated Neo-Brutalist neon backing sticker (keeps buttons stationary!) */}
+              <div
+                aria-hidden="true"
+                className="zine-prompt-quirky-plate pointer-events-none absolute inset-0 rounded-[2px] border-2 border-black bg-[#FFE600]"
+              />
+
+              {/* Slim, to-the-point single-row floating bar */}
+              <div
+                data-testid="tutorial-prompt-banner"
+                data-tutorial-id={promptDef.id}
+                className="pointer-events-auto relative flex max-w-[calc(100vw-24px)] items-center gap-1.5 rounded-[2px] border-[3px] border-black bg-white px-2 py-1.5 text-black shadow-[3px_3px_0px_#000000] sm:gap-2 sm:px-2.5"
               >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
+                <span
+                  aria-hidden="true"
+                  className="zine-prompt-quirky-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </span>
 
-            <div className="flex flex-col gap-1.5 px-2.5 py-2">
-              <p className="hidden text-[11px] font-medium leading-snug text-[#27272A] md:block">
-                {promptDef.description}
-              </p>
+                <span className="truncate font-mono text-[10px] font-bold uppercase tracking-tight text-black sm:text-[11px]">
+                  {promptDef.promptCta}
+                </span>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
+                <button
                   type="button"
-                  size="sm"
-                  variant="default"
                   onClick={() => {
                     setSessionSuppressed(true);
                     startTutorial(promptDef.id);
                   }}
                   data-testid="tutorial-prompt-start"
-                  className="h-7 px-2.5 text-[10px]"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[2px] border-2 border-black bg-[#FFE600] px-2 font-mono text-[10px] font-bold uppercase text-black shadow-[2px_2px_0px_#000000] transition-transform hover:-translate-x-[1px] hover:-translate-y-[1px] cursor-pointer"
                 >
                   <Play className="h-3 w-3" />
-                  Start Tour
-                </Button>
-                <Button
+                  <span>Tour</span>
+                </button>
+
+                <button
                   type="button"
-                  size="sm"
-                  variant="outline"
                   onClick={() => {
                     setSessionSuppressed(true);
                     dismissTutorial(promptDef.id);
                   }}
                   data-testid="tutorial-prompt-later"
-                  className="h-7 px-2 text-[10px]"
+                  className="inline-flex h-7 shrink-0 items-center rounded-[2px] border-2 border-black bg-[#F4F0EA] px-1.5 font-mono text-[10px] font-bold uppercase text-black hover:bg-[#00F0FF] cursor-pointer"
                 >
-                  Maybe Later
-                </Button>
+                  Later
+                </button>
+
                 <button
                   type="button"
+                  title="Don't ask again"
+                  aria-label="Don't ask again"
                   onClick={() => {
                     setSessionSuppressed(true);
                     muteTutorial(promptDef.id);
                   }}
                   data-testid="tutorial-prompt-mute"
-                  className="ml-auto font-mono text-[10px] font-bold uppercase text-[#3F3F46] underline decoration-1 underline-offset-2 hover:text-black cursor-pointer"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border-2 border-black bg-white text-[#3F3F46] hover:bg-[#FF2E93] hover:text-white cursor-pointer"
                 >
-                  Don&apos;t ask again
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-            </div>
-          </div>
-        </aside>
-      ) : null}
+            </motion.div>
+          </aside>
+        ) : null}
+      </AnimatePresence>
 
-      {!activeTutorialId && prompt && promptDef && prompt.kind === "delayed-hint" ? (
-        <aside
-          aria-label={`Subtle tutorial hint: ${promptDef.title}`}
-          className={`pointer-events-none fixed z-40 ${MOBILE_HINT_POSITION[route]} md:static md:z-auto md:mt-3 md:flex md:w-full md:justify-end`}
-        >
-          <div
-            data-testid="tutorial-hint-pill"
-            data-tutorial-id={promptDef.id}
-            className="pointer-events-auto inline-flex max-w-[calc(100vw-16px)] items-center gap-1 rounded-[2px] border-2 border-black bg-[#00F0FF] px-2 py-1 text-black shadow-[3px_3px_0px_#000000]"
+      {/* Fixed, Ultra-Slim Quirky Delayed Re-Hint Pill */}
+      <AnimatePresence>
+        {!activeTutorialId && prompt && promptDef && prompt.kind === "delayed-hint" ? (
+          <aside
+            aria-label={`Subtle tutorial hint: ${promptDef.title}`}
+            className={`pointer-events-none fixed inset-x-3 z-40 flex justify-center ${MOBILE_FIXED_OFFSET[route]} md:inset-x-auto md:bottom-3 md:left-1/2 md:-translate-x-1/2`}
           >
-            <button
-              type="button"
-              onClick={() => {
-                setSessionSuppressed(true);
-                startTutorial(promptDef.id);
-              }}
-              data-testid="tutorial-hint-start"
-              className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-black hover:underline cursor-pointer"
+            <motion.div
+              initial={{ opacity: 0, y: 16, scale: 0.9, rotate: 2 }}
+              animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+              exit={{ opacity: 0, y: 12, scale: 0.94 }}
+              transition={{ type: "spring", stiffness: 450, damping: 22 }}
+              className="relative max-w-[calc(100vw-24px)]"
             >
-              <HelpCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>? Tour: {promptDef.shortTitle}</span>
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss quick tour hint"
-              onClick={() => {
-                setSessionSuppressed(true);
-                dismissTutorial(promptDef.id);
-              }}
-              data-testid="tutorial-hint-dismiss"
-              className="ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] border border-black bg-white text-black hover:bg-[#FFE600] cursor-pointer"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        </aside>
-      ) : null}
+              <div
+                aria-hidden="true"
+                className="zine-prompt-quirky-plate pointer-events-none absolute inset-0 rounded-[2px] border-2 border-black bg-[#FFE600]"
+              />
+              <div
+                data-testid="tutorial-hint-pill"
+                data-tutorial-id={promptDef.id}
+                className="pointer-events-auto relative inline-flex max-w-[calc(100vw-24px)] items-center gap-1.5 rounded-[2px] border-2 border-black bg-[#00F0FF] px-2.5 py-1 text-black shadow-[3px_3px_0px_#000000]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="zine-prompt-quirky-icon inline-flex shrink-0 items-center text-black"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionSuppressed(true);
+                    startTutorial(promptDef.id);
+                  }}
+                  data-testid="tutorial-hint-start"
+                  className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-black hover:underline cursor-pointer"
+                >
+                  <HelpCircle className="h-3 w-3 shrink-0" />
+                  <span>{promptDef.shortTitle}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss quick tour hint"
+                  onClick={() => {
+                    setSessionSuppressed(true);
+                    dismissTutorial(promptDef.id);
+                  }}
+                  data-testid="tutorial-hint-dismiss"
+                  className="ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] border border-black bg-white text-black hover:bg-[#FFE600] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </motion.div>
+          </aside>
+        ) : null}
+      </AnimatePresence>
     </>
   );
 }

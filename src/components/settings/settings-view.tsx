@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  emitTutorialAction,
   setPendingTutorialLaunch,
   useTutorials,
 } from "@/hooks/use-tutorials";
@@ -180,6 +181,7 @@ export function SettingsView({
   const [clearStatus, setClearStatus] = useState<string | null>(null);
 
   function handleToggleExcludeHentai() {
+    emitTutorialAction("settings:appearance-or-filter");
     const nextValue = !excludeHentai;
     latestExcludeHentaiRef.current = nextValue;
     // 100% Optimistic toggle — takes effect instantaneously without waiting on network
@@ -386,7 +388,10 @@ export function SettingsView({
         <CardContent className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => setTheme("light")}
+            onClick={() => {
+              setTheme("light");
+              emitTutorialAction("settings:appearance-or-filter");
+            }}
             data-testid="settings-theme-light"
             className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
               theme === "light" ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
@@ -400,7 +405,10 @@ export function SettingsView({
           </button>
           <button
             type="button"
-            onClick={() => setTheme("dark")}
+            onClick={() => {
+              setTheme("dark");
+              emitTutorialAction("settings:appearance-or-filter");
+            }}
             data-testid="settings-theme-dark"
             className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
               theme === "dark" ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
@@ -472,7 +480,10 @@ export function SettingsView({
           <CardContent className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => setJapaneseTitleMode("kanji")}
+              onClick={() => {
+                setJapaneseTitleMode("kanji");
+                emitTutorialAction("settings:script-or-border");
+              }}
               data-testid="settings-jp-kanji"
               className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
                 preferences.japaneseTitleMode === "kanji"
@@ -485,7 +496,10 @@ export function SettingsView({
             </button>
             <button
               type="button"
-              onClick={() => setJapaneseTitleMode("romaji")}
+              onClick={() => {
+                setJapaneseTitleMode("romaji");
+                emitTutorialAction("settings:script-or-border");
+              }}
               data-testid="settings-jp-romaji"
               className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
                 preferences.japaneseTitleMode === "romaji"
@@ -518,7 +532,10 @@ export function SettingsView({
             role="switch"
             aria-checked={preferences.showStrengthBorder}
             data-testid="settings-strength-border-toggle"
-            onClick={() => setShowStrengthBorder(!preferences.showStrengthBorder)}
+            onClick={() => {
+              setShowStrengthBorder(!preferences.showStrengthBorder);
+              emitTutorialAction("settings:script-or-border");
+            }}
             className={`zine-press flex w-full items-center justify-between gap-2 rounded-[2px] border-2 border-black px-3 py-3 text-left font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer sm:px-4 ${
               preferences.showStrengthBorder ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
             }`}
@@ -548,6 +565,7 @@ export function SettingsView({
                         setShowStrengthBorder(true);
                       }
                       setPreviewTier(tier);
+                      emitTutorialAction("settings:script-or-border");
                     }}
                     className={`${meta.frameClass} zine-press rounded-[2px] p-[4px] text-left cursor-pointer ${
                       isSelected ? "ring-2 ring-black ring-offset-2 ring-offset-white" : ""
@@ -597,7 +615,10 @@ export function SettingsView({
                   role="checkbox"
                   aria-checked={checked}
                   data-testid={`settings-field-${key}`}
-                  onClick={() => setCardField(key, !checked)}
+                  onClick={() => {
+                    setCardField(key, !checked);
+                    emitTutorialAction("settings:toggle-card-field");
+                  }}
                   className="flex w-full items-center justify-between gap-3 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-3.5 py-2.5 text-left transition-colors hover:bg-[#FFE600]/40 cursor-pointer"
                 >
                   <div>

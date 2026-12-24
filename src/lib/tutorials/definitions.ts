@@ -4,10 +4,35 @@ export type TutorialViewport = "mobile" | "desktop";
 
 export type TutorialRouteKey = "endless" | "sort" | "settings";
 
+export type TutorialAction =
+  | "ranking:pick"
+  | "ranking:inspect-open"
+  | "ranking:inspect-close"
+  | "ranking:undo"
+  | "ranking:skip"
+  | "endless:lock-list"
+  | "endless:unlock-all"
+  | "endless:open-link"
+  | "settings:toggle-card-field"
+  | "settings:script-or-border"
+  | "settings:appearance-or-filter"
+  | "settings:sync-or-reset";
+
 export interface TutorialStep {
   readonly id: string;
   readonly title: string;
   readonly body: string;
+  /** Short action instruction telling the user what to interact with to advance. */
+  readonly actionPrompt: string;
+  /** Real UI actions that complete/advance this step automatically. */
+  readonly requiredActions: readonly TutorialAction[];
+  /**
+   * Optional follow-up action when a step opens a transient modal (like Spotlight):
+   * once `requiredActions` fires, the overlay lets the modal stay unblocked and
+   * advances when `waitForCloseAction` fires.
+   */
+  readonly waitForCloseAction?: TutorialAction;
+  readonly waitForClosePrompt?: string;
   readonly targetSelectors: readonly string[];
   readonly badge?: string;
   readonly tip?: string;
@@ -17,6 +42,8 @@ export interface TutorialDefinition {
   readonly id: TutorialId;
   readonly title: string;
   readonly shortTitle: string;
+  /** Ultra-slim CTA label shown on the hovering prompt pill. */
+  readonly promptCta: string;
   readonly description: string;
   readonly viewportLabel: string;
   readonly triggerRoutes: readonly TutorialRouteKey[];
@@ -38,8 +65,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
     id: "ranking-basics",
     title: "Pairwise Ranking Essentials",
     shortTitle: "Ranking Basics",
+    promptCta: "Quick ranking tour?",
     description:
-      "Learn how to pick winners, inspect full anime metadata in Spotlight, undo mistakes losslessly, and skip tough matchups.",
+      "Hands-on walkthrough: pick a winner, inspect Spotlight details, undo losslessly, and skip tough matchups.",
     viewportLabel: "Mobile & Desktop",
     triggerRoutes: ["sort", "endless"],
     launchHref: "/",
@@ -49,9 +77,11 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "desktop-pick",
           title: "Pick Left or Right",
           badge: "Click or ← / →",
-          body: "Click either anime card — or press the Left (←) or Right (→) arrow key — to pick your winner in each head-to-head matchup.",
-          tip: "Every choice updates your collection ranking and saves automatically.",
+          body: "Click either anime card — or press the Left (←) or Right (→) arrow key — to pick your winner in this matchup.",
+          actionPrompt: "Try it: Click a card or press ← / →",
+          requiredActions: ["ranking:pick"],
           targetSelectors: [
+            '[data-tutorial-id="arena-cards-stage"]',
             '[data-testid="card-left"]',
             '[data-testid="pairwise-arena"]',
             '[data-testid="endless-arena"]',
@@ -61,8 +91,11 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "desktop-details",
           title: "Inspect Full Details",
           badge: "Spotlight Card",
-          body: "Need a refresher before deciding? Click the bottom-right Details (i) button on any card to open the hovering Spotlight card with full metadata, studios, genres, and MAL franchise relations.",
-          tip: "You can also pick the winner directly from inside the Spotlight view.",
+          body: "Click the bottom-right Details (i) button on a card to open the Spotlight view with full studios, genres, and MAL relations.",
+          actionPrompt: "Try it: Click the (i) Details button on a card",
+          requiredActions: ["ranking:inspect-open"],
+          waitForCloseAction: "ranking:inspect-close",
+          waitForClosePrompt: "Spotlight open! Close (×) or pick it to continue",
           targetSelectors: [
             '[data-testid="card-left-inspect"]',
             '[data-testid="card-right-inspect"]',
@@ -73,8 +106,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "desktop-undo",
           title: "Undo Last Choice",
           badge: "Undo or Z",
-          body: "Picked the wrong card? Click Undo or press the Z key anytime for a lossless undo that cleanly restores your previous matchup and rankings.",
-          tip: "Works even right after finishing a collection or across lists in Endless Mode.",
+          body: "Changed your mind? Click Undo or press Z anytime for a lossless undo that cleanly restores your previous matchup.",
+          actionPrompt: "Try it: Click Undo or press Z",
+          requiredActions: ["ranking:undo"],
           targetSelectors: [
             '[data-testid="undo-button"]',
             '[data-testid="endless-undo-button"]',
@@ -84,7 +118,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "desktop-skip",
           title: "Skip Tough Matchup",
           badge: "Skip or S",
-          body: "Torn between two favorites? Click Skip (or press S) to push the current pair to the back of the queue so you can decide later.",
+          body: "Torn between two favorites? Click Skip (or press S) to push this pair to the back of the queue for later.",
+          actionPrompt: "Try it: Click Skip or press S to finish",
+          requiredActions: ["ranking:skip"],
           targetSelectors: [
             '[data-testid="skip-button"]',
             '[data-testid="endless-skip-button"]',
@@ -96,8 +132,11 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "mobile-swipe-pick",
           title: "Swipe Left or Right to Pick",
           badge: "Swipe ← / →",
-          body: "Swipe left to pick the left anime, or swipe right to pick the right anime for fast one-handed ranking. Prefer tapping? Tap a card to open the hovering Spotlight card, then tap again to pick!",
+          body: "Swipe left to pick the left card, or swipe right to pick the right card — or tap a card to open Spotlight and tap again to pick!",
+          actionPrompt: "Try it: Swipe ← / → (or tap card → tap Spotlight)",
+          requiredActions: ["ranking:pick"],
           targetSelectors: [
+            '[data-tutorial-id="arena-cards-stage"]',
             '[data-testid="card-left"]',
             '[data-testid="pairwise-arena"]',
             '[data-testid="endless-arena"]',
@@ -107,9 +146,13 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "mobile-tap-details",
           title: "Tap a Card for Details",
           badge: "Center Spotlight",
-          body: "Tap either card to enlarge it in the center Spotlight card with full studios, genres, episode count, runtime, and MAL franchise relations.",
-          tip: "Tap the Spotlight card a second time to pick it as the winner.",
+          body: "Tap either anime card to enlarge it in the hovering center Spotlight card with studios, genres, runtime, and MAL relations.",
+          actionPrompt: "Try it: Tap either card to open Spotlight",
+          requiredActions: ["ranking:inspect-open"],
+          waitForCloseAction: "ranking:inspect-close",
+          waitForClosePrompt: "Spotlight open! Close (×) or tap it to pick & continue",
           targetSelectors: [
+            '[data-tutorial-id="arena-cards-stage"]',
             '[data-testid="card-right"]',
             '[data-testid="card-left"]',
           ],
@@ -118,7 +161,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "mobile-swipe-undo",
           title: "Swipe Down (or Tap Undo)",
           badge: "Swipe ↓",
-          body: "Changed your mind? Swipe straight down anywhere on the arena stage — or tap Undo — to roll back your last pick losslessly.",
+          body: "Made a misclick? Swipe straight down on the arena stage — or tap Undo — to roll back your last pick losslessly.",
+          actionPrompt: "Try it: Swipe ↓ or tap Undo",
+          requiredActions: ["ranking:undo"],
           targetSelectors: [
             '[data-testid="undo-button"]',
             '[data-testid="endless-undo-button"]',
@@ -128,7 +173,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "mobile-swipe-skip",
           title: "Swipe Up (or Tap Skip)",
           badge: "Swipe ↑",
-          body: "Need a breather on a close matchup? Swipe straight up or tap Skip to send this pair to the end of your queue for later.",
+          body: "Stuck on a close call? Swipe straight up or tap Skip to send this pair to the end of your queue.",
+          actionPrompt: "Try it: Swipe ↑ or tap Skip to finish",
+          requiredActions: ["ranking:skip"],
           targetSelectors: [
             '[data-testid="skip-button"]',
             '[data-testid="endless-skip-button"]',
@@ -141,38 +188,45 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
     id: "endless-mode",
     title: "Endless Mode & List Filtering",
     shortTitle: "Endless Mode",
+    promptCta: "Endless Mode tour?",
     description:
-      "Understand how Endless Mode balances all unfinished lists, how to lock into a single Rated N or custom collection, and how to jump straight to rankings.",
+      "Hands-on guide to Endless auto-rotation vs. Single-Collection sorting, locking onto a specific list, and jumping to rankings.",
     viewportLabel: "Mobile & Desktop",
     triggerRoutes: ["endless"],
     launchHref: "/",
     steps: {
       desktop: [
         {
-          id: "endless-vs-single",
-          title: "Endless Mode vs. Single-Collection Sorting",
+          id: "endless-lock-filter",
+          title: "Endless Mode vs. Locking a List",
+          badge: "Rate-Lock Strip",
+          body: "Endless Mode auto-rotates across all unfinished lists (least-active first), unlike Single-Collection Sorting which locks you into one list. Click any Rated N or custom list pill to lock into that list.",
+          actionPrompt: "Try it: Click any Rated N collection pill to lock it",
+          requiredActions: ["endless:lock-list"],
+          targetSelectors: [
+            '[data-tutorial-id="endless-lock-pills"]',
+            '[data-tutorial-id="endless-mode-strip"]',
+          ],
+        },
+        {
+          id: "endless-return-all",
+          title: "Return to Endless All",
           badge: "Auto-Rotation",
-          body: "Endless Mode automatically rotates matchups across all your unfinished collections, prioritizing collections with the least activity so every tier progresses smoothly. By contrast, Single-Collection Sorting (under Lists) locks you into one specific list until every pair is exhausted.",
+          body: "Locked! Now only matchups from that list appear. Click Endless (or click the locked pill again) to resume rotating across every unfinished collection.",
+          actionPrompt: "Try it: Click Endless to unlock all lists",
+          requiredActions: ["endless:unlock-all"],
           targetSelectors: [
             '[data-testid="mode-endless-button"]',
             '[data-tutorial-id="endless-mode-strip"]',
           ],
         },
         {
-          id: "endless-lock-filter",
-          title: "Filter / Lock to a Specific List",
-          badge: "Rate-Lock Strip",
-          body: "Click any Rated N or custom collection pill in this strip to lock Endless Mode onto that single list. Click the locked pill again — or press Endless — to jump right back into rotating across all lists.",
-          targetSelectors: [
-            '[data-tutorial-id="endless-lock-pills"]',
-            '[data-testid="mode-endless-button"]',
-          ],
-        },
-        {
           id: "endless-jump-rankings",
-          title: "Jump to Rankings or Collection View",
+          title: "Jump to Rankings or Keep Ranking",
           badge: "Live Progress",
-          body: "Track both the active list and your overall completion bar right here, and jump directly to the active collection's full Rankings or Constellation graph anytime without losing your place.",
+          body: "Every pick saves automatically. Click Rankings or Constellation right from the progress bar to inspect standings — or pick a card below to jump straight in!",
+          actionPrompt: "Try it: Click Rankings/Constellation or pick a card to finish",
+          requiredActions: ["endless:open-link", "ranking:pick"],
           targetSelectors: [
             '[data-tutorial-id="endless-collection-links"]',
             '[data-tutorial-id="endless-mode-strip"]',
@@ -181,33 +235,39 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
       ],
       mobile: [
         {
-          id: "mobile-endless-vs-single",
-          title: "Endless Mode vs. Single-Collection Sorting",
-          badge: "Auto-Rotation",
-          body: "Endless Mode rotates across all your unfinished lists automatically, prioritizing lists with the least activity first. Single-Collection Sorting (in the Lists tab) keeps you focused on one list until 100% complete.",
+          id: "mobile-endless-lock-filter",
+          title: "Endless Mode vs. Locking a List",
+          badge: "Swipe Strip",
+          body: "Endless Mode balances all unfinished lists automatically (least-active first). Tap any Rated N or custom list pill to lock into just that list.",
+          actionPrompt: "Try it: Tap any Rated N pill to lock it",
+          requiredActions: ["endless:lock-list"],
           targetSelectors: [
-            '[data-testid="mode-endless-button"]',
+            '[data-tutorial-id="endless-lock-pills"]',
             '[data-tutorial-id="endless-mode-strip"]',
           ],
         },
         {
-          id: "mobile-endless-lock-filter",
-          title: "Filter / Lock to a Specific List",
-          badge: "Swipe Strip",
-          body: "Scroll the pill strip horizontally and tap any Rated N or custom collection to lock onto just that list. Tap it again or tap Endless to resume rotating through all lists.",
+          id: "mobile-endless-return-all",
+          title: "Return to Endless All",
+          badge: "Auto-Rotation",
+          body: "Locked to one list! Tap Endless (or tap the locked pill again) to go back to rotating across all your lists.",
+          actionPrompt: "Try it: Tap Endless to unlock all lists",
+          requiredActions: ["endless:unlock-all"],
           targetSelectors: [
-            '[data-tutorial-id="endless-lock-pills"]',
             '[data-testid="mode-endless-button"]',
+            '[data-tutorial-id="endless-mode-strip"]',
           ],
         },
         {
           id: "mobile-endless-jump-rankings",
-          title: "Jump to Rankings or Collections",
-          badge: "Quick Navigation",
-          body: "Use the bottom navigation bar to hop to Global Rankings, open a specific Collection under Lists, or check your Profile stats — every pick saves automatically.",
+          title: "Jump to Rankings or Keep Ranking",
+          badge: "Quick Nav",
+          body: "Use the bottom nav bar to check Global Rankings or open a list — or swipe a card to start ranking right away!",
+          actionPrompt: "Try it: Swipe a card or tap Rankings to finish",
+          requiredActions: ["endless:open-link", "ranking:pick"],
           targetSelectors: [
             '[data-testid="mobile-bottom-nav"]',
-            '[data-tutorial-id="endless-mode-strip"]',
+            '[data-tutorial-id="arena-cards-stage"]',
           ],
         },
       ],
@@ -217,8 +277,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
     id: "settings-guide",
     title: "Settings & Card Customization",
     shortTitle: "Settings Guide",
+    promptCta: "Card setup tour?",
     description:
-      "Customize comparison card fields with the live preview, switch Japanese title scripts and strength borders, toggle themes, and manage MAL sync.",
+      "Hands-on tour of Live Card Preview toggles, Japanese title scripts, Manga Zine strength borders, theme switching, and content filtering.",
     viewportLabel: "Mobile & Desktop",
     triggerRoutes: ["settings"],
     launchHref: "/settings",
@@ -228,8 +289,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "settings-card-customization",
           title: "Live Card Preview & Display Toggles",
           badge: "Card Customization",
-          body: "Control every detail shown on comparison cards: toggle Native Japanese Title, Relation Description, MAL Score, Season, Media Type, Source, Episodes, Runtime, Studios, and Genres — and watch the Live Card Preview update immediately!",
-          tip: "Hit Reset Defaults anytime to restore all card display fields.",
+          body: "Customize every comparison card field — Native Japanese Title, Relation Description, MAL Score, Season, Media Type, Source, Episodes, Runtime, Studios, and Genres — and watch the Live Card Preview update instantly!",
+          actionPrompt: "Try it: Toggle any Card Display property",
+          requiredActions: ["settings:toggle-card-field"],
           targetSelectors: [
             '[data-tutorial-id="settings-card-customization"]',
             '[data-tutorial-id="settings-live-preview"]',
@@ -237,9 +299,11 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
         },
         {
           id: "settings-script-borders",
-          title: "Japanese Title Script & Strength Border Styles",
+          title: "Strength Border Styles & Japanese Script",
           badge: "Visual Identity",
-          body: "Choose between native Kanji/Kana (日本語) or Romaji subtitles, and toggle Manga Zine strength border frames to visually distinguish stronger vs. weaker entries during head-to-head sorting.",
+          body: "Preview Manga Zine strength border frames (to visually distinguish stronger vs. weaker contenders) or switch between Kanji (日本語) and Romaji titles.",
+          actionPrompt: "Try it: Click a border frame style, toggle borders, or switch JP script",
+          requiredActions: ["settings:script-or-border"],
           targetSelectors: [
             '[data-tutorial-id="settings-strength-borders"]',
             '[data-tutorial-id="settings-jp-script"]',
@@ -247,22 +311,15 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
         },
         {
           id: "settings-appearance-filter",
-          title: "Appearance & Content Filter",
+          title: "Appearance Theme & Content Filter",
           badge: "Theme & Safety",
-          body: "Switch between Light Paper Zine and High-Contrast Dark Ink Zine anytime, and toggle the Hentai (Rx) Content Filter to hide adult entries across queues and rankings without deleting MAL data.",
+          body: "Flip between Light Paper Zine and Dark Ink Zine anytime, or toggle the Hentai (Rx) Content Filter to hide adult entries without losing MAL metadata.",
+          actionPrompt: "Try it: Switch Light/Dark theme or toggle Content Filter to finish",
+          requiredActions: ["settings:appearance-or-filter"],
+          tip: "You can also re-sync from MAL or reset rankings anytime at the top & bottom of Settings.",
           targetSelectors: [
             '[data-tutorial-id="settings-appearance"]',
             '[data-tutorial-id="settings-content-filter"]',
-          ],
-        },
-        {
-          id: "settings-sync-reset",
-          title: "MAL Sync & Reset Data",
-          badge: "Account & Library",
-          body: "Re-sync newly scored anime from MyAnimeList whenever you update your list, or clear your rankings and custom collections to start fresh while keeping your synced anime metadata intact.",
-          targetSelectors: [
-            '[data-tutorial-id="settings-account-sync"]',
-            '[data-tutorial-id="settings-reset-data"]',
           ],
         },
       ],
@@ -271,7 +328,9 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "mobile-settings-card-customization",
           title: "Live Card Preview & Display Toggles",
           badge: "Card Customization",
-          body: "Toggle Native Japanese Title, Relation Description, MAL Score, Season, Media Type, Source, Episodes, Runtime, Studios, and Genres — and see your changes reflected instantly in the Live Card Preview below!",
+          body: "Toggle Native Japanese Title, Relation Description, MAL Score, Season, Media Type, Source, Episodes, Runtime, Studios, and Genres — watch the Live Card Preview update immediately!",
+          actionPrompt: "Try it: Tap any Card Display property toggle",
+          requiredActions: ["settings:toggle-card-field"],
           targetSelectors: [
             '[data-tutorial-id="settings-card-customization"]',
             '[data-tutorial-id="settings-live-preview"]',
@@ -279,9 +338,11 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
         },
         {
           id: "mobile-settings-script-borders",
-          title: "Japanese Title Script & Strength Borders",
+          title: "Strength Borders & Japanese Script",
           badge: "Visual Identity",
-          body: "Pick Kanji/Kana or Romaji subtitles, and preview or toggle Manga Zine strength borders that help you spot stronger vs. weaker contenders at a glance.",
+          body: "Tap any Manga Zine border style to preview card strength frames, or switch between Kanji and Romaji subtitles.",
+          actionPrompt: "Try it: Tap a border style, toggle borders, or switch JP script",
+          requiredActions: ["settings:script-or-border"],
           targetSelectors: [
             '[data-tutorial-id="settings-strength-borders"]',
             '[data-tutorial-id="settings-jp-script"]',
@@ -291,20 +352,13 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           id: "mobile-settings-appearance-filter",
           title: "Appearance & Content Filter",
           badge: "Theme & Safety",
-          body: "Swap between Light and Dark Zine themes anytime, or turn on the Hentai (Rx) filter to keep adult titles out of your sorting queues and rankings.",
+          body: "Swap between Light and Dark Zine themes anytime, or enable the Hentai (Rx) filter across your collections and rankings.",
+          actionPrompt: "Try it: Tap Light/Dark mode or Content Filter to finish",
+          requiredActions: ["settings:appearance-or-filter"],
+          tip: "Re-sync scored entries from MAL or reset rankings anytime from Settings.",
           targetSelectors: [
             '[data-tutorial-id="settings-appearance"]',
             '[data-tutorial-id="settings-content-filter"]',
-          ],
-        },
-        {
-          id: "mobile-settings-sync-reset",
-          title: "MAL Sync & Reset Data",
-          badge: "Account & Library",
-          body: "Pull fresh scores from MyAnimeList anytime, or clear your rankings and custom lists without losing your synced anime library.",
-          targetSelectors: [
-            '[data-tutorial-id="settings-account-sync"]',
-            '[data-tutorial-id="settings-reset-data"]',
           ],
         },
       ],

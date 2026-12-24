@@ -12,6 +12,7 @@ import {
   Trophy,
   User,
 } from "lucide-react";
+import { emitTutorialAction } from "@/hooks/use-tutorials";
 import { ThemeToggleButton } from "./theme-toggle-button";
 
 export interface NavbarUser {
@@ -63,6 +64,11 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                 <Link
                   key={href}
                   href={href}
+                  onClick={() => {
+                    if (href === "/rankings" || href === "/dashboard") {
+                      emitTutorialAction("endless:open-link");
+                    }
+                  }}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-3 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 ${
@@ -124,6 +130,11 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                 <Link
                   key={href}
                   href={href}
+                  onClick={() => {
+                    if (href === "/rankings" || href === "/dashboard") {
+                      emitTutorialAction("endless:open-link");
+                    }
+                  }}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
                   className={`flex flex-col items-center justify-center gap-0.5 px-1 font-mono text-[9px] font-bold uppercase tracking-tight transition-colors ${

@@ -6,6 +6,7 @@ export {
   matchRouteKey,
   TUTORIAL_DEFINITIONS,
   TUTORIAL_IDS,
+  type TutorialAction,
   type TutorialDefinition,
   type TutorialId,
   type TutorialRouteKey,
