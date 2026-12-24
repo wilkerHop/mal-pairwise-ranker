@@ -56,15 +56,24 @@ Before implementing domain features, load and follow the corresponding skill fil
 
 ---
 
-## 5. Git, PR & Human Review Workflow
-- **Commits:** Strictly follow **Conventional Commits** (`feat:`, `fix:`, `chore:`, `test:`, `docs:`, `refactor:`).
+## 5. Git, Versioning, PR & Human Review Workflow
+- **Branching & Squash-Only Merges (MANDATORY):**
+  - Default integration branch is **`develop`**; production branch is **`main`**. Never push directly to `main` or `develop`.
+  - **EVERY merge into `main` and `develop` MUST be SQUASH MERGED** (`gh pr merge --squash --delete-branch`). Never create merge commits or rebase-merges into `main` or `develop`.
+- **Versioning Policy (Primary / Secondary / Tertiary — see `VERSIONING.md`):**
+  - **Primary (`X.0.0`)** via `npm run version:primary`: Merging `develop` → `main` for a new stable release. Resets secondary and tertiary to `0`, **MUST** add a `vX.0.0` entry to `src/data/changelog.ts` (About page), and is auto-tagged `vX.0.0` on `main`.
+  - **Secondary (`0.X.0`)** via `npm run version:secondary`: Resolving a PR on `develop` with features, fixes, user QoL, DB changes, or anything that could crash. Resets tertiary to `0`.
+  - **Tertiary (`0.0.X`)** via `npm run version:tertiary`: Dev QoL, static content/docs, or hotfixes straight into `main` or `develop`.
+  - **Main Tagging:** Every commit on `main` must carry an annotated tag `v<package.json.version>` (automated by `.github/workflows/release-versioning.yml`).
+- **Commits:** Strictly follow **Conventional Commits** (`feat:`, `fix:`, `chore:`, `test:`, `docs:`, `refactor:`) with headers `<= 100` chars.
 - **Small Vertical Slices:** Implement one phase/issue per commit/PR. Never bundle unrelated refactors.
 - **Definition of Done (Required before pushing/opening a PR):**
-  1. `npm run lint` passes with zero warnings.
-  2. `npm run typecheck` (`tsc --noEmit`) passes.
-  3. `npm run test` (Vitest) passes with >= 90% coverage on `src/core/`.
-  4. `npm run test:e2e` (Playwright) passes for affected flows.
-  5. PR description includes: summary of changes, screenshots/notes for UI changes, and any new env vars.
+  1. Version bumped with `npm run version:<primary|secondary|tertiary>` and `npm run version:check` passes.
+  2. `npm run lint` passes with zero warnings.
+  3. `npm run typecheck` (`tsc --noEmit`) passes.
+  4. `npm run test` (Vitest) passes with >= 90% coverage on `src/core/`.
+  5. `npm run test:e2e` (Playwright) passes for affected flows.
+  6. PR description includes: summary of changes, version tier selected, screenshots/notes for UI changes, and any new env vars.
 - **Human Review Gate:** Wait for CI and human review before releasing to production.
 
 ---
