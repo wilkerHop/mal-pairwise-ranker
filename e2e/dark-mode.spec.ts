@@ -200,10 +200,10 @@ test("hovering the expanded spotlight card preserves high-contrast readability i
     });
   }
 
-  // Open expanded spotlight card on Endless Arena (desktop inspect button)
+  // Open expanded spotlight card on Endless Arena (desktop inspect button floats with card)
   const inspectBtn = page.getByTestId("card-left-inspect");
   await expect(inspectBtn).toBeVisible();
-  await inspectBtn.click();
+  await inspectBtn.click({ force: true });
 
   const detailSheet = page.getByTestId("anime-detail-sheet");
   const cardBody = page.getByTestId("spotlight-card-tap-to-pick");
@@ -246,7 +246,7 @@ test("hovering the expanded spotlight card preserves high-contrast readability i
   await toggle.click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
 
-  await inspectBtn.click();
+  await inspectBtn.click({ force: true });
   await expect(cardBody).toBeVisible();
   await cardBody.hover();
   await expect(cardBody).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
