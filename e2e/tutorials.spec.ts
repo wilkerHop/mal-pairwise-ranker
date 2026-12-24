@@ -244,7 +244,8 @@ test.describe("Interactive Guided Tutorials", () => {
     });
     await assertNoHorizontalOverflow(page, "mobile / tutorial overlay step 2");
 
-    // Step 2: Tap card-left to open Spotlight -> close Spotlight -> advances to Step 3!
+    // Step 2: Tap card-left to open Spotlight (after the 260ms post-swipe click debounce) -> close -> advances to Step 3!
+    await page.waitForTimeout(300);
     await page.getByTestId("card-left").click();
     await expect(page.getByTestId("anime-detail-sheet")).toBeVisible();
     await expect(page.getByTestId("tutorial-overlay")).toHaveAttribute(
