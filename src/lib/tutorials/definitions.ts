@@ -292,6 +292,7 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           body: "Customize every comparison card field — Native Japanese Title, Relation Description, MAL Score, Season, Media Type, Source, Episodes, Runtime, Studios, and Genres — and watch the Live Card Preview update instantly!",
           actionPrompt: "Try it: Toggle any Card Display property",
           requiredActions: ["settings:toggle-card-field"],
+          tip: "Practice mode — changes made during this tour won't overwrite your saved settings.",
           targetSelectors: [
             '[data-tutorial-id="settings-card-customization"]',
             '[data-tutorial-id="settings-live-preview"]',
@@ -331,6 +332,7 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
           body: "Toggle Native Japanese Title, Relation Description, MAL Score, Season, Media Type, Source, Episodes, Runtime, Studios, and Genres — watch the Live Card Preview update immediately!",
           actionPrompt: "Try it: Tap any Card Display property toggle",
           requiredActions: ["settings:toggle-card-field"],
+          tip: "Practice mode — changes made during this tour won't overwrite your saved settings.",
           targetSelectors: [
             '[data-tutorial-id="settings-card-customization"]',
             '[data-tutorial-id="settings-live-preview"]',

@@ -38,6 +38,7 @@ import {
 import {
   useUserPreferences,
   type CardDisplayPreferences,
+  type UserPreferences,
 } from "@/hooks/use-user-preferences";
 import { useThemeMode } from "@/hooks/use-theme-mode";
 import { TUTORIAL_DEFINITIONS, type TutorialId } from "@/lib/tutorials";
@@ -162,9 +163,21 @@ export function SettingsView({
   const {
     state: tutorialState,
     hydrated: tutorialsHydrated,
+    activeTutorialId,
+    activeSessionId,
     startTutorial,
     resetTutorialPrompts,
   } = useTutorials();
+
+  const isSettingsTutorialActive = activeTutorialId === "settings-guide";
+  const [tutorialDraft, setTutorialDraft] = useState<{
+    sessionId: number;
+    prefs: UserPreferences;
+  } | null>(null);
+  const displayedPreferences =
+    isSettingsTutorialActive && tutorialDraft?.sessionId === activeSessionId
+      ? tutorialDraft.prefs
+      : preferences;
 
   const [tutorialResetNote, setTutorialResetNote] = useState<string | null>(null);
   const [excludeHentai, setExcludeHentai] = useState(initialExcludeHentai);
@@ -181,7 +194,10 @@ export function SettingsView({
   const [clearStatus, setClearStatus] = useState<string | null>(null);
 
   function handleToggleExcludeHentai() {
-    emitTutorialAction("settings:appearance-or-filter");
+    if (isSettingsTutorialActive) {
+      emitTutorialAction("settings:appearance-or-filter");
+      return;
+    }
     const nextValue = !excludeHentai;
     latestExcludeHentaiRef.current = nextValue;
     // 100% Optimistic toggle — takes effect instantaneously without waiting on network
@@ -301,7 +317,85 @@ export function SettingsView({
     router.refresh();
   }
 
-  const effectivePreviewTier: StrengthComparisonTier = preferences.showStrengthBorder
+  function handleSelectTheme(nextTheme: "light" | "dark") {
+    if (isSettingsTutorialActive) {
+      emitTutorialAction("settings:appearance-or-filter");
+      return;
+    }
+    setTheme(nextTheme);
+  }
+
+  function handleSelectJapaneseTitleMode(mode: "kanji" | "romaji") {
+    if (isSettingsTutorialActive) {
+      setTutorialDraft((prev) => {
+        const base = prev?.sessionId === activeSessionId ? prev.prefs : preferences;
+        return {
+          sessionId: activeSessionId,
+          prefs: { ...base, japaneseTitleMode: mode },
+        };
+      });
+      emitTutorialAction("settings:script-or-border");
+      return;
+    }
+    setJapaneseTitleMode(mode);
+  }
+
+  function handleToggleStrengthBorder() {
+    if (isSettingsTutorialActive) {
+      setTutorialDraft((prev) => {
+        const base = prev?.sessionId === activeSessionId ? prev.prefs : preferences;
+        return {
+          sessionId: activeSessionId,
+          prefs: { ...base, showStrengthBorder: !base.showStrengthBorder },
+        };
+      });
+      emitTutorialAction("settings:script-or-border");
+      return;
+    }
+    setShowStrengthBorder(!preferences.showStrengthBorder);
+  }
+
+  function handlePreviewStrengthTier(tier: StrengthComparisonTier) {
+    if (isSettingsTutorialActive) {
+      setTutorialDraft((prev) => {
+        const base = prev?.sessionId === activeSessionId ? prev.prefs : preferences;
+        return {
+          sessionId: activeSessionId,
+          prefs: { ...base, showStrengthBorder: true },
+        };
+      });
+      setPreviewTier(tier);
+      emitTutorialAction("settings:script-or-border");
+      return;
+    }
+    if (!preferences.showStrengthBorder) {
+      setShowStrengthBorder(true);
+    }
+    setPreviewTier(tier);
+  }
+
+  function handleToggleCardField(field: keyof CardDisplayPreferences) {
+    if (isSettingsTutorialActive) {
+      setTutorialDraft((prev) => {
+        const base = prev?.sessionId === activeSessionId ? prev.prefs : preferences;
+        return {
+          sessionId: activeSessionId,
+          prefs: {
+            ...base,
+            cardFields: {
+              ...base.cardFields,
+              [field]: !base.cardFields[field],
+            },
+          },
+        };
+      });
+      emitTutorialAction("settings:toggle-card-field");
+      return;
+    }
+    setCardField(field, !preferences.cardFields[field]);
+  }
+
+  const effectivePreviewTier: StrengthComparisonTier = displayedPreferences.showStrengthBorder
     ? previewTier
     : "prism-left";
 
@@ -388,10 +482,7 @@ export function SettingsView({
         <CardContent className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => {
-              setTheme("light");
-              emitTutorialAction("settings:appearance-or-filter");
-            }}
+            onClick={() => handleSelectTheme("light")}
             data-testid="settings-theme-light"
             className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
               theme === "light" ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
@@ -405,10 +496,7 @@ export function SettingsView({
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTheme("dark");
-              emitTutorialAction("settings:appearance-or-filter");
-            }}
+            onClick={() => handleSelectTheme("dark")}
             data-testid="settings-theme-dark"
             className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
               theme === "dark" ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
@@ -480,13 +568,10 @@ export function SettingsView({
           <CardContent className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => {
-                setJapaneseTitleMode("kanji");
-                emitTutorialAction("settings:script-or-border");
-              }}
+              onClick={() => handleSelectJapaneseTitleMode("kanji")}
               data-testid="settings-jp-kanji"
               className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
-                preferences.japaneseTitleMode === "kanji"
+                displayedPreferences.japaneseTitleMode === "kanji"
                   ? "bg-[#FFE600] text-black"
                   : "bg-[#F4F0EA] text-black hover:bg-white"
               }`}
@@ -496,13 +581,10 @@ export function SettingsView({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setJapaneseTitleMode("romaji");
-                emitTutorialAction("settings:script-or-border");
-              }}
+              onClick={() => handleSelectJapaneseTitleMode("romaji")}
               data-testid="settings-jp-romaji"
               className={`zine-press rounded-[2px] border-2 border-black p-3 text-left shadow-[3px_3px_0px_#000000] cursor-pointer ${
-                preferences.japaneseTitleMode === "romaji"
+                displayedPreferences.japaneseTitleMode === "romaji"
                   ? "bg-[#FFE600] text-black"
                   : "bg-[#F4F0EA] text-black hover:bg-white"
               }`}
@@ -530,21 +612,18 @@ export function SettingsView({
           <button
             type="button"
             role="switch"
-            aria-checked={preferences.showStrengthBorder}
+            aria-checked={displayedPreferences.showStrengthBorder}
             data-testid="settings-strength-border-toggle"
-            onClick={() => {
-              setShowStrengthBorder(!preferences.showStrengthBorder);
-              emitTutorialAction("settings:script-or-border");
-            }}
+            onClick={handleToggleStrengthBorder}
             className={`zine-press flex w-full items-center justify-between gap-2 rounded-[2px] border-2 border-black px-3 py-3 text-left font-mono text-xs font-bold uppercase shadow-[3px_3px_0px_#000000] cursor-pointer sm:px-4 ${
-              preferences.showStrengthBorder ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
+              displayedPreferences.showStrengthBorder ? "bg-[#FFE600] text-black" : "bg-[#F4F0EA] text-black"
             }`}
           >
             <span className="min-w-0 leading-snug">
               Encode relative card strength with unique zine borders
             </span>
-            <Badge variant={preferences.showStrengthBorder ? "success" : "outline"}>
-              {preferences.showStrengthBorder ? "ON" : "OFF"}
+            <Badge variant={displayedPreferences.showStrengthBorder ? "success" : "outline"}>
+              {displayedPreferences.showStrengthBorder ? "ON" : "OFF"}
             </Badge>
           </button>
 
@@ -560,13 +639,7 @@ export function SettingsView({
                   <button
                     key={tier}
                     type="button"
-                    onClick={() => {
-                      if (!preferences.showStrengthBorder) {
-                        setShowStrengthBorder(true);
-                      }
-                      setPreviewTier(tier);
-                      emitTutorialAction("settings:script-or-border");
-                    }}
+                    onClick={() => handlePreviewStrengthTier(tier)}
                     className={`${meta.frameClass} zine-press rounded-[2px] p-[4px] text-left cursor-pointer ${
                       isSelected ? "ring-2 ring-black ring-offset-2 ring-offset-white" : ""
                     }`}
@@ -599,7 +672,17 @@ export function SettingsView({
               Toggle which metadata fields appear on anime comparison cards.
             </CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={resetPreferences}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (isSettingsTutorialActive) {
+                setTutorialDraft(null);
+                return;
+              }
+              resetPreferences();
+            }}
+          >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Defaults
           </Button>
@@ -607,7 +690,7 @@ export function SettingsView({
         <CardContent className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-2 lg:col-span-7">
             {CARD_PROPERTY_TOGGLES.map(({ key, label, description }) => {
-              const checked = preferences.cardFields[key];
+              const checked = displayedPreferences.cardFields[key];
               return (
                 <button
                   key={key}
@@ -615,10 +698,7 @@ export function SettingsView({
                   role="checkbox"
                   aria-checked={checked}
                   data-testid={`settings-field-${key}`}
-                  onClick={() => {
-                    setCardField(key, !checked);
-                    emitTutorialAction("settings:toggle-card-field");
-                  }}
+                  onClick={() => handleToggleCardField(key)}
                   className="flex w-full items-center justify-between gap-3 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-3.5 py-2.5 text-left transition-colors hover:bg-[#FFE600]/40 cursor-pointer"
                 >
                   <div>
@@ -647,8 +727,8 @@ export function SettingsView({
                 anime={SAMPLE_PREVIEW_ANIME}
                 side="left"
                 disabled={false}
-                japaneseTitleMode={preferences.japaneseTitleMode}
-                displayFields={preferences.cardFields}
+                japaneseTitleMode={displayedPreferences.japaneseTitleMode}
+                displayFields={displayedPreferences.cardFields}
                 strengthTier={effectivePreviewTier}
                 floatAnimation={false}
                 onSelect={() => {}}

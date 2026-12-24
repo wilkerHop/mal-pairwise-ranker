@@ -30,6 +30,7 @@ const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 interface ActiveTutorialSnapshot {
   tutorialId: TutorialId | null;
   stepIndex: number;
+  sessionId: number;
   awaitingClose: boolean;
   completedToastTitle: string | null;
 }
@@ -38,6 +39,7 @@ const DEFAULT_STATE: TutorialStorageState = createDefaultTutorialState();
 const EMPTY_ACTIVE_SNAPSHOT: ActiveTutorialSnapshot = {
   tutorialId: null,
   stepIndex: 0,
+  sessionId: 0,
   awaitingClose: false,
   completedToastTitle: null,
 };
@@ -153,6 +155,7 @@ function completeAndFinishActiveTutorial(tutorialId: TutorialId): void {
   activeSnapshot = {
     tutorialId: null,
     stepIndex: 0,
+    sessionId: activeSnapshot.sessionId,
     awaitingClose: false,
     completedToastTitle: title,
   };
@@ -180,6 +183,7 @@ function advanceActiveStep(): void {
   activeSnapshot = {
     tutorialId: currentId,
     stepIndex: activeSnapshot.stepIndex + 1,
+    sessionId: activeSnapshot.sessionId,
     awaitingClose: false,
     completedToastTitle: null,
   };
@@ -194,6 +198,7 @@ export function launchTutorial(id: TutorialId): void {
   activeSnapshot = {
     tutorialId: id,
     stepIndex: 0,
+    sessionId: activeSnapshot.sessionId + 1,
     awaitingClose: false,
     completedToastTitle: null,
   };
@@ -407,6 +412,7 @@ export function useTutorials() {
     activeSnapshot = {
       tutorialId: currentId,
       stepIndex: activeSnapshot.stepIndex - 1,
+      sessionId: activeSnapshot.sessionId,
       awaitingClose: false,
       completedToastTitle: null,
     };
@@ -433,6 +439,7 @@ export function useTutorials() {
     viewport,
     activeTutorialId: active.tutorialId,
     activeStepIndex: active.stepIndex,
+    activeSessionId: active.sessionId,
     awaitingClose: active.awaitingClose,
     completedToastTitle: active.completedToastTitle,
     startTutorial,

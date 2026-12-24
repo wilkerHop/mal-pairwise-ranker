@@ -157,6 +157,17 @@ test.describe("Interactive Guided Tutorials", () => {
     await expect(page.getByTestId("tutorial-status-settings-guide")).toHaveText("Completed");
     await expect(page.getByTestId("start-tutorial-settings-guide")).toContainText("Replay");
 
+    // Verify none of the Settings tutorial interactions mutated the user's real saved settings!
+    await expect(page.getByTestId("settings-field-showMalScore")).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await expect(page.getByTestId("settings-strength-border-toggle")).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+
     // 3. Launch endless-mode from Settings Hub -> navigates to "/" and auto-starts endless-mode!
     await page.getByTestId("start-tutorial-endless-mode").click();
     await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
