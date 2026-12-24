@@ -171,8 +171,8 @@ export function SettingsView({
     setExcludeHentai(nextValue);
     setFilterStatus(
       nextValue
-        ? "Hentai (Rx) entries excluded across your collections."
-        : "Hentai (Rx) entries restored across your collections."
+        ? "Hentai (Rx) & Erotica entries excluded across your collections."
+        : "Hentai (Rx) & Erotica entries restored across your collections."
     );
 
     void fetch("/api/user/preferences", {
@@ -187,13 +187,13 @@ export function SettingsView({
           error?: string;
         };
         if (!res.ok) {
-          throw new Error(data.error ?? "Could not update Hentai filter preference.");
+          throw new Error(data.error ?? "Could not update Content Filter preference.");
         }
         if (latestExcludeHentaiRef.current === nextValue && data.refreshedCollections != null) {
           setFilterStatus(
             nextValue
-              ? `Hentai (Rx) entries excluded across ${data.refreshedCollections} collections.`
-              : `Hentai (Rx) entries restored across ${data.refreshedCollections} collections.`
+              ? `Hentai (Rx) & Erotica entries excluded across ${data.refreshedCollections} collections.`
+              : `Hentai (Rx) & Erotica entries restored across ${data.refreshedCollections} collections.`
           );
         }
       })
@@ -390,8 +390,8 @@ export function SettingsView({
               Content Filter
             </CardTitle>
             <CardDescription>
-              Hide Hentai (Rx / Hentai genre) entries from sorting queues, Endless Mode,
-              collections, and Global Rankings.
+              Hide Hentai (Rx / Hentai genre) &amp; Erotica entries from sorting queues, Endless
+              Mode, collections, and Global Rankings.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -405,7 +405,7 @@ export function SettingsView({
                 excludeHentai ? "bg-[#A3E635] text-black" : "bg-[#F4F0EA] text-black"
               }`}
             >
-              <span className="min-w-0 leading-snug">Exclude Hentai (Rx) entries</span>
+              <span className="min-w-0 leading-snug">Exclude Hentai (Rx) &amp; Erotica entries</span>
               <Badge variant={excludeHentai ? "default" : "outline"}>
                 {excludeHentai ? "ON" : "OFF"}
               </Badge>

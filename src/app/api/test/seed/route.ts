@@ -15,6 +15,7 @@ import { db } from "@/server/db";
 const seedRequestSchema = z.object({
   malUserId: z.number().int().positive().default(999001),
   malUsername: z.string().min(1).default("e2e_otaku"),
+  excludeHentai: z.boolean().default(true),
   includeExtended: z.boolean().default(false),
   createBasicCollections: z.boolean().default(false),
   seedManyTiers: z.boolean().default(false),
@@ -181,6 +182,25 @@ const EXTENDED_SAMPLE_ANIME = [
     source: "original",
     rating: "rx",
   },
+  {
+    malAnimeId: 999889,
+    titleMain: "Sample Erotica Entry",
+    titleEn: "Sample Erotica Entry For Filter Test",
+    titleJa: "サンプルエロティカエントリー",
+    posterUrl: null,
+    season: "Summer",
+    seasonYear: 2021,
+    studios: ["Test Studio"],
+    genres: ["Erotica", "Romance"],
+    malScore: 7,
+    malStatus: "completed",
+    meanScore: 6.4,
+    numEpisodes: 12,
+    averageEpisodeDuration: 1440,
+    mediaType: "tv",
+    source: "manga",
+    rating: "r+",
+  },
 ] as const;
 
 export async function POST(request: NextRequest) {
@@ -206,6 +226,7 @@ export async function POST(request: NextRequest) {
   const {
     malUserId,
     malUsername,
+    excludeHentai,
     includeExtended,
     createBasicCollections,
     seedManyTiers,
@@ -218,12 +239,12 @@ export async function POST(request: NextRequest) {
     create: {
       malUserId,
       malUsername,
-      excludeHentai: false,
+      excludeHentai,
       lastSyncedAt: now,
     },
     update: {
       malUsername,
-      excludeHentai: false,
+      excludeHentai,
       lastSyncedAt: now,
     },
   });

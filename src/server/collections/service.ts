@@ -370,7 +370,7 @@ async function getUserExcludeHentai(
     where: { id: userId },
     select: { excludeHentai: true },
   });
-  return user?.excludeHentai ?? false;
+  return user?.excludeHentai ?? true;
 }
 
 interface RawSessionHistoryRow {
@@ -1277,7 +1277,7 @@ export async function refreshCollectionMembership(
     });
     const matching = await tx.animeEntry.findMany({
       where: buildAnimeEntryWhereClause(userId, filters, {
-        excludeHentai: userPref?.excludeHentai ?? false,
+        excludeHentai: userPref?.excludeHentai ?? true,
       }),
       orderBy: [{ malScore: "desc" }, { titleEn: "asc" }],
       select: ANIME_METADATA_SELECT,

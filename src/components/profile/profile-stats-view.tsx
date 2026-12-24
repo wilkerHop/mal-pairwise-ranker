@@ -155,7 +155,7 @@ export function ProfileStatsView({
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{stats.persona.title}</span>
                 </span>
-                {excludeHentai ? <Badge variant="outline">Hentai Filtered</Badge> : null}
+                {excludeHentai ? <Badge variant="outline">Hentai &amp; Erotica Filtered</Badge> : null}
               </div>
               <p className="max-w-xl break-words text-xs font-medium text-[#3F3F46] sm:text-sm">
                 {stats.persona.tagline}

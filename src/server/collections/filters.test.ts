@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADULT_FILTERED_GENRES,
   buildAnimeEntryWhereClause,
+  buildExcludeHentaiWhereClause,
   collectionCreateFiltersSchema,
   formatFilterBadges,
   generateCollectionName,
   isBasicRatingFilters,
+  isFilteredAdultEntry,
   isHentaiEntry,
   matchesCollectionFilters,
   parseCollectionFilters,
@@ -163,7 +166,10 @@ describe("collection filter engine", () => {
     expect(collectionCreateFiltersSchema.safeParse({ scores: [7, 8] }).success).toBe(false);
   });
 
-  it("identifies and excludes Hentai entries when excludeHentai is enabled", () => {
+  it("identifies and excludes Hentai (Rx) and Erotica entries when excludeHentai is enabled", () => {
+    expect(ADULT_FILTERED_GENRES).toEqual(["Hentai", "Erotica"]);
+    expect(isFilteredAdultEntry).toBe(isHentaiEntry);
+
     const rxEntry: FilterableAnimeEntry = {
       titleMain: "Rx Sample",
       titleEn: "Rx Sample",
@@ -175,13 +181,46 @@ describe("collection filter engine", () => {
       seasonYear: null,
       rating: "rx",
     };
-    const genreEntry: FilterableAnimeEntry = {
-      titleMain: "Genre Sample",
-      titleEn: "Genre Sample",
+    const rxUpperSpacedEntry: FilterableAnimeEntry = {
+      titleMain: "RX Upper",
+      titleEn: "RX Upper",
+      titleJa: "サンプルRX",
+      malScore: 7,
+      studios: [],
+      genres: [],
+      season: null,
+      seasonYear: null,
+      rating: " RX ",
+    };
+    const hentaiGenreEntry: FilterableAnimeEntry = {
+      titleMain: "Hentai Genre Sample",
+      titleEn: "Hentai Genre Sample",
       titleJa: "サンプル2",
       malScore: 7,
       studios: [],
       genres: ["Hentai"],
+      season: null,
+      seasonYear: null,
+      rating: null,
+    };
+    const eroticaGenreEntry: FilterableAnimeEntry = {
+      titleMain: "Erotica Genre Sample",
+      titleEn: "Erotica Genre Sample",
+      titleJa: "サンプル3",
+      malScore: 7,
+      studios: [],
+      genres: ["Erotica", "Romance"],
+      season: null,
+      seasonYear: null,
+      rating: "r+",
+    };
+    const eroticaLowercaseEntry: FilterableAnimeEntry = {
+      titleMain: "Lowercase Erotica Sample",
+      titleEn: "Lowercase Erotica Sample",
+      titleJa: "サンプル4",
+      malScore: 7,
+      studios: [],
+      genres: [" erotica "],
       season: null,
       seasonYear: null,
       rating: null,
@@ -197,22 +236,64 @@ describe("collection filter engine", () => {
       seasonYear: null,
       rating: null,
     };
+    const safeRPlusEntry: FilterableAnimeEntry = {
+      titleMain: "Safe R+ Action",
+      titleEn: "Safe R+ Action",
+      titleJa: "セーフR+",
+      malScore: 7,
+      studios: [],
+      genres: ["Action", "Romance"],
+      season: null,
+      seasonYear: null,
+      rating: "r+",
+    };
 
     expect(isHentaiEntry(rxEntry)).toBe(true);
-    expect(isHentaiEntry(genreEntry)).toBe(true);
+    expect(isHentaiEntry(rxUpperSpacedEntry)).toBe(true);
+    expect(isHentaiEntry(hentaiGenreEntry)).toBe(true);
+    expect(isHentaiEntry(eroticaGenreEntry)).toBe(true);
+    expect(isFilteredAdultEntry(eroticaLowercaseEntry)).toBe(true);
     expect(isHentaiEntry(safeNullRatingEntry)).toBe(false);
+    expect(isFilteredAdultEntry(safeRPlusEntry)).toBe(false);
 
     const filters = parseCollectionFilters({ scores: [7] });
     expect(matchesCollectionFilters(rxEntry, filters, { excludeHentai: false })).toBe(true);
+    expect(matchesCollectionFilters(eroticaGenreEntry, filters, { excludeHentai: false })).toBe(
+      true
+    );
     expect(matchesCollectionFilters(rxEntry, filters, { excludeHentai: true })).toBe(false);
-    expect(matchesCollectionFilters(genreEntry, filters, { excludeHentai: true })).toBe(false);
+    expect(matchesCollectionFilters(hentaiGenreEntry, filters, { excludeHentai: true })).toBe(
+      false
+    );
+    expect(matchesCollectionFilters(eroticaGenreEntry, filters, { excludeHentai: true })).toBe(
+      false
+    );
+    expect(matchesCollectionFilters(eroticaLowercaseEntry, filters, { excludeHentai: true })).toBe(
+      false
+    );
     expect(matchesCollectionFilters(safeNullRatingEntry, filters, { excludeHentai: true })).toBe(
       true
     );
+    expect(matchesCollectionFilters(safeRPlusEntry, filters, { excludeHentai: true })).toBe(true);
+
+    const excludeClause = buildExcludeHentaiWhereClause();
+    expect(excludeClause).toEqual({
+      AND: [
+        {
+          OR: [
+            { rating: null },
+            { NOT: { rating: { equals: "rx", mode: "insensitive" } } },
+          ],
+        },
+        { NOT: { genres: { has: "Hentai" } } },
+        { NOT: { genres: { has: "Erotica" } } },
+      ],
+    });
 
     const where = buildAnimeEntryWhereClause("user_1", filters, { excludeHentai: true });
     expect(JSON.stringify(where)).toContain('"rating":null');
     expect(JSON.stringify(where)).toContain('"Hentai"');
+    expect(JSON.stringify(where)).toContain('"Erotica"');
   });
 
   it("distinguishes protected basic 'Rated N' collections from custom filtered collections", () => {
