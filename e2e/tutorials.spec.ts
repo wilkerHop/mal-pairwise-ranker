@@ -235,6 +235,13 @@ test.describe("Interactive Guided Tutorials", () => {
     const cy = arenaBox.y + arenaBox.height / 2;
     await performArenaSwipe(page, cx - 60, cy, cx + 70, cy);
     await expect(page.getByTestId("tutorial-step-title")).toContainText(/Tap a Card for Details/i);
+    // Wait for the 160ms swipe stage snap-back transition to finish before measuring bounding boxes
+    await page.waitForFunction(() => {
+      const stage = document.querySelector('[data-tutorial-id="arena-cards-stage"]');
+      if (!stage) return true;
+      const transform = window.getComputedStyle(stage).transform;
+      return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)";
+    });
     await assertNoHorizontalOverflow(page, "mobile / tutorial overlay step 2");
 
     // Step 2: Tap card-left to open Spotlight -> close Spotlight -> advances to Step 3!
