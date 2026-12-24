@@ -14,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import { emitTutorialAction } from "@/hooks/use-tutorials";
+import { NavbarVersionBadge } from "./navbar-version-badge";
 import { ThemeToggleButton } from "./theme-toggle-button";
 
 export interface NavbarUser {
@@ -43,17 +44,20 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
       {/* Top Bar: Minimal bar on mobile, full nav on desktop */}
       <header className="sticky top-0 z-30 border-b-[3px] border-black bg-white">
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6 md:h-14">
-          <Link
-            href="/"
-            className="flex shrink-0 items-center gap-2 text-black transition-transform duration-100 hover:-translate-x-[1px] hover:-translate-y-[1px]"
-          >
-            <span className="flex h-7 w-7 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000] md:h-8 md:w-8">
-              <Swords className="h-3.5 w-3.5 md:h-4 md:w-4" />
-            </span>
-            <span className="font-display text-xs uppercase tracking-tight text-black md:text-sm">
-              MAL Ranker
-            </span>
-          </Link>
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link
+              href="/"
+              className="flex shrink-0 items-center gap-2 text-black transition-transform duration-100 hover:-translate-x-[1px] hover:-translate-y-[1px]"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000] md:h-8 md:w-8">
+                <Swords className="h-3.5 w-3.5 md:h-4 md:w-4" />
+              </span>
+              <span className="font-display whitespace-nowrap text-xs uppercase tracking-tight text-black md:text-sm">
+                MAL Ranker
+              </span>
+            </Link>
+            <NavbarVersionBadge />
+          </div>
 
           {/* Desktop Navigation */}
           <nav className="hidden items-center gap-1 md:flex lg:gap-1.5" aria-label="Primary navigation">

@@ -7,6 +7,7 @@ import {
   type DevPreviewUserOption,
 } from "@/components/auth/dev-preview-switch";
 import { AppNavbar } from "@/components/layout/app-navbar";
+import { NavbarVersionBadge } from "@/components/layout/navbar-version-badge";
 import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { ThemeToggleButton } from "@/components/layout/theme-toggle-button";
 import { EndlessArena } from "@/components/sorting/endless-arena";
@@ -100,14 +101,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col justify-between px-4 py-8 sm:px-6 sm:py-12">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border-[3px] border-black bg-white px-4 py-3 shadow-[6px_6px_0px_#000000]">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[3px_3px_0px_#000000]">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border-2 border-black bg-[#FFE600] text-black shadow-[3px_3px_0px_#000000]">
             <Swords className="h-5 w-5" />
           </div>
-          <div>
-            <p className="font-display text-sm uppercase tracking-tight text-black">
-              MAL Pairwise Ranker
-            </p>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <p className="font-display text-sm uppercase tracking-tight text-black">
+                MAL Pairwise Ranker
+              </p>
+              <NavbarVersionBadge />
+            </div>
             <p className="font-mono text-[11px] font-bold uppercase text-[#3F3F46]">
               Exhaustive Head-to-Head Anime Zine
             </p>
