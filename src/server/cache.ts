@@ -176,3 +176,12 @@ export function invalidateCollectionCache(userId: string, collectionId: string):
 export function invalidatePublicProfileCache(username: string): void {
   safeRevalidateTag(publicProfileCacheTag(username));
 }
+
+/**
+ * Advances local tag version epochs without invoking Next.js `revalidateTag()`.
+ * Safe to call during Server Component render (e.g., 24h auto-refresh on `/profile`).
+ */
+export function bumpProfileCacheVersionInMemory(userId: string, username: string): void {
+  bumpTagVersion(userCacheTag(userId));
+  bumpTagVersion(publicProfileCacheTag(username));
+}

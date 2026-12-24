@@ -146,9 +146,10 @@ test.describe("Static shareable profile, timid share button, curated cards & ref
       await expect(anonPage.getByTestId("share-text-preview")).toContainText("e2e_share_showcase");
       await anonPage.getByTestId("share-modal-close").click();
 
-      // Unknown username returns 404 cleanly
-      const missingRes = await anonPage.goto("/u/nonexistent_ranker_999999");
-      expect(missingRes?.status()).toBe(404);
+      // Unknown username renders the dedicated Profile Not Found state cleanly
+      await anonPage.goto("/u/nonexistent_ranker_999999");
+      await expect(anonPage.getByTestId("public-profile-not-found")).toBeVisible();
+      await expect(anonPage.getByTestId("public-profile-page")).toHaveCount(0);
     } finally {
       await anonContext.close();
     }
@@ -187,7 +188,7 @@ test.describe("Static shareable profile, timid share button, curated cards & ref
     await page.getByTestId("share-modal-close").click();
 
     // Switch to Dark Mode and re-verify zero overflow on /profile & modal
-    await page.getByTestId("theme-toggle-button").click();
+    await page.getByTestId("theme-toggle").click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await assertNoHorizontalOverflow(page, "mobile 360x800 /profile (dark)");
 

@@ -11,6 +11,7 @@ import {
   type ShareCardKind,
 } from "@/core/sorting";
 import {
+  bumpProfileCacheVersionInMemory,
   cachedQuery,
   invalidatePublicProfileCache,
   invalidateUserCache,
@@ -134,6 +135,7 @@ async function recomputeAndPersistSnapshot(params: {
     statsUpdatedAt: Date;
   } | null;
   now: Date;
+  allowRevalidateTag: boolean;
 }): Promise<{
   stats: ProfileStatsSummary;
   statsHash: string;
@@ -172,8 +174,12 @@ async function recomputeAndPersistSnapshot(params: {
       },
     });
 
-    invalidateUserCache(params.userId);
-    invalidatePublicProfileCache(params.username);
+    if (params.allowRevalidateTag) {
+      invalidateUserCache(params.userId);
+      invalidatePublicProfileCache(params.username);
+    } else {
+      bumpProfileCacheVersionInMemory(params.userId, params.username);
+    }
 
     return {
       stats: nextStats,
@@ -195,7 +201,11 @@ async function recomputeAndPersistSnapshot(params: {
     },
   });
 
-  invalidatePublicProfileCache(params.username);
+  if (params.allowRevalidateTag) {
+    invalidatePublicProfileCache(params.username);
+  } else {
+    bumpProfileCacheVersionInMemory(params.userId, params.username);
+  }
 
   return {
     stats: previousStats,
@@ -246,6 +256,7 @@ export async function getOrAutoRefreshProfileSnapshot(
       excludeHentai: user.excludeHentai,
       existing,
       now,
+      allowRevalidateTag: false,
     });
 
     return {
@@ -326,6 +337,7 @@ export async function refreshUserProfileSnapshotManual(
     excludeHentai: user.excludeHentai,
     existing: user.profileSnapshot,
     now,
+    allowRevalidateTag: true,
   });
 
   return {
