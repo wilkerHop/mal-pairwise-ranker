@@ -112,9 +112,69 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .zine-card-float-left,
-  .zine-card-float-right {
+  .zine-card-float-right,
+  .zine-prompt-quirky-plate,
+  .zine-prompt-quirky-icon,
+  .zine-spotlight-pulse {
     animation: none;
   }
+}
+
+/* Quirky Neo-Brutalist floating tutorial prompt animations
+   (applied to decorative layers so clickable buttons stay rock-solid stable) */
+@keyframes zine-prompt-plate-wobble {
+  0%,
+  100% {
+    transform: translate3d(3px, 3px, 0) rotate(-0.9deg);
+  }
+  33% {
+    transform: translate3d(5px, 1px, 0) rotate(0.9deg);
+  }
+  66% {
+    transform: translate3d(2px, 5px, 0) rotate(-0.4deg);
+  }
+}
+
+@keyframes zine-prompt-icon-hop {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-7deg);
+  }
+  25% {
+    transform: translate3d(0, -3px, 0) rotate(9deg) scale(1.08);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) rotate(-4deg) scale(1);
+  }
+  75% {
+    transform: translate3d(0, -2px, 0) rotate(6deg) scale(1.04);
+  }
+}
+
+@keyframes zine-spotlight-ring-pulse {
+  0%,
+  100% {
+    outline: 3px solid #FFE600;
+    outline-offset: 0px;
+  }
+  50% {
+    outline: 3px solid #00F0FF;
+    outline-offset: 3px;
+  }
+}
+
+.zine-prompt-quirky-plate {
+  animation: zine-prompt-plate-wobble 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.zine-prompt-quirky-icon {
+  animation: zine-prompt-icon-hop 2.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+.zine-spotlight-pulse {
+  animation: zine-spotlight-ring-pulse 1.5s ease-in-out infinite;
 }
 
 /* ============================================================================

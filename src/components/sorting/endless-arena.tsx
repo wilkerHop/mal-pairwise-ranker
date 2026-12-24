@@ -52,6 +52,8 @@ import {
 import { AnimeDetailSheet } from "./anime-detail-sheet";
 import { ArenaPromptBanner } from "./arena-prompt-banner";
 import { useArenaSwipe } from "./use-arena-swipe";
+import { RouteTutorialController } from "@/components/tutorials/route-tutorial-controller";
+import { emitTutorialAction } from "@/hooks/use-tutorials";
 
 interface EndlessArenaProps {
   initialData: EndlessSortingDataDTO;
@@ -397,6 +399,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
       setUndoStack(nextUndo);
 
       enqueueOperation(colId, { type: "pick", winnerAnimeEntryId, timestamp });
+      emitTutorialAction("ranking:pick");
     },
     [activeCollection, enqueueOperation]
   );
@@ -413,6 +416,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     setSessionsById(nextMap);
     setFocusedEntry(null);
     enqueueOperation(colId, { type: "skip" });
+    emitTutorialAction("ranking:skip");
   }, [activeCollection, enqueueOperation]);
 
   const handleUndo = useCallback(() => {
@@ -433,6 +437,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
     setUndoStack(nextUndo);
 
     enqueueOperation(targetColId, { type: "undo" });
+    emitTutorialAction("ranking:undo");
   }, [enqueueOperation]);
 
   const canUndo = undoStack.length > 0;
@@ -543,13 +548,20 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
         {/* Top Rate-Lock + Progress Panel */}
         <section
           aria-label="Sorting mode and rate lock"
+          data-tutorial-id="endless-mode-strip"
           className="w-full min-w-0 max-w-full shrink-0 space-y-1.5 overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-2 shadow-[4px_4px_0px_#000000] md:space-y-2 md:p-4 md:shadow-[6px_6px_0px_#000000]"
         >
         <div className="flex min-w-0 max-w-full items-center gap-1.5">
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+          <div
+            data-tutorial-id="endless-lock-pills"
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+          >
             <button
               type="button"
-              onClick={() => setLockedCollectionId(null)}
+              onClick={() => {
+                setLockedCollectionId(null);
+                emitTutorialAction("endless:unlock-all");
+              }}
               data-testid="mode-endless-button"
               className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black px-2 py-1 font-mono text-[10px] font-bold uppercase cursor-pointer md:px-2.5 md:text-[11px] ${
                 lockedCollectionId === null
@@ -573,9 +585,11 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                   key={col.id}
                   type="button"
                   data-testid={`lock-collection-${col.id}`}
-                  onClick={() =>
-                    setLockedCollectionId((prev) => (prev === col.id ? null : col.id))
-                  }
+                  onClick={() => {
+                    const unlocking = lockedCollectionId === col.id;
+                    setLockedCollectionId(unlocking ? null : col.id);
+                    emitTutorialAction(unlocking ? "endless:unlock-all" : "endless:lock-list");
+                  }}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border-2 border-black px-2 py-1 font-mono text-[10px] font-bold uppercase cursor-pointer md:text-[11px] ${
                     isLocked
                       ? "bg-[#FF2E93] text-white shadow-[2px_2px_0px_#000000]"
@@ -651,9 +665,13 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                 </span>
               </div>
 
-              <div className="hidden items-center gap-3 md:flex">
+              <div
+                data-tutorial-id="endless-collection-links"
+                className="hidden items-center gap-3 md:flex"
+              >
                 <Link
                   href={`/collections/${activeCollection.id}/constellation`}
+                  onClick={() => emitTutorialAction("endless:open-link")}
                   className="inline-flex items-center gap-1 hover:underline"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -661,6 +679,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                 </Link>
                 <Link
                   href={`/collections/${activeCollection.id}`}
+                  onClick={() => emitTutorialAction("endless:open-link")}
                   className="inline-flex items-center gap-1 hover:underline"
                 >
                   <ListOrdered className="h-3.5 w-3.5" />
@@ -742,6 +761,7 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
             </AnimatePresence>
 
             <div
+              data-tutorial-id="arena-cards-stage"
               style={{
                 transform: `translate3d(${stageTranslateX}px, ${stageTranslateY}px, 0)`,
                 transition: swipeState.active ? "none" : "transform 160ms ease-out",
@@ -761,7 +781,10 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                   isFocused={focusedEntry?.anime.id === currentPair.left.id}
                   shouldSuppressClick={wasRecentSwipe}
                   onSelect={handleSelectWinner}
-                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                  onInspect={(anime, side) => {
+                    setFocusedEntry({ anime, side });
+                    emitTutorialAction("ranking:inspect-open");
+                  }}
                 />
               </div>
 
@@ -787,7 +810,10 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
                   isFocused={focusedEntry?.anime.id === currentPair.right.id}
                   shouldSuppressClick={wasRecentSwipe}
                   onSelect={handleSelectWinner}
-                  onInspect={(anime, side) => setFocusedEntry({ anime, side })}
+                  onInspect={(anime, side) => {
+                    setFocusedEntry({ anime, side });
+                    emitTutorialAction("ranking:inspect-open");
+                  }}
                 />
               </div>
             </div>
@@ -908,9 +934,14 @@ export function EndlessArena({ initialData }: EndlessArenaProps) {
         side={focusedEntry?.side ?? null}
         japaneseTitleMode={preferences.japaneseTitleMode}
         showRelation={preferences.cardFields.showRelation}
-        onClose={() => setFocusedEntry(null)}
+        onClose={() => {
+          setFocusedEntry(null);
+          emitTutorialAction("ranking:inspect-close");
+        }}
         onPickWinner={handleSelectWinner}
       />
+
+      <RouteTutorialController route="endless" />
     </>
   );
 }
