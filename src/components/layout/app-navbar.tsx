@@ -122,20 +122,6 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
           {/* Mobile About Pill + Theme Toggle + Discrete MAL user profile avatar */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
-              href="/constellation"
-              aria-label="Graph"
-              aria-current={constellationActive ? "page" : undefined}
-              data-testid="nav-constellation-link"
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 lg:px-3 ${
-                constellationActive
-                  ? "border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
-                  : "border-transparent text-black hover:border-black hover:bg-[#00F0FF]"
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span>Graph</span>
-            </Link>
-            <Link
               href="/about"
               aria-label="About"
               title="About MAL Pairwise Ranker"
