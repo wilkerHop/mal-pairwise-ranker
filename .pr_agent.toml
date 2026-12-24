@@ -1,0 +1,15 @@
+[config]
+model = "gemini/gemini-3.5-flash-lite"
+fallback_models = []
+ignore_pr_target_branches = ["^(?!main$).*"]
+
+[pr_reviewer]
+extra_instructions = """
+This is a Next.js 16 (App Router) + React 19 + strict TypeScript 5.8 + Tailwind CSS v4 (Radix UI / Framer Motion) + Prisma 6 (PostgreSQL/Supabase) + Zod v4 web app tested with Vitest and Playwright.
+Focus reviews concisely on:
+- Strict TypeScript safety (no `any`, no `@ts-ignore`, safe indexed access under `noUncheckedIndexedAccess`).
+- Architecture boundaries: `src/core/` must remain pure TypeScript with zero React, Next.js, or Prisma imports and >= 90% Vitest coverage.
+- Collection isolation & data integrity: pairwise sorting in one collection must never mutate rankings in another; validate external MAL API payloads and route inputs with Zod.
+- Security & performance: never leak MAL OAuth tokens/secrets (AES-256-GCM encrypted at rest, HTTP-only SameSite=Lax cookies), avoid N+1 Prisma queries or serverless timeouts, and avoid `window.location.assign` in client code.
+- UI/UX: verify Neo-Brutalist Light and Dark Mode (`html.dark`) readability and zero horizontal overflow on mobile (`360x800`).
+"""
