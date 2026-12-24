@@ -48,11 +48,13 @@ async function assertAboutCoreSectionsVisible(page: Page) {
   await expect(page.getByTestId("about-features")).toBeVisible();
   await expect(page.getByTestId("about-algorithms")).toBeVisible();
   await expect(page.getByTestId("about-credits")).toBeVisible();
+  await expect(page.getByTestId("about-changelog")).toBeVisible();
 
   await expect(page.getByRole("heading", { name: /About MAL Pairwise Ranker/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Feature Showcase/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: /How the Algorithms Work/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Credits & External Sources/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /App Changelog/i })).toBeVisible();
 
   // Spot-check accurate algorithmic & credits details
   await expect(page.getByText(/Mulberry32/i).first()).toBeVisible();
@@ -77,6 +79,29 @@ test.describe("About Page (/about)", () => {
     await expect(page).toHaveURL(/\/about$/);
     await assertAboutCoreSectionsVisible(page);
     await expect(page.getByRole("link", { name: /Connect to MAL/i }).first()).toBeVisible();
+
+    // Changelog starts collapsed to only the latest version (v0.2.1)
+    await expect(page.getByTestId("changelog-count")).toContainText("Showing 1 of 4 versions");
+    await expect(page.getByTestId("changelog-version-v0.2.1")).toBeVisible();
+    await expect(page.getByTestId("changelog-version-v0.2.0")).toHaveCount(0);
+
+    // Expand next 5 reveals older versions, and collapse folds back to latest
+    await page.getByTestId("changelog-expand-next").click();
+    await expect(page.getByTestId("changelog-count")).toContainText("Showing 4 of 4 versions");
+    await expect(page.getByTestId("changelog-version-v0.2.0")).toBeVisible();
+    await expect(page.getByTestId("changelog-version-v0.1.0")).toBeVisible();
+    await expect(page.getByTestId("changelog-version-poc-rating")).toBeVisible();
+    await assertNoHorizontalOverflow(page, "signed-out desktop /about (changelog expanded)");
+
+    await page.getByTestId("changelog-collapse").click();
+    await expect(page.getByTestId("changelog-count")).toContainText("Showing 1 of 4 versions");
+    await expect(page.getByTestId("changelog-version-v0.2.0")).toHaveCount(0);
+
+    // Expand all shows every release
+    await page.getByTestId("changelog-expand-all").click();
+    await expect(page.getByTestId("changelog-count")).toContainText("Showing 4 of 4 versions");
+    await expect(page.getByTestId("changelog-version-poc-rating")).toBeVisible();
+
     await assertNoHorizontalOverflow(page, "signed-out desktop /about (light)");
 
     // Toggle Dark Mode and verify styling + persistence
@@ -96,9 +121,13 @@ test.describe("About Page (/about)", () => {
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     await assertNoHorizontalOverflow(page, "signed-out desktop /about (dark)");
 
-    // Mobile 360x800 in dark mode and light mode
+    // Mobile 360x800 in dark mode (collapsed & expanded) and light mode
     await page.setViewportSize({ width: 360, height: 800 });
-    await assertNoHorizontalOverflow(page, "signed-out mobile /about (dark)");
+    await assertNoHorizontalOverflow(page, "signed-out mobile /about (dark, collapsed)");
+
+    await page.getByTestId("changelog-expand-all").click();
+    await expect(page.getByTestId("changelog-version-poc-rating")).toBeVisible();
+    await assertNoHorizontalOverflow(page, "signed-out mobile /about (dark, expanded)");
 
     await page.getByTestId("theme-toggle").first().click();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);

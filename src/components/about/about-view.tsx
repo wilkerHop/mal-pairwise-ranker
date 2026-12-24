@@ -8,6 +8,7 @@ import {
   Database,
   ExternalLink,
   GitBranch,
+  History,
   Infinity as InfinityIcon,
   Keyboard,
   Layers,
@@ -23,6 +24,7 @@ import {
   Trophy,
   Zap,
 } from "lucide-react";
+import { ChangelogSection } from "@/components/about/changelog-section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -489,7 +491,7 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
         <div className="mt-3 space-y-6">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="default">ISSUE #00 • TECHNICAL ZINE</Badge>
-            <Badge variant="secondary">v0.2.0</Badge>
+            <Badge variant="secondary">v0.2.1</Badge>
             <Badge variant="magenta">ZERO-COST FULL-STACK</Badge>
           </div>
 
@@ -626,6 +628,13 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
             >
               <ShieldCheck className="h-3 w-3" />
               Credits &amp; Stack
+            </a>
+            <a
+              href="#changelog"
+              className="zine-press inline-flex items-center gap-1.5 rounded-[2px] border-2 border-black bg-[#F4F0EA] px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-black shadow-[2px_2px_0px_#000000] hover:bg-[#FF2E93] hover:text-white"
+            >
+              <History className="h-3 w-3" />
+              Changelog
             </a>
           </nav>
         </div>
@@ -839,6 +848,11 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
           })}
         </div>
       </section>
+
+      {/* =====================================================================
+          APP CHANGELOG (GROUPED BY VERSION, COLLAPSED TO LATEST)
+         ===================================================================== */}
+      <ChangelogSection />
 
       {/* Footer note */}
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-black pt-4 font-mono text-[11px] font-bold uppercase text-[#3F3F46]">
