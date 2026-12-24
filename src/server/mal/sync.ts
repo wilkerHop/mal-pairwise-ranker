@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { getServerEnv } from "@/lib/env";
 import {
   enrichMissingAnimeRelations,
@@ -17,8 +18,9 @@ import { db } from "@/server/db";
 
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 const CREATE_BATCH_SIZE = 250;
-const UPDATE_CONCURRENCY = 10;
+const UPDATE_BATCH_SIZE = 100;
 const ID_CHUNK_SIZE = 500;
+const DEFAULT_SYNC_RELATION_FETCH_LIMIT = 25;
 
 interface ExistingAnimeSnapshot {
   id: string;
@@ -176,9 +178,17 @@ export interface SyncAnimeResult {
   lastSyncedAt: string;
 }
 
+export interface SyncAnimeOptions {
+  /** Whether to fall back to per-anime `/anime/{id}?fields=related_anime` calls during sync */
+  enrichRelations?: boolean;
+  /** Cap per-anime relation lookups per sync to stay fast on serverless runtimes */
+  maxRelationFetches?: number;
+}
+
 export async function syncUserAnimeList(
   userId: string,
-  fetchImpl: FetchLike = fetch
+  fetchImpl: FetchLike = fetch,
+  options: SyncAnimeOptions = {}
 ): Promise<SyncAnimeResult> {
   const accessToken = await getValidMalAccessToken(userId, fetchImpl);
   const scoredEntries = await fetchAllScoredAnime(accessToken, {}, fetchImpl);
@@ -225,16 +235,22 @@ export async function syncUserAnimeList(
     }
   }
 
-  const relationStats = await enrichMissingAnimeRelations(
-    accessToken,
-    scoredEntries,
-    { skipMalIds: cachedRelationIds },
-    fetchImpl
-  );
-  if (scoredEntries.length > 0 && relationStats.inlineCount === 0) {
-    console.info(
-      `[mal-sync] /users/@me/animelist omitted related_anime; enriched ${relationStats.fetchedCount} entries via /anime/{id} (resolved=${relationStats.resolvedCount}, missing=${relationStats.missingCount}, rateLimited=${relationStats.rateLimited})`
+  const shouldEnrichRelations = options.enrichRelations ?? true;
+  if (shouldEnrichRelations) {
+    const relationStats = await enrichMissingAnimeRelations(
+      accessToken,
+      scoredEntries,
+      {
+        skipMalIds: cachedRelationIds,
+        maxFetches: options.maxRelationFetches ?? DEFAULT_SYNC_RELATION_FETCH_LIMIT,
+      },
+      fetchImpl
     );
+    if (scoredEntries.length > 0 && relationStats.inlineCount === 0) {
+      console.info(
+        `[mal-sync] /users/@me/animelist omitted related_anime; enriched ${relationStats.fetchedCount} entries via /anime/{id} (resolved=${relationStats.resolvedCount}, missing=${relationStats.missingCount}, rateLimited=${relationStats.rateLimited})`
+      );
+    }
   }
 
   const toCreate: NormalizedAnimeEntry[] = [];
@@ -284,41 +300,77 @@ export async function syncUserAnimeList(
       });
     }
 
-    for (const batch of chunkArray(toUpdate, UPDATE_CONCURRENCY)) {
+    for (const batch of chunkArray(toUpdate, UPDATE_BATCH_SIZE)) {
       wroteToDb = true;
-      const settled = await Promise.allSettled(
-        batch.map(({ id, entry }) =>
-          db.animeEntry.update({
-            where: { id },
-            data: {
-              titleMain: entry.titleMain,
-              titleEn: entry.titleEn,
-              titleJa: entry.titleJa,
-              posterUrl: entry.posterUrl,
-              season: entry.season,
-              seasonYear: entry.seasonYear,
-              studios: entry.studios,
-              genres: entry.genres,
-              malScore: entry.malScore,
-              malStatus: entry.malStatus,
-              meanScore: entry.meanScore,
-              numEpisodes: entry.numEpisodes,
-              averageEpisodeDuration: entry.averageEpisodeDuration,
-              mediaType: entry.mediaType,
-              source: entry.source,
-              rating: entry.rating,
-              relationSummary: entry.relationSummary,
-              syncedAt,
-            },
-          })
-        )
+      const rows = batch.map(({ id, entry }) => ({
+        id,
+        titleMain: entry.titleMain,
+        titleEn: entry.titleEn,
+        titleJa: entry.titleJa,
+        posterUrl: entry.posterUrl,
+        season: entry.season,
+        seasonYear: entry.seasonYear,
+        studios: entry.studios,
+        genres: entry.genres,
+        malScore: entry.malScore,
+        malStatus: entry.malStatus,
+        meanScore: entry.meanScore,
+        numEpisodes: entry.numEpisodes,
+        averageEpisodeDuration: entry.averageEpisodeDuration,
+        mediaType: entry.mediaType,
+        source: entry.source,
+        rating: entry.rating,
+        relationSummary: entry.relationSummary,
+      }));
+      const payloadJson = JSON.stringify(rows);
+
+      await db.$executeRaw(
+        Prisma.sql`
+          UPDATE "AnimeEntry" AS ae
+          SET
+            "titleMain" = v."titleMain",
+            "titleEn" = v."titleEn",
+            "titleJa" = v."titleJa",
+            "posterUrl" = v."posterUrl",
+            "season" = v."season",
+            "seasonYear" = v."seasonYear",
+            "studios" = v."studios",
+            "genres" = v."genres",
+            "malScore" = v."malScore",
+            "malStatus" = v."malStatus",
+            "meanScore" = v."meanScore",
+            "numEpisodes" = v."numEpisodes",
+            "averageEpisodeDuration" = v."averageEpisodeDuration",
+            "mediaType" = v."mediaType",
+            "source" = v."source",
+            "rating" = v."rating",
+            "relationSummary" = v."relationSummary",
+            "syncedAt" = ${syncedAt},
+            "updatedAt" = NOW()
+          FROM jsonb_to_recordset(${payloadJson}::jsonb) AS v(
+            "id" text,
+            "titleMain" text,
+            "titleEn" text,
+            "titleJa" text,
+            "posterUrl" text,
+            "season" text,
+            "seasonYear" integer,
+            "studios" text[],
+            "genres" text[],
+            "malScore" integer,
+            "malStatus" text,
+            "meanScore" double precision,
+            "numEpisodes" integer,
+            "averageEpisodeDuration" integer,
+            "mediaType" text,
+            "source" text,
+            "rating" text,
+            "relationSummary" text
+          )
+          WHERE ae."id" = v."id"
+            AND ae."userId" = ${userId}
+        `
       );
-      const firstRejection = settled.find(
-        (result): result is PromiseRejectedResult => result.status === "rejected"
-      );
-      if (firstRejection) {
-        throw firstRejection.reason;
-      }
     }
 
     for (const idChunk of chunkArray(unchangedIds, ID_CHUNK_SIZE)) {
