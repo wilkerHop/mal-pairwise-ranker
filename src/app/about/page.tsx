@@ -33,7 +33,7 @@ export default async function AboutPage() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b-[3px] border-black bg-white">
-        <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-1.5 px-3 sm:gap-2 sm:px-6 md:h-14">
+        <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-6 md:h-14">
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/"
@@ -56,8 +56,10 @@ export default async function AboutPage() {
               size="sm"
               className="h-7 px-2 text-[10px] sm:px-2.5 md:h-8 md:px-3 md:text-xs"
             >
-              <a href="/api/auth/mal">
-                <span>Connect to MAL</span>
+              <a href="/api/auth/mal" aria-label="Connect to MAL">
+                <span>
+                  Connect<span className="hidden sm:inline"> to MAL</span>
+                </span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </a>
             </Button>

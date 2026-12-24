@@ -33,6 +33,7 @@ test("signed-out /about navbar shows version badge next to brand name without ov
   ]) {
     await page.setViewportSize(viewport);
     await page.goto("/about");
+    await page.evaluate(() => document.fonts.ready);
 
     const brandLink = page.locator("header").getByRole("link", { name: /MAL Ranker/i });
     const versionBadge = page.getByTestId("navbar-app-version");
