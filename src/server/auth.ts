@@ -1,6 +1,11 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { cookies, headers } from "next/headers";
+import { isPreviewDevModeAllowed } from "@/lib/auth/dev-preview";
+import {
+  SESSION_COOKIE_NAME,
+  verifySessionToken,
+  type SessionPayload,
+} from "@/lib/auth/session";
 import { getServerEnv } from "@/lib/env";
 import { db } from "./db";
 
@@ -9,7 +14,7 @@ export function isSecureCookieEnv(): boolean {
   return appUrl.startsWith("https://") || process.env.VERCEL === "1";
 }
 
-export const getSessionUserId = cache(async (): Promise<string | null> => {
+export const getSessionPayload = cache(async (): Promise<SessionPayload | null> => {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) {
@@ -18,7 +23,30 @@ export const getSessionUserId = cache(async (): Promise<string | null> => {
 
   const env = getServerEnv();
   const payload = verifySessionToken(rawToken, env.SESSION_SECRET);
+  if (!payload) {
+    return null;
+  }
+
+  // Defense-in-depth: never accept a dev_preview signed cookie on production or when disabled
+  if (payload.mode === "dev_preview") {
+    const hdrs = await headers();
+    const requestHost = hdrs.get("x-forwarded-host") ?? hdrs.get("host");
+    if (!isPreviewDevModeAllowed(process.env, requestHost)) {
+      return null;
+    }
+  }
+
+  return payload;
+});
+
+export const getSessionUserId = cache(async (): Promise<string | null> => {
+  const payload = await getSessionPayload();
   return payload?.userId ?? null;
+});
+
+export const isCurrentSessionDevPreview = cache(async (): Promise<boolean> => {
+  const payload = await getSessionPayload();
+  return payload?.mode === "dev_preview";
 });
 
 /**

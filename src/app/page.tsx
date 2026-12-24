@@ -1,5 +1,10 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { ArrowRight, Layers, ShieldCheck, Swords } from "lucide-react";
+import {
+  DevPreviewLandingCard,
+  type DevPreviewUserOption,
+} from "@/components/auth/dev-preview-switch";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
 import { ThemeToggleButton } from "@/components/layout/theme-toggle-button";
@@ -7,8 +12,10 @@ import { EndlessArena } from "@/components/sorting/endless-arena";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAllowedDevMalUsers, isPreviewDevModeAllowed } from "@/lib/auth/dev-preview";
 import { getCurrentUserBasic } from "@/server/auth";
 import { getEndlessSortingData } from "@/server/collections/service";
+import { db } from "@/server/db";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +64,37 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const authErrorMessage = params.authError
     ? (AUTH_ERROR_MESSAGES[params.authError] ?? "Authentication with MyAnimeList failed.")
     : null;
+
+  const hdrs = await headers();
+  const requestHost = hdrs.get("x-forwarded-host") ?? hdrs.get("host");
+  let devPreviewUsers: DevPreviewUserOption[] = [];
+  if (isPreviewDevModeAllowed(process.env, requestHost)) {
+    const allowlist = getAllowedDevMalUsers();
+    const rows = await db.user.findMany({
+      where: {
+        OR: allowlist.map((username) => ({
+          malUsername: { equals: username, mode: "insensitive" as const },
+        })),
+      },
+      select: {
+        malUsername: true,
+        avatarUrl: true,
+        _count: {
+          select: {
+            animeEntries: true,
+            collections: true,
+          },
+        },
+      },
+      orderBy: { malUsername: "asc" },
+    });
+    devPreviewUsers = rows.map((u) => ({
+      malUsername: u.malUsername,
+      avatarUrl: u.avatarUrl,
+      animeCount: u._count.animeEntries,
+      collectionCount: u._count.collections,
+    }));
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col justify-between px-4 py-8 sm:px-6 sm:py-12">
@@ -113,6 +151,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               {authErrorMessage}
             </div>
           ) : null}
+          {devPreviewUsers.length > 0 ? <DevPreviewLandingCard users={devPreviewUsers} /> : null}
         </div>
 
         <div className="grid gap-5 lg:col-span-5">

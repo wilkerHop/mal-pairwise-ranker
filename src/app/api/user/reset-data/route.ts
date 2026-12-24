@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUserId } from "@/server/auth";
+import { getSessionUserId, isCurrentSessionDevPreview } from "@/server/auth";
 import { clearUserSortingData } from "@/server/collections/service";
 
 export const maxDuration = 60;
@@ -8,6 +8,13 @@ export async function POST() {
   const userId = await getSessionUserId();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (await isCurrentSessionDevPreview()) {
+    return NextResponse.json(
+      { error: "Clearing all user data is disabled in Preview Dev Mode to protect saved rankings." },
+      { status: 403 }
+    );
   }
 
   try {

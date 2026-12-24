@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   createSessionToken,
   getSessionCookieOptions,
@@ -9,6 +9,7 @@ import {
 import { getServerEnv } from "@/lib/env";
 import { exchangeCodeForTokens, fetchMalUserProfile } from "@/lib/mal/client";
 import { isSecureCookieEnv } from "@/server/auth";
+import { db } from "@/server/db";
 import { syncUserAnimeList, upsertMalUserAndTokens } from "@/server/mal/sync";
 
 export const maxDuration = 60;
@@ -53,11 +54,18 @@ export async function GET(request: NextRequest) {
     const profile = await fetchMalUserProfile(tokens.access_token);
     const { userId } = await upsertMalUserAndTokens(profile, tokens);
 
-    // Best-effort initial sync so the dashboard is immediately populated
-    try {
-      await syncUserAnimeList(userId);
-    } catch {
-      // Non-fatal: user can trigger sync manually from dashboard
+    // Never block the OAuth redirect on a full MAL library sync (which can take
+    // tens of seconds for large lists). For brand-new users with 0 synced entries,
+    // kick off a fast background sync after sending the redirect response.
+    const existingEntryCount = await db.animeEntry.count({ where: { userId } });
+    if (existingEntryCount === 0) {
+      after(async () => {
+        try {
+          await syncUserAnimeList(userId, fetch, { enrichRelations: false });
+        } catch (err) {
+          console.warn("[mal-oauth] background initial sync failed:", err);
+        }
+      });
     }
 
     const sessionToken = createSessionToken(userId, env.SESSION_SECRET);

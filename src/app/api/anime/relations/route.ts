@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionUserId } from "@/server/auth";
+import { getSessionUserId, isCurrentSessionDevPreview } from "@/server/auth";
 import { resolveAnimeRelationsForEntries } from "@/server/mal/relations";
 
 const requestSchema = z.object({
@@ -11,6 +11,11 @@ export async function POST(request: Request) {
   const userId = await getSessionUserId();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Never access/decrypt stored MAL OAuth tokens during Preview Dev Mode sessions
+  if (await isCurrentSessionDevPreview()) {
+    return NextResponse.json({ relations: {}, fetchedCount: 0 });
   }
 
   let body: unknown;
