@@ -410,8 +410,23 @@ html.dark .bg-\[\#00F0FF\] .bg-white,
 html.dark .bg-\[\#A3E635\] .bg-white,
 html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\],
 html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\],
-html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] {
+html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\],
+html.dark .bg-\[\#FFE600\] .bg-white .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
+html.dark .bg-\[\#00F0FF\] .bg-white .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
+html.dark .bg-\[\#A3E635\] .bg-white .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
+html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\] .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
+html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\] .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
+html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]) {
   color: #F5F2EB;
+}
+
+html.dark .bg-\[\#FFE600\] .bg-white .text-\[\#3F3F46\],
+html.dark .bg-\[\#00F0FF\] .bg-white .text-\[\#3F3F46\],
+html.dark .bg-\[\#A3E635\] .bg-white .text-\[\#3F3F46\],
+html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\] .text-\[\#3F3F46\],
+html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\] .text-\[\#3F3F46\],
+html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] .text-\[\#3F3F46\] {
+  color: #C4C4D4;
 }
 
 html.dark .bg-\[\#FFE600\] .bg-white svg,
@@ -430,12 +445,74 @@ html.dark .bg-\[\#FF2E93\] svg {
   color: #FFFFFF;
 }
 
-/* Hover transitions on dark interactive surfaces that turn bright yellow/cyan */
-html.dark .hover\:bg-\[\#FFE600\]:hover,
-html.dark .hover\:bg-\[\#00F0FF\]:hover,
-html.dark .hover\:bg-\[\#FFE600\]:hover *,
-html.dark .hover\:bg-\[\#00F0FF\]:hover * {
+/* Dark hover surfaces: prevent light-mode paper/white hover tints from washing out dark ink */
+html.dark .hover\:bg-\[\#F4F0EA\]:hover,
+html.dark .hover\:bg-\[\#F4F0EA\]\/60:hover {
+  background-color: #242430;
+  color: #F5F2EB;
+}
+
+html.dark .hover\:bg-\[\#F4F0EA\]:hover .text-\[\#3F3F46\],
+html.dark .hover\:bg-\[\#F4F0EA\]\/60:hover .text-\[\#3F3F46\] {
+  color: #D4D4E2;
+}
+
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-zinc-100:hover {
+  background-color: #2E2E3D;
+  color: #F5F2EB;
+}
+
+html.dark .hover\:bg-\[\#FFE600\]\/40:hover {
+  background-color: #2E2D24;
+  color: #F5F2EB;
+}
+
+/* Hover/active transitions on dark interactive surfaces that turn bright neon */
+html.dark .hover\:bg-\[\#FFE600\]:hover {
+  background-color: #FFE600;
   color: #09090B;
+}
+
+html.dark .hover\:bg-\[\#00F0FF\]:hover,
+html.dark .active\:bg-\[\#00F0FF\]:active {
+  background-color: #00F0FF;
+  color: #09090B;
+}
+
+html.dark .hover\:bg-\[\#A3E635\]:hover {
+  background-color: #A3E635;
+  color: #09090B;
+}
+
+html.dark .hover\:bg-\[\#FF2E93\]:hover {
+  background-color: #FF2E93;
+  color: #FFFFFF;
+}
+
+html.dark .hover\:bg-\[\#FFE600\]:hover *,
+html.dark .hover\:bg-\[\#00F0FF\]:hover *,
+html.dark .hover\:bg-\[\#A3E635\]:hover *,
+html.dark .active\:bg-\[\#00F0FF\]:active *,
+html.dark .hover\:bg-\[\#FFE600\]:hover svg,
+html.dark .hover\:bg-\[\#00F0FF\]:hover svg,
+html.dark .hover\:bg-\[\#A3E635\]:hover svg,
+html.dark .active\:bg-\[\#00F0FF\]:active svg {
+  color: #09090B;
+}
+
+html.dark .hover\:bg-\[\#FF2E93\]:hover *,
+html.dark .hover\:bg-\[\#FF2E93\]:hover svg {
+  color: #FFFFFF;
+}
+
+/* Dark hover text & border overrides so hover:text-black stays light ink on dark surfaces */
+html.dark .hover\:text-black:hover {
+  color: #F5F2EB;
+}
+
+html.dark .hover\:border-black:hover {
+  border-color: #E4DFD5;
 }
 
 /* Halftone pattern & dark progress indicator */
