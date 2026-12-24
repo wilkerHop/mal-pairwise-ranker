@@ -126,6 +126,11 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
       await page.goto(route);
       await assertNoHorizontalOverflowOrCropping(page, `desktop ${route}`);
     }
+
+    // Verify Clear All Data button has breathing room below the danger header on desktop
+    const clearContentBox = (await page.getByTestId("settings-clear-data-content").boundingBox())!;
+    const clearButtonBox = (await page.getByTestId("settings-clear-data-button").boundingBox())!;
+    expect(clearButtonBox.y - clearContentBox.y).toBeGreaterThanOrEqual(20);
   });
 
   test("Galaxy A55 Mobile (360x800): 10-tier Endless Mode & single-collection compact side-by-side cards, Spotlight second-tap pick, CTA prompt, 4-way swipes & zero overflow on Profile and all pages", async ({
@@ -274,5 +279,14 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
       await expect(page.getByTestId("mobile-bottom-nav")).toBeVisible();
       await assertNoHorizontalOverflowOrCropping(page, `Galaxy A55 ${route}`);
     }
+
+    // Verify Clear All Data button has breathing room below the danger header on mobile (360x800)
+    const mobileClearContentBox = (await page
+      .getByTestId("settings-clear-data-content")
+      .boundingBox())!;
+    const mobileClearButtonBox = (await page
+      .getByTestId("settings-clear-data-button")
+      .boundingBox())!;
+    expect(mobileClearButtonBox.y - mobileClearContentBox.y).toBeGreaterThanOrEqual(16);
   });
 });
