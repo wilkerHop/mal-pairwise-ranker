@@ -5,10 +5,14 @@ export const SESSION_COOKIE_NAME = "mal_ranker_session";
 export const PKCE_COOKIE_NAME = "mal_oauth_pkce";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
+const DEV_PREVIEW_SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 const PKCE_TTL_SECONDS = 60 * 10; // 10 minutes
+
+export type SessionAuthMode = "oauth" | "dev_preview";
 
 const sessionPayloadSchema = z.object({
   userId: z.string().min(1),
+  mode: z.enum(["oauth", "dev_preview"]).optional(),
   iat: z.number().int(),
   exp: z.number().int(),
 });
@@ -71,12 +75,15 @@ function decodeSignedToken<T>(
 export function createSessionToken(
   userId: string,
   secret: string,
-  nowSeconds: number = Math.floor(Date.now() / 1000)
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+  mode: SessionAuthMode = "oauth"
 ): string {
+  const ttl = mode === "dev_preview" ? DEV_PREVIEW_SESSION_TTL_SECONDS : SESSION_TTL_SECONDS;
   const payload: SessionPayload = {
     userId,
+    ...(mode === "dev_preview" ? { mode: "dev_preview" } : {}),
     iat: nowSeconds,
-    exp: nowSeconds + SESSION_TTL_SECONDS,
+    exp: nowSeconds + ttl,
   };
   return encodeSignedToken(payload, secret);
 }

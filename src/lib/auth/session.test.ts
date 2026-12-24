@@ -11,13 +11,21 @@ import {
 const SECRET = "test_session_secret_at_least_32_characters_long_123456";
 
 describe("signed session and PKCE cookie tokens", () => {
-  it("signs and verifies valid session tokens", () => {
+  it("signs and verifies valid session tokens including short-lived dev_preview mode", () => {
     const now = 1_700_000_000;
     const token = createSessionToken("user_123", SECRET, now);
 
     const verified = verifySessionToken(token, SECRET, now + 100);
     expect(verified).not.toBeNull();
     expect(verified?.userId).toBe("user_123");
+    expect(verified?.mode).toBeUndefined();
+
+    const devToken = createSessionToken("user_dev", SECRET, now, "dev_preview");
+    const verifiedDev = verifySessionToken(devToken, SECRET, now + 60);
+    expect(verifiedDev?.userId).toBe("user_dev");
+    expect(verifiedDev?.mode).toBe("dev_preview");
+    // dev_preview sessions expire after 24 hours
+    expect(verifySessionToken(devToken, SECRET, now + 60 * 60 * 24 + 1)).toBeNull();
   });
 
   it("rejects expired, tampered, or wrong-secret session tokens", () => {
