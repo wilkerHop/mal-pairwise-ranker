@@ -10,6 +10,10 @@ export function collectionCacheTag(userId: string, collectionId: string): string
   return `user:${userId}:col:${collectionId}`;
 }
 
+export function publicProfileCacheTag(username: string): string {
+  return `public-profile:${username.trim().toLowerCase()}`;
+}
+
 interface CacheVersionGlobal {
   __malRankerCacheTagVersions?: Map<string, number>;
 }
@@ -167,4 +171,8 @@ export function invalidateUserCache(userId: string): void {
 export function invalidateCollectionCache(userId: string, collectionId: string): void {
   safeRevalidateTag(collectionCacheTag(userId, collectionId));
   safeRevalidateTag(userCacheTag(userId));
+}
+
+export function invalidatePublicProfileCache(username: string): void {
+  safeRevalidateTag(publicProfileCacheTag(username));
 }
