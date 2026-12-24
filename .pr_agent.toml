@@ -2,7 +2,6 @@
 model = "gemini/gemini-helium"
 fallback_models = ["gemini/gemini-2.5-flash"]
 custom_model_max_tokens = 1048576
-ignore_pr_target_branches = ["^(?!main$).*"]
 
 [pr_reviewer]
 extra_instructions = """
