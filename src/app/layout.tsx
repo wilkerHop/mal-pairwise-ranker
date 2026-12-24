@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo_Black, Plus_Jakarta_Sans, Space_Mono } from "next/font/google";
+import { DevPreviewFloatingSwitch } from "@/components/auth/dev-preview-switch";
+import { isPreviewDevModeAllowed } from "@/lib/auth/dev-preview";
 import "./globals.css";
 
 const archivoBlack = Archivo_Black({
@@ -36,6 +38,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const showPreviewDevSwitch = isPreviewDevModeAllowed();
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -45,6 +49,7 @@ export default function RootLayout({
         className={`${archivoBlack.variable} ${spaceMono.variable} ${plusJakartaSans.variable} antialiased font-sans bg-background text-foreground selection:bg-[#FFE600] selection:text-black`}
       >
         {children}
+        {showPreviewDevSwitch ? <DevPreviewFloatingSwitch /> : null}
       </body>
     </html>
   );
