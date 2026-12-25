@@ -276,8 +276,8 @@ describe("MAL API v2 client", () => {
     expect(stats.fetchedCount).toBe(2);
     expect(stats.resolvedCount).toBe(3);
     expect(stats.rateLimited).toBe(false);
-    expect(entries[0]!.relationSummary).toBe("Prequel of Mob Psycho 100 II");
-    expect(entries[1]!.relationSummary).toBe("2nd entry of Mob Psycho 100");
+    expect(entries[0]!.relationSummary).toBe("Prequel of Mob Psycho 100 II (2019)");
+    expect(entries[1]!.relationSummary).toBe("2nd entry of Mob Psycho 100 (2016)");
     expect(entries[2]!.relationSummary).toBe("Side story of Cached Root");
 
     // Verify 429 rate-limit stops cleanly without throwing
@@ -293,5 +293,233 @@ describe("MAL API v2 client", () => {
     );
     expect(rlStats.rateLimited).toBe(true);
     expect(rlStats.fetchedCount).toBe(0);
+  });
+
+  it("follows external prequel hops with start_season/start_date so retroactive prequels like JJK 0 do not shift sequel numbering", async () => {
+    const entries = [
+      {
+        malAnimeId: 57658,
+        titleMain: "Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen",
+        titleEn: "Jujutsu Kaisen: The Culling Game Part 1",
+        titleJa: "呪術廻戦 死滅回游 前編",
+        posterUrl: null,
+        season: "Winter" as const,
+        seasonYear: 2026,
+        studios: ["MAPPA"],
+        genres: ["Action"],
+        malScore: 9,
+        malStatus: "completed",
+        meanScore: 8.6,
+        numEpisodes: 12,
+        averageEpisodeDuration: 1440,
+        mediaType: "tv",
+        source: "manga",
+        rating: "r",
+        relatedAnime: [],
+        relationSummary: null,
+      },
+    ];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      expect(url).toContain("start_season");
+      expect(url).toContain("start_date");
+      if (url.includes("/anime/57658?")) {
+        return mockJsonResponse({
+          id: 57658,
+          title: "Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen",
+          alternative_titles: { en: "Jujutsu Kaisen: The Culling Game Part 1" },
+          start_season: { year: 2026, season: "winter" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 51009, title: "Jujutsu Kaisen 2nd Season" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/51009?")) {
+        return mockJsonResponse({
+          id: 51009,
+          title: "Jujutsu Kaisen 2nd Season",
+          alternative_titles: { en: "Jujutsu Kaisen Season 2" },
+          start_season: { year: 2023, season: "summer" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 40748, title: "Jujutsu Kaisen" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/40748?")) {
+        return mockJsonResponse({
+          id: 40748,
+          title: "Jujutsu Kaisen",
+          alternative_titles: { en: "Jujutsu Kaisen" },
+          start_season: { year: 2020, season: "fall" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 48561, title: "Jujutsu Kaisen 0 Movie" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (url.includes("/anime/48561?")) {
+        return mockJsonResponse({
+          id: 48561,
+          title: "Jujutsu Kaisen 0 Movie",
+          alternative_titles: { en: "Jujutsu Kaisen 0" },
+          start_date: "2021-12-24",
+          media_type: "movie",
+          related_anime: [
+            { node: { id: 40748, title: "Jujutsu Kaisen" }, relation_type: "sequel" },
+          ],
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const stats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      entries,
+      { concurrency: 2, delayMs: 0, maxFetches: 10 },
+      fetchMock
+    );
+
+    expect(stats.fetchedCount).toBe(4);
+    expect(entries[0]!.relationSummary).toBe("3rd entry of Jujutsu Kaisen (2020)");
+  });
+
+  it("reserves part of maxFetches for prequel hops so large uncached libraries still resolve external prequels", async () => {
+    const entries = Array.from({ length: 8 }, (_, idx) => ({
+      malAnimeId: 100 + idx,
+      titleMain: idx === 0 ? "Jujutsu Kaisen" : `Standalone ${idx}`,
+      titleEn: idx === 0 ? "Jujutsu Kaisen" : `Standalone ${idx}`,
+      titleJa: idx === 0 ? "呪術廻戦" : `作品${idx}`,
+      posterUrl: null,
+      season: "Fall" as const,
+      seasonYear: 2020,
+      studios: ["MAPPA"],
+      genres: ["Action"],
+      malScore: 8,
+      malStatus: "completed",
+      meanScore: 8.0,
+      numEpisodes: 12,
+      averageEpisodeDuration: 1440,
+      mediaType: "tv",
+      source: "manga",
+      rating: "pg_13",
+      relatedAnime: [],
+      relationSummary: null,
+    }));
+
+    const fetchedIds: number[] = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      const match = /\/anime\/(\d+)\?/.exec(url);
+      const id = Number(match?.[1]);
+      fetchedIds.push(id);
+
+      if (id === 100) {
+        return mockJsonResponse({
+          id: 100,
+          title: "Jujutsu Kaisen",
+          start_season: { year: 2020, season: "fall" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 999, title: "External Earlier Prequel" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (id === 999) {
+        return mockJsonResponse({
+          id: 999,
+          title: "External Earlier Prequel",
+          start_date: "2018-04-01",
+          media_type: "movie",
+          related_anime: [
+            { node: { id: 100, title: "Jujutsu Kaisen" }, relation_type: "sequel" },
+          ],
+        });
+      }
+      return mockJsonResponse({
+        id,
+        title: `Standalone ${id}`,
+        start_season: { year: 2020, season: "fall" },
+        media_type: "tv",
+        related_anime: [],
+      });
+    });
+
+    const stats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      entries,
+      { concurrency: 4, delayMs: 0, maxFetches: 8 },
+      fetchMock
+    );
+
+    expect(fetchedIds).toContain(999);
+    expect(stats.fetchedCount).toBeLessThanOrEqual(8);
+    expect(entries[0]!.relationSummary).toBe("2nd entry of External Earlier Prequel (2018)");
+  });
+
+  it("version-marks genuinely undated sequel/prequel summaries only when not rate-limited", async () => {
+    const makeUndated = (id: number) => ({
+      malAnimeId: id,
+      titleMain: `Show ${id}`,
+      titleEn: `Show ${id}`,
+      titleJa: `Show ${id}`,
+      posterUrl: null,
+      season: null,
+      seasonYear: null,
+      studios: [],
+      genres: [],
+      malScore: 8,
+      malStatus: "completed",
+      meanScore: 7.5,
+      numEpisodes: 12,
+      averageEpisodeDuration: 1440,
+      mediaType: "tv",
+      source: "manga",
+      rating: "pg_13",
+      relatedAnime: [],
+      relationSummary: null,
+    });
+
+    const undatedEntries = [makeUndated(201)];
+    const okMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/anime/201?")) {
+        return mockJsonResponse({
+          id: 201,
+          title: "Show 201",
+          media_type: "tv",
+          related_anime: [{ node: { id: 202, title: "Undated Sequel" }, relation_type: "sequel" }],
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    await enrichMissingAnimeRelations("bearer-token", undatedEntries, { delayMs: 0 }, okMock);
+    expect(undatedEntries[0]!.relationSummary).toBe("[v2] Prequel of Undated Sequel");
+
+    const rlEntries = [makeUndated(301), makeUndated(302)];
+    const rlMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/anime/301?")) {
+        return mockJsonResponse({
+          id: 301,
+          title: "Show 301",
+          media_type: "tv",
+          related_anime: [{ node: { id: 303, title: "Undated Prequel" }, relation_type: "prequel" }],
+        });
+      }
+      return new Response("Rate Limited", { status: 429 });
+    });
+
+    const rlStats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      rlEntries,
+      { concurrency: 1, delayMs: 0 },
+      rlMock
+    );
+    expect(rlStats.rateLimited).toBe(true);
+    expect(rlEntries[0]!.relationSummary).toBe("Sequel of Undated Prequel");
   });
 });

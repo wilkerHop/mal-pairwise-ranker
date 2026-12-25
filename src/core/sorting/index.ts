@@ -29,11 +29,17 @@ export {
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
 export {
+  CHECKED_UNDATED_RELATION_PREFIX,
+  compareReleaseOrder,
   computeAllRelationSummaries,
   computeRelationSummary,
+  decodePersistedRelationSummary,
+  encodePersistedRelationSummary,
   formatOrdinal,
+  isLegacyUnanchoredRelationSummary,
   type RelatedAnimeRef,
   type RelationGraphEntry,
+  type RelationTargetMetadata,
 } from "./relations";
 export { computeItemSimilarity } from "./similarity";
 export { computeTierDecimalScore, formatTierDecimalScore } from "./tier-score";
