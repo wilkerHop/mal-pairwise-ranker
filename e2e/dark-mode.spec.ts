@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { APP_VERSION_TAG } from "../src/lib/versioning";
 
 test("dark mode toggle works anytime across desktop & mobile, persists across reload, and preserves high-contrast readability", async ({
   page,
@@ -22,6 +23,17 @@ test("dark mode toggle works anytime across desktop & mobile, persists across re
   const toggle = page.getByTestId("theme-toggle").first();
   await expect(toggle).toBeVisible();
 
+  const versionBadge = page.getByTestId("navbar-app-version");
+  await expect(versionBadge).toBeVisible();
+  await expect(versionBadge).toHaveText(APP_VERSION_TAG);
+
+  const lightBadgeColors = await versionBadge.evaluate((el) => ({
+    bg: window.getComputedStyle(el).backgroundColor,
+    color: window.getComputedStyle(el).color,
+  }));
+  expect(lightBadgeColors.bg).toBe("rgb(244, 240, 234)");
+  expect(lightBadgeColors.color).toBe("rgb(63, 63, 70)");
+
   // Switch to Dark Mode
   await toggle.click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
@@ -34,13 +46,18 @@ test("dark mode toggle works anytime across desktop & mobile, persists across re
     const promptPill = document.querySelector('[data-testid="arena-cta-prompt"] div');
     const promptBg = promptPill ? window.getComputedStyle(promptPill).backgroundColor : "";
     const promptText = promptPill ? window.getComputedStyle(promptPill).color : "";
-    return { bodyBg, bodyColor, promptBg, promptText };
+    const badgeEl = document.querySelector('[data-testid="navbar-app-version"]');
+    const badgeBg = badgeEl ? window.getComputedStyle(badgeEl).backgroundColor : "";
+    const badgeText = badgeEl ? window.getComputedStyle(badgeEl).color : "";
+    return { bodyBg, bodyColor, promptBg, promptText, badgeBg, badgeText };
   });
 
   expect(contrastMetrics.bodyBg).toBe("rgb(17, 17, 22)");
   expect(contrastMetrics.bodyColor).toBe("rgb(245, 242, 235)");
   expect(contrastMetrics.promptBg).toBe("rgb(255, 230, 0)");
   expect(contrastMetrics.promptText).toBe("rgb(9, 9, 11)");
+  expect(contrastMetrics.badgeBg).toBe("rgb(38, 38, 50)");
+  expect(contrastMetrics.badgeText).toBe("rgb(196, 196, 212)");
 
   // Persists across navigation and hard reload with zero light-mode flash
   await page.addInitScript(() => {

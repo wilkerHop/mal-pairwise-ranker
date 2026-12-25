@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { APP_VERSION_TAG } from "../src/lib/versioning";
 
 async function performArenaSwipe(
   page: Page,
@@ -140,6 +141,18 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
         expect(clearButtonBox.y - clearContentBox.y).toBeGreaterThanOrEqual(20);
       }
     }
+
+    // Verify discreet version badge appears directly next to MAL Ranker in desktop navbar
+    const desktopBrand = page.locator("header").getByRole("link", { name: /MAL Ranker/i });
+    const desktopVersion = page.getByTestId("navbar-app-version");
+    await expect(desktopVersion).toBeVisible();
+    await expect(desktopVersion).toHaveText(APP_VERSION_TAG);
+    const desktopBrandBox = (await desktopBrand.boundingBox())!;
+    const desktopVersionBox = (await desktopVersion.boundingBox())!;
+    expect(desktopVersionBox.x).toBeGreaterThanOrEqual(
+      desktopBrandBox.x + desktopBrandBox.width - 1
+    );
+    expect(desktopVersionBox.height).toBeLessThanOrEqual(24);
   });
 
   test("Galaxy A55 Mobile (360x800): 10-tier Endless Mode & single-collection compact side-by-side cards, Spotlight second-tap pick, CTA prompt, 4-way swipes & zero overflow on Profile and all pages", async ({
@@ -170,6 +183,28 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     await expect(page.getByTestId("endless-arena")).toBeVisible();
     await expect(page.getByTestId("arena-cta-prompt")).toBeVisible();
     await assertNoHorizontalOverflowOrCropping(page, "Galaxy A55 / endless (10 tiers)");
+
+    // Verify discreet navbar version badge next to brand title on 360x800 & 390x844
+    for (const mobileViewport of [
+      { width: 390, height: 844 },
+      { width: 360, height: 800 },
+    ]) {
+      await page.setViewportSize(mobileViewport);
+      const mobileBrand = page.locator("header").getByRole("link", { name: /MAL Ranker/i });
+      const mobileVersion = page.getByTestId("navbar-app-version");
+      await expect(mobileVersion).toBeVisible();
+      await expect(mobileVersion).toHaveText(APP_VERSION_TAG);
+      const mobileBrandBox = (await mobileBrand.boundingBox())!;
+      const mobileVersionBox = (await mobileVersion.boundingBox())!;
+      expect(mobileVersionBox.x).toBeGreaterThanOrEqual(
+        mobileBrandBox.x + mobileBrandBox.width - 1
+      );
+      expect(mobileVersionBox.height).toBeLessThanOrEqual(24);
+      await assertNoHorizontalOverflowOrCropping(
+        page,
+        `mobile ${mobileViewport.width}x${mobileViewport.height} navbar`
+      );
+    }
 
     const eLeft = (await page.getByTestId("card-left").boundingBox())!;
     const eRight = (await page.getByTestId("card-right").boundingBox())!;
