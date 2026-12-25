@@ -157,10 +157,16 @@ export function AnimeDetailSheet({
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <h2 className="break-words font-sans text-base font-extrabold leading-snug text-black sm:text-lg">
+                  <h2
+                    data-testid="detail-sheet-title-en"
+                    className="break-words font-sans text-base font-extrabold leading-snug text-black sm:text-lg"
+                  >
                     {anime.titleEn}
                   </h2>
-                  <p className="break-words text-xs font-medium text-[#3F3F46]">
+                  <p
+                    data-testid="detail-sheet-title-ja"
+                    className="break-words text-xs font-medium text-[#3F3F46]"
+                  >
                     {getJapaneseSubtitle(anime, japaneseTitleMode)}
                   </p>
                   {showRelation && anime.relationSummary ? (
@@ -186,7 +192,10 @@ export function AnimeDetailSheet({
               </div>
 
               {/* Metadata Pills */}
-              <div className="mt-3 flex flex-wrap gap-1.5 border-t-2 border-black pt-3 font-mono text-[10px] font-bold sm:text-[11px]">
+              <div
+                data-testid="detail-sheet-metadata"
+                className="mt-3 flex flex-wrap gap-1.5 border-t-2 border-black pt-3 font-mono text-[10px] font-bold sm:text-[11px]"
+              >
                 <span className="inline-flex items-center gap-1 rounded-[2px] border border-black bg-white px-2 py-0.5 text-black">
                   <BookOpen className="h-3 w-3" />
                   {formatSource(anime.source)}
@@ -210,7 +219,10 @@ export function AnimeDetailSheet({
                 <div className="mt-3 space-y-2 border-t-2 border-black pt-3">
                   {anime.studios.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="font-mono text-[10px] font-bold uppercase text-[#3F3F46]">
+                      <span
+                        data-testid="detail-sheet-studios-label"
+                        className="font-mono text-[10px] font-bold uppercase text-[#3F3F46]"
+                      >
                         Studios:
                       </span>
                       {anime.studios.map((studio) => (
@@ -222,7 +234,10 @@ export function AnimeDetailSheet({
                   ) : null}
                   {anime.genres.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="font-mono text-[10px] font-bold uppercase text-[#3F3F46]">
+                      <span
+                        data-testid="detail-sheet-genres-label"
+                        className="font-mono text-[10px] font-bold uppercase text-[#3F3F46]"
+                      >
                         Genres:
                       </span>
                       {anime.genres.map((genre) => (
