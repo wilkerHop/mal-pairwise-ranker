@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("complete user experience: Endless Mode, Server-Side Top 15/Bottom 10 (+20) Pagination, Optimistic Flip + Floating Undo, Constellation, Profile, Core Tier guard, and Settings", async ({
+test("complete user experience: Endless Mode, Server-Side Top 5/Bottom 5 (+20) Pagination, Optimistic Flip + Floating Undo, Constellation, Profile, Core Tier guard, and Settings", async ({
   page,
 }) => {
   const seedRes = await page.request.post("/api/test/seed", {
@@ -47,7 +47,7 @@ test("complete user experience: Endless Mode, Server-Side Top 15/Bottom 10 (+20)
   await page.getByTestId("undo-flip-button").click();
   await expect(page.getByTestId("undo-flip-banner")).toBeHidden();
 
-  // 3. Collection Ranking Page (/collections/[id]): Server-side Top 15 + Bottom 10 + Load Next 20 Pagination!
+  // 3. Collection Ranking Page (/collections/[id]): Server-side Top 5 + Bottom 5 + Load Next 20 Pagination!
   const listRes = await page.request.get("/api/collections");
   expect(listRes.ok()).toBe(true);
   const collections = (await listRes.json()) as {
@@ -62,17 +62,28 @@ test("complete user experience: Endless Mode, Server-Side Top 15/Bottom 10 (+20)
 
   await page.goto(`/collections/${rated8!.id}`);
   await expect(page.getByTestId("collection-pagination-bar")).toBeVisible();
-  // Initial SSR only renders Top 15 + Bottom 10 = 25 items (out of 32!)
+  await expect(page.getByTestId("collection-pagination-bar")).toContainText(
+    "22 middle entries collapsed (Top 5 • Bottom 5)"
+  );
+  // Initial SSR only renders Top 5 + Bottom 5 = 10 items (out of 32!)
   const initialRenderedCount = await page.locator('[data-testid^="ranked-item-"]').count();
-  expect(initialRenderedCount).toBe(25);
+  expect(initialRenderedCount).toBe(10);
 
-  // Click Show Next 20 -> fetches remaining 7 middle items from server!
+  // First click on Show Next 20 -> fetches first 20 middle items from server (10 + 20 = 30 rendered, 2 left)
+  await expect(page.getByTestId("collection-load-more-20")).toContainText("Show Next 20 (22 left)");
+  await page.getByTestId("collection-load-more-20").click();
+  await expect(page.locator('[data-testid^="ranked-item-"]')).toHaveCount(30);
+  await expect(page.getByTestId("collection-load-more-20")).toContainText("Show Next 2 (2 left)");
+
+  // Second click -> fetches remaining 2 middle items from server (32 total rendered)
   await page.getByTestId("collection-load-more-20").click();
   await expect(page.locator('[data-testid^="ranked-item-"]')).toHaveCount(32);
+  await expect(page.getByTestId("collection-load-more-20")).toBeHidden();
+  await expect(page.getByTestId("collection-pagination-bar")).toContainText("All 32 entries loaded");
 
-  // Collapse back to Top 15 + Bottom 10
+  // Collapse back to Top 5 + Bottom 5
   await page.getByTestId("collection-collapse-middle").click();
-  await expect(page.locator('[data-testid^="ranked-item-"]')).toHaveCount(25);
+  await expect(page.locator('[data-testid^="ranked-item-"]')).toHaveCount(10);
 
   // 4. Single-Collection Sort Page: Endless Mode button navigates back to "/"
   await page.goto(`/collections/${rated8!.id}/sort`);

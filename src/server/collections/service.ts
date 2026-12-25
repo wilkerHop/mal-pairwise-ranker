@@ -28,6 +28,11 @@ import {
   type SortingProgress,
   type SortingSessionState,
 } from "@/core/sorting";
+import {
+  COLLECTION_RANKED_BOTTOM_COUNT,
+  COLLECTION_RANKED_TOP_COUNT,
+  computeCollectionCollapseWindow,
+} from "@/lib/collections/pagination";
 import { ANIME_SEASONS, type AnimeSeason } from "@/lib/mal/schemas";
 import {
   cachedQuery,
@@ -912,15 +917,15 @@ async function buildScopedHistoryAndOpponents(
 }
 
 /**
- * Server-side paginated collection ranking page: fetches ONLY Top 15 + Bottom 10 entries
+ * Server-side paginated collection ranking page: fetches ONLY Top 5 + Bottom 5 entries
  * and scoped history on initial SSR render, minimizing PostgreSQL & RSC payloads even for
  * collections with hundreds of entries.
  */
 export async function getCollectionRankedPage(
   userId: string,
   collectionId: string,
-  topCount = 15,
-  bottomCount = 10
+  topCount = COLLECTION_RANKED_TOP_COUNT,
+  bottomCount = COLLECTION_RANKED_BOTTOM_COUNT
 ): Promise<CollectionRankedPageDTO> {
   return cachedQuery(
     ["collection-ranked-page", userId, collectionId, String(topCount), String(bottomCount)],
@@ -948,21 +953,27 @@ export async function getCollectionRankedPage(
         throw new CollectionNotFoundError(collectionId);
       }
 
-      const isCollapsed = totalItems > topCount + bottomCount;
+      const {
+        isCollapsed,
+        topCount: safeTopCount,
+        bottomCount: safeBottomCount,
+        bottomSkip,
+        hiddenMiddleCount,
+      } = computeCollectionCollapseWindow(totalItems, topCount, bottomCount);
       const [topRaw, bottomRaw] = isCollapsed
         ? await Promise.all([
             db.collectionItem.findMany({
               where: { collectionId },
               include: { animeEntry: { select: ANIME_CARD_SELECT } },
               orderBy: RANKED_ITEM_ORDER_BY,
-              take: topCount,
+              take: safeTopCount,
             }),
             db.collectionItem.findMany({
               where: { collectionId },
               include: { animeEntry: { select: ANIME_CARD_SELECT } },
               orderBy: RANKED_ITEM_ORDER_BY,
-              skip: Math.max(0, totalItems - bottomCount),
-              take: bottomCount,
+              skip: bottomSkip,
+              take: safeBottomCount,
             }),
           ])
         : [
@@ -987,7 +998,6 @@ export async function getCollectionRankedPage(
 
       const topItems = topRaw.map(mapItem);
       const bottomItems = bottomRaw.map(mapItem);
-      const hiddenMiddleCount = isCollapsed ? Math.max(0, totalItems - topCount - bottomCount) : 0;
 
       const allHistory = historiesMap.get(collection.id) ?? [];
       const { history, opponentSummaryById } = await buildScopedHistoryAndOpponents(allHistory, [

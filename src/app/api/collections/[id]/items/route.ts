@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import {
+  COLLECTION_RANKED_PAGE_BATCH_SIZE,
+  COLLECTION_RANKED_TOP_COUNT,
+} from "@/lib/collections/pagination";
 import { getSessionUserId } from "@/server/auth";
 import {
   CollectionNotFoundError,
@@ -34,8 +38,14 @@ export async function GET(request: Request, context: RouteContext) {
       return NextResponse.json({ items: full.items });
     }
 
-    const offset = Number.parseInt(searchParams.get("offset") ?? "15", 10);
-    const limit = Number.parseInt(searchParams.get("limit") ?? "20", 10);
+    const offset = Number.parseInt(
+      searchParams.get("offset") ?? String(COLLECTION_RANKED_TOP_COUNT),
+      10
+    );
+    const limit = Number.parseInt(
+      searchParams.get("limit") ?? String(COLLECTION_RANKED_PAGE_BATCH_SIZE),
+      10
+    );
 
     if (!Number.isFinite(offset) || offset < 0 || !Number.isFinite(limit) || limit < 1) {
       return NextResponse.json({ error: "Invalid offset or limit query parameter." }, { status: 400 });
