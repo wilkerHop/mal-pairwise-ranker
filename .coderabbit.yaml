@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^main$"
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/.next/**"
+    - "!**/coverage/**"
+    - "!**/playwright-report/**"
+    - "!**/test-results/**"
+  path_instructions:
+    - path: "src/core/**"
+      instructions: |
+        Enforce strict pure TypeScript boundaries: zero imports from React, Next.js, or Prisma.
+        Verify deterministic sorting/ranking logic, strict TypeScript (`no any`, no `@ts-ignore`, safe `noUncheckedIndexedAccess`), and >= 90% Vitest coverage.
+    - path: "src/app/api/**"
+      instructions: |
+        Verify all request inputs and external MAL API payloads are validated with Zod,
+        authentication/session checks are enforced (HTTP-only SameSite=Lax cookies),
+        tokens/secrets are never leaked, and Prisma queries avoid N+1 patterns or serverless timeouts.
+    - path: "src/server/**"
+      instructions: |
+        Verify strict collection ranking isolation (sorting in one collection must never mutate another),
+        safe Prisma transactions/queries, and proper cache invalidation.
+    - path: "src/components/**"
+      instructions: |
+        Verify Neo-Brutalist Light and Dark Mode (`html.dark`) readability/contrast,
+        zero horizontal overflow on mobile (`360x800`), accessible keyboard/touch controls,
+        and no `window.location.assign` usage.
+    - path: "prisma/**"
+      instructions: |
+        Verify schema changes are backwards-compatible and accompanied by idempotent SQL migration scripts in `prisma/sql/`.
+
+chat:
+  auto_reply: true
