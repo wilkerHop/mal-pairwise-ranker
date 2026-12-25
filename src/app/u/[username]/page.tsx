@@ -15,11 +15,25 @@ interface PublicProfilePageProps {
   params: Promise<{ username: string }>;
 }
 
+function safeDecodeUsername(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata({
   params,
 }: PublicProfilePageProps): Promise<Metadata> {
   const { username } = await params;
-  const decoded = decodeURIComponent(username);
+  const decoded = safeDecodeUsername(username);
+  if (!decoded) {
+    return {
+      title: "Profile Not Found — MAL Pairwise Ranker",
+      description: "Static shareable anime taste showcase on MAL Pairwise Ranker.",
+    };
+  }
   const { snapshot } = await getPublicProfileSnapshotByUsername(decoded);
 
   if (!snapshot) {
@@ -80,7 +94,10 @@ function PublicHeader() {
 
 export default async function PublicProfilePage({ params }: PublicProfilePageProps) {
   const { username } = await params;
-  const decodedUsername = decodeURIComponent(username);
+  const decodedUsername = safeDecodeUsername(username);
+  if (!decodedUsername) {
+    notFound();
+  }
 
   const [lookup, viewer] = await Promise.all([
     getPublicProfileSnapshotByUsername(decodedUsername),

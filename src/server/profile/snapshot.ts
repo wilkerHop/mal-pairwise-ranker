@@ -4,11 +4,18 @@ import {
   computeProfileStatsHash,
   diffProfileSnapshots,
   getManualRefreshState,
+  PROFILE_MANUAL_COOLDOWN_MS,
   SHARE_CARD_KINDS,
   shouldAutoReloadSnapshot,
+  type CategoryStat,
+  type GiantSlayerUpset,
+  type ProfileAnimeInput,
   type ProfileSnapshotDiff,
   type ProfileStatsSummary,
+  type ProfileTierStat,
   type ShareCardKind,
+  type TastePersona,
+  type TopChosenCardStat,
 } from "@/core/sorting";
 import {
   bumpProfileCacheVersionInMemory,
@@ -79,25 +86,107 @@ function toPrismaJson(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
+const profileAnimeInputSchema: z.ZodType<ProfileAnimeInput> = z.object({
+  id: z.string(),
+  titleEn: z.string(),
+  titleJa: z.string(),
+  titleMain: z.string(),
+  posterUrl: z.string().nullable(),
+  season: z.string().nullable(),
+  seasonYear: z.number().nullable(),
+  studios: z.array(z.string()),
+  genres: z.array(z.string()),
+  malScore: z.number(),
+  meanScore: z.number().nullable(),
+  numEpisodes: z.number().nullable(),
+  averageEpisodeDuration: z.number().nullable(),
+  mediaType: z.string().nullable(),
+  source: z.string().nullable(),
+});
+
+const categoryStatSchema: z.ZodType<CategoryStat> = z.object({
+  key: z.string(),
+  wins: z.number(),
+  losses: z.number(),
+  totalAppearances: z.number(),
+  winRate: z.number(),
+  pickShare: z.number(),
+  entryCount: z.number(),
+});
+
+const topChosenCardStatSchema: z.ZodType<TopChosenCardStat> = z.object({
+  anime: profileAnimeInputSchema,
+  wins: z.number(),
+  losses: z.number(),
+  comparisons: z.number(),
+  winRate: z.number(),
+});
+
+const giantSlayerUpsetSchema: z.ZodType<GiantSlayerUpset> = z.object({
+  winner: profileAnimeInputSchema,
+  loser: profileAnimeInputSchema,
+  winnerMeanScore: z.number(),
+  loserMeanScore: z.number(),
+  upsetMargin: z.number(),
+});
+
+const tastePersonaSchema: z.ZodType<TastePersona> = z.object({
+  title: z.string(),
+  tagline: z.string(),
+  accent: z.enum(["amber", "cyan", "fuchsia", "emerald", "rose"]),
+});
+
+const profileTierStatSchema: z.ZodType<ProfileTierStat> = z.object({
+  score: z.number(),
+  collectionId: z.string(),
+  collectionName: z.string(),
+  itemCount: z.number(),
+  comparedEntryCount: z.number(),
+  completedPairs: z.number(),
+  totalPairs: z.number(),
+  comparedEntryPercent: z.number(),
+  pairsPercent: z.number(),
+});
+
+const profileStatsSummarySchema: z.ZodType<ProfileStatsSummary> = z.object({
+  totalEntries: z.number(),
+  uniqueComparedEntries: z.number(),
+  uniqueComparedPercent: z.number(),
+  totalComparisons: z.number(),
+  totalPossiblePairs: z.number(),
+  overallCompletionPercent: z.number(),
+  totalLibraryHours: z.number(),
+  totalComparedHours: z.number(),
+  persona: tastePersonaSchema,
+  topChosenCards: z.array(topChosenCardStatSchema),
+  undefeatedCards: z.array(topChosenCardStatSchema),
+  contrarian: z.object({
+    evaluatedComparisons: z.number(),
+    consensusWins: z.number(),
+    contrarianWins: z.number(),
+    consensusPercent: z.number(),
+    contrarianPercent: z.number(),
+    biggestUpsets: z.array(giantSlayerUpsetSchema),
+  }),
+  topYears: z.array(categoryStatSchema),
+  eraBreakdown: z.array(categoryStatSchema),
+  seasonAffinity: z.array(categoryStatSchema),
+  mediaTypeStats: z.array(categoryStatSchema),
+  sourceStats: z.array(categoryStatSchema),
+  topStudios: z.array(categoryStatSchema),
+  topGenres: z.array(categoryStatSchema),
+  lengthProfile: z.object({
+    buckets: z.array(categoryStatSchema),
+    avgWinnerRuntimeMinutes: z.number().nullable(),
+    avgLoserRuntimeMinutes: z.number().nullable(),
+    runtimeDiffMinutes: z.number().nullable(),
+  }),
+  tierSummaries: z.array(profileTierStatSchema),
+});
+
 function parseStoredStats(raw: unknown): ProfileStatsSummary | null {
-  if (!raw || typeof raw !== "object") {
-    return null;
-  }
-  const candidate = raw as Partial<ProfileStatsSummary>;
-  if (
-    typeof candidate.totalEntries !== "number" ||
-    typeof candidate.totalComparisons !== "number" ||
-    !candidate.persona ||
-    typeof candidate.persona.title !== "string" ||
-    !Array.isArray(candidate.topChosenCards) ||
-    !Array.isArray(candidate.topStudios) ||
-    !Array.isArray(candidate.topGenres) ||
-    !candidate.contrarian ||
-    !candidate.lengthProfile
-  ) {
-    return null;
-  }
-  return candidate as ProfileStatsSummary;
+  const parsed = profileStatsSummarySchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 function parseStoredDiff(raw: unknown): ProfileSnapshotDiff | null {
@@ -291,6 +380,129 @@ export async function getOrAutoRefreshProfileSnapshot(
   };
 }
 
+type RefreshSlotClaim =
+  | {
+      claimed: true;
+      createdPlaceholder: boolean;
+      previousRefreshedAt: Date | null;
+    }
+  | {
+      claimed: false;
+      remainingMs: number;
+      nextAvailableAt: string;
+    };
+
+function buildCooldownFailure(
+  refreshedAtMs: number,
+  nowMs: number
+): { claimed: false; remainingMs: number; nextAvailableAt: string } {
+  const state = getManualRefreshState(refreshedAtMs, nowMs, false);
+  const remainingMs = state.canRefresh ? 1 : state.remainingMs;
+  return {
+    claimed: false,
+    remainingMs,
+    nextAvailableAt: new Date(
+      state.nextAvailableAtMs ?? nowMs + remainingMs
+    ).toISOString(),
+  };
+}
+
+async function claimManualRefreshSlot(
+  userId: string,
+  existingRefreshedAt: Date | null,
+  now: Date
+): Promise<RefreshSlotClaim> {
+  const nowMs = now.getTime();
+  const cutoff = new Date(nowMs - PROFILE_MANUAL_COOLDOWN_MS);
+
+  if (existingRefreshedAt !== null) {
+    const initialState = getManualRefreshState(existingRefreshedAt.getTime(), nowMs, false);
+    if (!initialState.canRefresh) {
+      return {
+        claimed: false,
+        remainingMs: initialState.remainingMs,
+        nextAvailableAt: new Date(
+          initialState.nextAvailableAtMs ?? nowMs + initialState.remainingMs
+        ).toISOString(),
+      };
+    }
+
+    const updated = await db.profileSnapshot.updateMany({
+      where: {
+        userId,
+        refreshedAt: { lte: cutoff },
+      },
+      data: {
+        refreshedAt: now,
+      },
+    });
+
+    if (updated.count === 1) {
+      return {
+        claimed: true,
+        createdPlaceholder: false,
+        previousRefreshedAt: existingRefreshedAt,
+      };
+    }
+
+    const latest = await db.profileSnapshot.findUnique({
+      where: { userId },
+      select: { refreshedAt: true },
+    });
+    return buildCooldownFailure(latest?.refreshedAt.getTime() ?? nowMs, nowMs);
+  }
+
+  try {
+    await db.profileSnapshot.create({
+      data: {
+        userId,
+        statsJson: {},
+        statsHash: "",
+        changedAreas: [],
+        refreshedAt: now,
+        statsUpdatedAt: now,
+      },
+    });
+    return {
+      claimed: true,
+      createdPlaceholder: true,
+      previousRefreshedAt: null,
+    };
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const latest = await db.profileSnapshot.findUnique({
+        where: { userId },
+        select: { refreshedAt: true },
+      });
+      if (latest && latest.refreshedAt.getTime() <= cutoff.getTime()) {
+        const retried = await db.profileSnapshot.updateMany({
+          where: {
+            userId,
+            refreshedAt: { lte: cutoff },
+          },
+          data: {
+            refreshedAt: now,
+          },
+        });
+        if (retried.count === 1) {
+          return {
+            claimed: true,
+            createdPlaceholder: false,
+            previousRefreshedAt: latest.refreshedAt,
+          };
+        }
+        const afterRetry = await db.profileSnapshot.findUnique({
+          where: { userId },
+          select: { refreshedAt: true },
+        });
+        return buildCooldownFailure(afterRetry?.refreshedAt.getTime() ?? nowMs, nowMs);
+      }
+      return buildCooldownFailure(latest?.refreshedAt.getTime() ?? nowMs, nowMs);
+    }
+    throw err;
+  }
+}
+
 /**
  * Manual owner-triggered refresh with 6-hour cooldown (bypassed in Developer Mode).
  */
@@ -314,31 +526,54 @@ export async function refreshUserProfileSnapshotManual(
   }
 
   const now = new Date();
-  const refreshState = getManualRefreshState(
-    user.profileSnapshot?.refreshedAt.getTime() ?? null,
-    now.getTime(),
-    options.devModeBypass
-  );
+  let claim: Extract<RefreshSlotClaim, { claimed: true }> | null = null;
 
-  if (!refreshState.canRefresh) {
-    return {
-      ok: false,
-      reason: "cooldown",
-      remainingMs: refreshState.remainingMs,
-      nextAvailableAt: new Date(
-        refreshState.nextAvailableAtMs ?? now.getTime() + refreshState.remainingMs
-      ).toISOString(),
-    };
+  if (!options.devModeBypass) {
+    const slot = await claimManualRefreshSlot(
+      user.id,
+      user.profileSnapshot?.refreshedAt ?? null,
+      now
+    );
+    if (!slot.claimed) {
+      return {
+        ok: false,
+        reason: "cooldown",
+        remainingMs: slot.remainingMs,
+        nextAvailableAt: slot.nextAvailableAt,
+      };
+    }
+    claim = slot;
   }
 
-  const persisted = await recomputeAndPersistSnapshot({
-    userId: user.id,
-    username: user.malUsername,
-    excludeHentai: user.excludeHentai,
-    existing: user.profileSnapshot,
-    now,
-    allowRevalidateTag: true,
-  });
+  let persisted: Awaited<ReturnType<typeof recomputeAndPersistSnapshot>>;
+  try {
+    persisted = await recomputeAndPersistSnapshot({
+      userId: user.id,
+      username: user.malUsername,
+      excludeHentai: user.excludeHentai,
+      existing: user.profileSnapshot,
+      now,
+      allowRevalidateTag: true,
+    });
+  } catch (err) {
+    if (claim) {
+      if (claim.createdPlaceholder) {
+        await db.profileSnapshot
+          .deleteMany({
+            where: { userId: user.id, statsHash: "", refreshedAt: now },
+          })
+          .catch(() => {});
+      } else if (claim.previousRefreshedAt) {
+        await db.profileSnapshot
+          .updateMany({
+            where: { userId: user.id, refreshedAt: now },
+            data: { refreshedAt: claim.previousRefreshedAt },
+          })
+          .catch(() => {});
+      }
+    }
+    throw err;
+  }
 
   return {
     ok: true,

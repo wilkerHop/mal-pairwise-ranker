@@ -152,7 +152,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
   return "…";
 }
 
-function wrapTextLines(
+export function wrapTextLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
@@ -171,7 +171,7 @@ function wrapTextLines(
         lines.push(current);
       }
       current = word;
-      if (lines.length === maxLines - 1) {
+      if (lines.length === maxLines) {
         break;
       }
     }
