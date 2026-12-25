@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   Code2,
+  Compass,
   Cpu,
   Database,
   ExternalLink,
@@ -74,8 +75,8 @@ interface CreditGroup {
 const KEY_PILLARS = [
   {
     icon: Zap,
-    title: "Zero-Cost Stack",
-    detail: "100% free-tier Next.js, Prisma, Supabase, Vercel & official MAL API v2.",
+    title: "Modern Full-Stack",
+    detail: "Built with Next.js, Prisma, Supabase, Vercel & the official MAL API v2.",
     bg: "bg-[#FFE600]",
   },
   {
@@ -417,7 +418,7 @@ const CREDIT_GROUPS: readonly CreditGroup[] = [
       },
       {
         name: "PostgreSQL & Supabase",
-        role: "Free-tier relational storage for synced entries, collections & AES-256-GCM encrypted tokens",
+        role: "Managed relational storage for synced entries, collections & AES-256-GCM encrypted tokens",
         href: "https://supabase.com",
       },
       {
@@ -455,8 +456,8 @@ const CREDIT_GROUPS: readonly CreditGroup[] = [
     icon: ShieldCheck,
     items: [
       {
-        name: "Vercel (Hobby)",
-        role: "Zero-cost serverless Next.js hosting and preview deployments",
+        name: "Vercel",
+        role: "Serverless Next.js hosting and preview deployments",
         href: "https://vercel.com",
       },
       {
@@ -493,7 +494,6 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="default">ISSUE #00 • TECHNICAL ZINE</Badge>
             <Badge variant="secondary">{APP_VERSION_TAG}</Badge>
-            <Badge variant="magenta">ZERO-COST FULL-STACK</Badge>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
@@ -654,7 +654,7 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
           </div>
           <p className="max-w-xl text-xs font-medium text-[#3F3F46] sm:text-sm">
             Every workflow is designed for speed on both desktop keyboards and one-handed mobile
-            sessions—with zero paywalls or external bloat.
+            sessions—with focused, distraction-free UX.
           </p>
         </div>
 
@@ -802,8 +802,8 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
             </h2>
           </div>
           <p className="max-w-xl text-xs font-medium text-[#3F3F46] sm:text-sm">
-            Built with open-source libraries, official MyAnimeList data, free-tier cloud services,
-            and automated multi-source security scanning.
+            Built with open-source libraries, official MyAnimeList data, managed cloud
+            infrastructure, and automated multi-source security scanning.
           </p>
         </div>
 
@@ -847,6 +847,30 @@ export function AboutView({ isSignedIn, username }: AboutViewProps) {
               </Card>
             );
           })}
+        </div>
+
+        {/* Historical Founding-Value Note */}
+        <div
+          data-testid="about-origin-note"
+          className="rounded-[2px] border-[3px] border-black bg-[#F4F0EA] p-4 shadow-[4px_4px_0px_#000000] sm:p-5"
+        >
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border-2 border-black bg-white text-black shadow-[2px_2px_0px_#000000]">
+              <Compass className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <h3 className="font-display text-sm uppercase tracking-tight text-black sm:text-base">
+                Origin Note — Founding Engineering Value
+              </h3>
+              <p className="text-xs font-medium leading-relaxed text-[#27272A] sm:text-sm">
+                At the beginning of development, building with a zero-cost mindset was a core
+                founding value—shaping lean architecture choices, pure TypeScript core engines, and
+                thoughtful use of open-source tools and standard cloud primitives. As the application
+                evolves, infrastructure and tooling decisions prioritize reliability and user
+                experience while preserving that original craft and simplicity.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
