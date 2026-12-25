@@ -411,12 +411,12 @@ html.dark .bg-\[\#A3E635\] .bg-white,
 html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\],
 html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\],
 html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\],
-html.dark .bg-\[\#FFE600\] .bg-white .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
-html.dark .bg-\[\#00F0FF\] .bg-white .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
-html.dark .bg-\[\#A3E635\] .bg-white .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
-html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\] .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
-html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\] .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]),
-html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] .text-black:not(.bg-\[\#FFE600\]):not(.bg-\[\#00F0FF\]):not(.bg-\[\#A3E635\]) {
+html.dark .bg-\[\#FFE600\] .bg-white .text-black:where(:not(.bg-\[\#FFE600\], .bg-\[\#00F0FF\], .bg-\[\#A3E635\], .hover\:bg-\[\#FFE600\]:hover, .hover\:bg-\[\#00F0FF\]:hover, .hover\:bg-\[\#A3E635\]:hover, .active\:bg-\[\#00F0FF\]:active)),
+html.dark .bg-\[\#00F0FF\] .bg-white .text-black:where(:not(.bg-\[\#FFE600\], .bg-\[\#00F0FF\], .bg-\[\#A3E635\], .hover\:bg-\[\#FFE600\]:hover, .hover\:bg-\[\#00F0FF\]:hover, .hover\:bg-\[\#A3E635\]:hover, .active\:bg-\[\#00F0FF\]:active)),
+html.dark .bg-\[\#A3E635\] .bg-white .text-black:where(:not(.bg-\[\#FFE600\], .bg-\[\#00F0FF\], .bg-\[\#A3E635\], .hover\:bg-\[\#FFE600\]:hover, .hover\:bg-\[\#00F0FF\]:hover, .hover\:bg-\[\#A3E635\]:hover, .active\:bg-\[\#00F0FF\]:active)),
+html.dark .bg-\[\#FFE600\] .bg-\[\#F4F0EA\] .text-black:where(:not(.bg-\[\#FFE600\], .bg-\[\#00F0FF\], .bg-\[\#A3E635\], .hover\:bg-\[\#FFE600\]:hover, .hover\:bg-\[\#00F0FF\]:hover, .hover\:bg-\[\#A3E635\]:hover, .active\:bg-\[\#00F0FF\]:active)),
+html.dark .bg-\[\#00F0FF\] .bg-\[\#F4F0EA\] .text-black:where(:not(.bg-\[\#FFE600\], .bg-\[\#00F0FF\], .bg-\[\#A3E635\], .hover\:bg-\[\#FFE600\]:hover, .hover\:bg-\[\#00F0FF\]:hover, .hover\:bg-\[\#A3E635\]:hover, .active\:bg-\[\#00F0FF\]:active)),
+html.dark .bg-\[\#A3E635\] .bg-\[\#F4F0EA\] .text-black:where(:not(.bg-\[\#FFE600\], .bg-\[\#00F0FF\], .bg-\[\#A3E635\], .hover\:bg-\[\#FFE600\]:hover, .hover\:bg-\[\#00F0FF\]:hover, .hover\:bg-\[\#A3E635\]:hover, .active\:bg-\[\#00F0FF\]:active)) {
   color: #F5F2EB;
 }
 
@@ -468,6 +468,16 @@ html.dark .hover\:bg-\[\#FFE600\]\/40:hover {
   color: #F5F2EB;
 }
 
+/* Dark hover text & border overrides placed before neon hover/active rules
+   so hover:text-black stays light ink on dark surfaces while neon rules win */
+html.dark .hover\:text-black:hover {
+  color: #F5F2EB;
+}
+
+html.dark .hover\:border-black:hover {
+  border-color: #E4DFD5;
+}
+
 /* Hover/active transitions on dark interactive surfaces that turn bright neon */
 html.dark .hover\:bg-\[\#FFE600\]:hover {
   background-color: #FFE600;
@@ -504,15 +514,6 @@ html.dark .active\:bg-\[\#00F0FF\]:active svg {
 html.dark .hover\:bg-\[\#FF2E93\]:hover *,
 html.dark .hover\:bg-\[\#FF2E93\]:hover svg {
   color: #FFFFFF;
-}
-
-/* Dark hover text & border overrides so hover:text-black stays light ink on dark surfaces */
-html.dark .hover\:text-black:hover {
-  color: #F5F2EB;
-}
-
-html.dark .hover\:border-black:hover {
-  border-color: #E4DFD5;
 }
 
 /* Halftone pattern & dark progress indicator */

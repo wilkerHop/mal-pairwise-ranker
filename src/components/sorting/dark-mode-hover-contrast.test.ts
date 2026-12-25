@@ -56,18 +56,52 @@ describe("Dark mode hover contrast safeguards", () => {
   });
 
   it("overrides light white/yellow-tint hover utilities and neon hover backgrounds in html.dark", () => {
-    expect(globalsCss).toMatch(/html\.dark\s+\.hover\\:bg-white:hover/);
-    expect(globalsCss).toMatch(/html\.dark\s+\.hover\\:bg-\\\[\\#FFE600\\\]\\\/40:hover/);
     expect(globalsCss).toMatch(
-      /html\.dark\s+\.hover\\:bg-\\\[\\#FFE600\\\]:hover\s*\{[\s\S]*?background-color:\s*#FFE600;[\s\S]*?color:\s*#09090B;/
+      /html\.dark\s+\.hover\\:bg-white:hover[^{]*\{[^}]*?background-color:\s*#2E2E3D;[^}]*?color:\s*#F5F2EB;/
     );
     expect(globalsCss).toMatch(
-      /html\.dark\s+\.hover\\:bg-\\\[\\#00F0FF\\\]:hover[\s\S]*?background-color:\s*#00F0FF;[\s\S]*?color:\s*#09090B;/
+      /html\.dark\s+\.hover\\:bg-\\\[\\#FFE600\\\]\\\/40:hover\s*\{[^}]*?background-color:\s*#2E2D24;[^}]*?color:\s*#F5F2EB;/
     );
     expect(globalsCss).toMatch(
-      /html\.dark\s+\.hover\\:bg-\\\[\\#A3E635\\\]:hover\s*\{[\s\S]*?background-color:\s*#A3E635;[\s\S]*?color:\s*#09090B;/
+      /html\.dark\s+\.hover\\:bg-\\\[\\#FFE600\\\]:hover\s*\{[^}]*?background-color:\s*#FFE600;[^}]*?color:\s*#09090B;/
     );
-    expect(globalsCss).toMatch(/html\.dark\s+\.hover\\:text-black:hover\s*\{[\s\S]*?color:\s*#F5F2EB;/);
+    expect(globalsCss).toMatch(
+      /html\.dark\s+\.hover\\:bg-\\\[\\#00F0FF\\\]:hover[^{]*\{[^}]*?background-color:\s*#00F0FF;[^}]*?color:\s*#09090B;/
+    );
+    expect(globalsCss).toMatch(
+      /html\.dark\s+\.hover\\:bg-\\\[\\#A3E635\\\]:hover\s*\{[^}]*?background-color:\s*#A3E635;[^}]*?color:\s*#09090B;/
+    );
+    expect(globalsCss).toMatch(
+      /html\.dark\s+\.hover\\:text-black:hover\s*\{[^}]*?color:\s*#F5F2EB;/
+    );
+  });
+
+  it("prevents hover:text-black and nested neon-surface rules from overriding neon hover/active ink", () => {
+    const hoverTextBlackIdx = globalsCss.indexOf("html.dark .hover\\:text-black:hover");
+    const neonYellowHoverIdx = globalsCss.indexOf("html.dark .hover\\:bg-\\[\\#FFE600\\]:hover");
+    const neonCyanHoverIdx = globalsCss.indexOf("html.dark .hover\\:bg-\\[\\#00F0FF\\]:hover");
+    const neonLimeHoverIdx = globalsCss.indexOf("html.dark .hover\\:bg-\\[\\#A3E635\\]:hover");
+    const neonMagentaHoverIdx = globalsCss.indexOf("html.dark .hover\\:bg-\\[\\#FF2E93\\]:hover");
+
+    expect(hoverTextBlackIdx).toBeGreaterThan(-1);
+    expect(neonYellowHoverIdx).toBeGreaterThan(hoverTextBlackIdx);
+    expect(neonCyanHoverIdx).toBeGreaterThan(hoverTextBlackIdx);
+    expect(neonLimeHoverIdx).toBeGreaterThan(hoverTextBlackIdx);
+    expect(neonMagentaHoverIdx).toBeGreaterThan(hoverTextBlackIdx);
+
+    const expectedExclusion =
+      ":where(:not(.bg-\\[\\#FFE600\\], .bg-\\[\\#00F0FF\\], .bg-\\[\\#A3E635\\], .hover\\:bg-\\[\\#FFE600\\]:hover, .hover\\:bg-\\[\\#00F0FF\\]:hover, .hover\\:bg-\\[\\#A3E635\\]:hover, .active\\:bg-\\[\\#00F0FF\\]:active))";
+    const nestedSelectors = [
+      "html.dark .bg-\\[\\#FFE600\\] .bg-white .text-black",
+      "html.dark .bg-\\[\\#00F0FF\\] .bg-white .text-black",
+      "html.dark .bg-\\[\\#A3E635\\] .bg-white .text-black",
+      "html.dark .bg-\\[\\#FFE600\\] .bg-\\[\\#F4F0EA\\] .text-black",
+      "html.dark .bg-\\[\\#00F0FF\\] .bg-\\[\\#F4F0EA\\] .text-black",
+      "html.dark .bg-\\[\\#A3E635\\] .bg-\\[\\#F4F0EA\\] .text-black",
+    ];
+    for (const selector of nestedSelectors) {
+      expect(globalsCss).toContain(`${selector}${expectedExclusion}`);
+    }
   });
 
   it("maintains WCAG AAA contrast on neon hover backgrounds with dark/white ink", () => {
