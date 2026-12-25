@@ -1,5 +1,8 @@
 import { Prisma } from "@prisma/client";
-import { isLegacyUnanchoredRelationSummary } from "@/core/sorting/relations";
+import {
+  encodePersistedRelationSummary,
+  isLegacyUnanchoredRelationSummary,
+} from "@/core/sorting/relations";
 import { getServerEnv } from "@/lib/env";
 import {
   enrichMissingAnimeRelations,
@@ -255,6 +258,10 @@ export async function syncUserAnimeList(
       console.info(
         `[mal-sync] /users/@me/animelist omitted related_anime; enriched ${relationStats.fetchedCount} entries via /anime/{id} (resolved=${relationStats.resolvedCount}, missing=${relationStats.missingCount}, rateLimited=${relationStats.rateLimited})`
       );
+    }
+  } else if (scoredEntries.some((entry) => entry.relatedAnime.length > 0)) {
+    for (const entry of scoredEntries) {
+      entry.relationSummary = encodePersistedRelationSummary(entry.relationSummary);
     }
   }
 

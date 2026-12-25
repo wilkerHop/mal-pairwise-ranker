@@ -34,6 +34,13 @@ const SEASON_RANK: Readonly<Record<string, number>> = {
 const START_DATE_PATTERN = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
 const TRAILING_YEAR_PATTERN = /^(.*?)\s*\((\d{4})\)$/;
 const LEGACY_SEQUEL_PREQUEL_PREFIX = /^(?:\d+(?:st|nd|rd|th) entry|Prequel|Sequel) of /;
+/**
+ * Version marker persisted on already-checked sequel/prequel summaries whose target
+ * genuinely lacks release date metadata on MAL, distinguishing them from legacy
+ * pre-chronological rows without requiring a database schema migration.
+ * Always stripped at read boundaries via `decodePersistedRelationSummary`.
+ */
+export const CHECKED_UNDATED_RELATION_PREFIX = "[v2] ";
 
 interface ParsedReleaseDate {
   readonly year: number;
@@ -83,17 +90,17 @@ function parseReleaseDate(meta: RelationTargetMetadata | undefined): ParsedRelea
       const parsedYear = Number(match[1]);
       if (Number.isInteger(parsedYear) && parsedYear > 0) {
         dateYear = parsedYear;
-      }
-      if (match[2]) {
-        const parsedMonth = Number(match[2]);
-        if (parsedMonth >= 1 && parsedMonth <= 12) {
-          month = parsedMonth;
+        if (match[2]) {
+          const parsedMonth = Number(match[2]);
+          if (parsedMonth >= 1 && parsedMonth <= 12) {
+            month = parsedMonth;
+          }
         }
-      }
-      if (match[3]) {
-        const parsedDay = Number(match[3]);
-        if (parsedDay >= 1 && parsedDay <= 31) {
-          day = parsedDay;
+        if (match[3]) {
+          const parsedDay = Number(match[3]);
+          if (parsedDay >= 1 && parsedDay <= 31) {
+            day = parsedDay;
+          }
         }
       }
     }
@@ -113,12 +120,13 @@ function parseReleaseDate(meta: RelationTargetMetadata | undefined): ParsedRelea
 
   const normalizedSeason = (meta.season ?? "").trim().toLowerCase();
   const explicitSeasonOrder = SEASON_RANK[normalizedSeason] ?? null;
+  const dateMatchesYear = dateYear === year;
 
   return {
     year,
     explicitSeasonOrder,
-    month,
-    day,
+    month: dateMatchesYear ? month : null,
+    day: dateMatchesYear ? day : null,
   };
 }
 
@@ -174,16 +182,66 @@ export function compareReleaseOrder(
   return 0;
 }
 
+const CHECKED_UNDATED_RELATION_MARKER = CHECKED_UNDATED_RELATION_PREFIX.trim();
+
 /**
  * Detects cached sequel/prequel summaries written before chronological anchoring
- * (which lack a `(YYYY)` release year suffix) so sync and on-demand resolvers can refresh them.
+ * (which lack a `(YYYY)` release year suffix and the checked-undated version marker)
+ * so sync and on-demand resolvers can refresh them without looping on genuinely undated entries.
  */
 export function isLegacyUnanchoredRelationSummary(summary: string | null | undefined): boolean {
   if (!summary) {
     return false;
   }
   const trimmed = summary.trim();
+  if (
+    trimmed === CHECKED_UNDATED_RELATION_MARKER ||
+    trimmed.startsWith(CHECKED_UNDATED_RELATION_PREFIX)
+  ) {
+    return false;
+  }
   return LEGACY_SEQUEL_PREQUEL_PREFIX.test(trimmed) && !TRAILING_YEAR_PATTERN.test(trimmed);
+}
+
+/**
+ * Formats a freshly computed relation summary for database persistence, tagging
+ * undated sequel/prequel outputs with `CHECKED_UNDATED_RELATION_PREFIX` so future
+ * reads and syncs recognize them as already checked.
+ */
+export function encodePersistedRelationSummary(summary: string | null): string {
+  if (summary === null) {
+    return "";
+  }
+  const trimmed = summary.trim();
+  if (trimmed.length === 0 || trimmed === CHECKED_UNDATED_RELATION_MARKER) {
+    return "";
+  }
+  if (trimmed.startsWith(CHECKED_UNDATED_RELATION_PREFIX)) {
+    return trimmed;
+  }
+  if (isLegacyUnanchoredRelationSummary(trimmed)) {
+    return `${CHECKED_UNDATED_RELATION_PREFIX}${trimmed}`;
+  }
+  return trimmed;
+}
+
+/**
+ * Converts a persisted `relationSummary` column value into a display-ready string,
+ * stripping `CHECKED_UNDATED_RELATION_PREFIX` and normalizing empty sentinels to `null`.
+ */
+export function decodePersistedRelationSummary(raw: string | null | undefined): string | null {
+  if (!raw) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed === CHECKED_UNDATED_RELATION_MARKER) {
+    return null;
+  }
+  if (trimmed.startsWith(CHECKED_UNDATED_RELATION_PREFIX)) {
+    const stripped = trimmed.slice(CHECKED_UNDATED_RELATION_PREFIX.length).trim();
+    return stripped.length > 0 ? stripped : null;
+  }
+  return trimmed;
 }
 
 function truncateTitle(raw: string): string {
@@ -323,6 +381,24 @@ export function computeRelationSummary(
     return candidates[0] ?? null;
   };
 
+  const pickEarliestRef = (candidates: readonly RelatedAnimeRef[]): RelatedAnimeRef => {
+    let best = candidates[0]!;
+    let bestMeta = lookupTargetMetadata(best.malAnimeId, entriesByMalId, knownMetaByMalId);
+    let bestHasDate = parseReleaseDate(bestMeta) !== null;
+    for (let i = 1; i < candidates.length; i += 1) {
+      const cand = candidates[i]!;
+      const candMeta = lookupTargetMetadata(cand.malAnimeId, entriesByMalId, knownMetaByMalId);
+      const candHasDate = parseReleaseDate(candMeta) !== null;
+      const cmp = compareReleaseOrder(candMeta, bestMeta);
+      if ((candHasDate && !bestHasDate) || (cmp !== null && cmp < 0)) {
+        best = cand;
+        bestMeta = candMeta;
+        bestHasDate = candHasDate;
+      }
+    }
+    return best;
+  };
+
   const pickPrequelRef = (
     candidates: readonly RelatedAnimeRef[],
     currentMeta: RelationTargetMetadata | undefined
@@ -340,18 +416,7 @@ export function computeRelationSummary(
     }
 
     const pool = nonLater.length > 0 ? nonLater : candidates;
-    let best = pool[0]!;
-    let bestMeta = lookupTargetMetadata(best.malAnimeId, entriesByMalId, knownMetaByMalId);
-    for (let i = 1; i < pool.length; i += 1) {
-      const cand = pool[i]!;
-      const candMeta = lookupTargetMetadata(cand.malAnimeId, entriesByMalId, knownMetaByMalId);
-      const cmp = compareReleaseOrder(candMeta, bestMeta);
-      if (cmp !== null && cmp < 0) {
-        best = cand;
-        bestMeta = candMeta;
-      }
-    }
-    return best;
+    return pickEarliestRef(pool);
   };
 
   const mediaType = normalizeMediaType(entry.mediaType);
@@ -508,17 +573,7 @@ export function computeRelationSummary(
   // 5. Original entry or retroactive prequel that leads into a sequel -> "Prequel of X (YYYY)"
   const sequels = byType.get("sequel") ?? [];
   if (sequels.length > 0) {
-    let bestSequel = sequels[0]!;
-    let bestMeta = lookupTargetMetadata(bestSequel.malAnimeId, entriesByMalId, knownMetaByMalId);
-    for (let i = 1; i < sequels.length; i += 1) {
-      const cand = sequels[i]!;
-      const candMeta = lookupTargetMetadata(cand.malAnimeId, entriesByMalId, knownMetaByMalId);
-      const cmp = compareReleaseOrder(candMeta, bestMeta);
-      if (cmp !== null && cmp < 0) {
-        bestSequel = cand;
-        bestMeta = candMeta;
-      }
-    }
+    const bestSequel = pickEarliestRef(sequels);
     return `Prequel of ${resolveDisplayTitleWithYear(bestSequel, entriesByMalId, knownMetaByMalId)}`;
   }
 

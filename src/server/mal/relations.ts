@@ -1,6 +1,10 @@
 import {
+  compareReleaseOrder,
   computeAllRelationSummaries,
+  decodePersistedRelationSummary,
+  encodePersistedRelationSummary,
   isLegacyUnanchoredRelationSummary,
+  MAX_RELATION_CHAIN_DEPTH,
   type RelationGraphEntry,
   type RelationTargetMetadata,
 } from "@/core/sorting/relations";
@@ -72,7 +76,7 @@ export async function resolveAnimeRelationsForEntries(
       entry.relationSummary !== null &&
       !isLegacyUnanchoredRelationSummary(entry.relationSummary)
     ) {
-      relations[entry.id] = entry.relationSummary || null;
+      relations[entry.id] = decodePersistedRelationSummary(entry.relationSummary);
       return false;
     }
     return true;
@@ -85,7 +89,7 @@ export async function resolveAnimeRelationsForEntries(
   // Pre-seed fallback cached summaries for legacy targets in case MAL is unavailable/rate-limited
   for (const entry of targetsToResolve) {
     if (entry.relationSummary !== null) {
-      relations[entry.id] = entry.relationSummary || null;
+      relations[entry.id] = decodePersistedRelationSummary(entry.relationSummary);
     }
   }
 
@@ -152,10 +156,12 @@ export async function resolveAnimeRelationsForEntries(
   }
 
   // 1. Fetch relation details for all requested target entries in parallel
+  const targetMalIds = new Set(targetsToResolve.map((entry) => entry.malAnimeId));
   await fetchBatch(targetsToResolve.map((entry) => entry.malAnimeId));
 
   // 2. Follow up to MAX_PREQUEL_HOPS prequel links — including external/unscored franchise nodes
   // (e.g. Jujutsu Kaisen 0 or an unscored Season 1) — so we obtain release dates and full chains.
+  const hopMalIds = new Set<number>();
   let extraFetchesRemaining = MAX_EXTRA_HOP_FETCHES;
   let frontier = Array.from(fetchedDetailsByMalId.keys());
 
@@ -182,6 +188,11 @@ export async function resolveAnimeRelationsForEntries(
     const batch = nextMalIds.slice(0, extraFetchesRemaining);
     extraFetchesRemaining -= batch.length;
     await fetchBatch(batch);
+    for (const malId of batch) {
+      if (fetchedDetailsByMalId.has(malId)) {
+        hopMalIds.add(malId);
+      }
+    }
     frontier = batch;
   }
 
@@ -273,12 +284,77 @@ export async function resolveAnimeRelationsForEntries(
 
   const summaries = computeAllRelationSummaries(graphEntries, knownMetaByMalId);
   const updates: Array<{ id: string; summary: string }> = [];
+  const traversalHeightCache = new Map<number, number>();
+  const visitingTraversal = new Set<number>();
+
+  function getCompletedPrequelDepth(malAnimeId: number): number | null {
+    const cached = traversalHeightCache.get(malAnimeId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (visitingTraversal.has(malAnimeId)) {
+      return null;
+    }
+    const details = fetchedDetailsByMalId.get(malAnimeId);
+    if (!details) {
+      return null;
+    }
+
+    const ownerMeta = knownMetaByMalId.get(malAnimeId);
+    visitingTraversal.add(malAnimeId);
+    let maxHeight = 0;
+
+    for (const rel of details.relatedAnime) {
+      if (rel.relationType.trim().toLowerCase() !== "prequel") continue;
+      const relMeta = knownMetaByMalId.get(rel.malAnimeId);
+      const cmp = compareReleaseOrder(relMeta, ownerMeta);
+      if (cmp !== null && cmp > 0) {
+        // Later-released retroactive prequels terminate anchor traversal without needing deeper hops.
+        continue;
+      }
+      if (!fetchedDetailsByMalId.has(rel.malAnimeId)) {
+        visitingTraversal.delete(malAnimeId);
+        return null;
+      }
+      const childHeight = getCompletedPrequelDepth(rel.malAnimeId);
+      if (childHeight === null || childHeight + 1 > MAX_RELATION_CHAIN_DEPTH) {
+        visitingTraversal.delete(malAnimeId);
+        return null;
+      }
+      maxHeight = Math.max(maxHeight, childHeight + 1);
+    }
+
+    visitingTraversal.delete(malAnimeId);
+    traversalHeightCache.set(malAnimeId, maxHeight);
+    return maxHeight;
+  }
 
   for (const [malAnimeId] of fetchedDetailsByMalId.entries()) {
     const row = libraryByMalId.get(malAnimeId);
     if (!row) continue;
+
+    const isTarget = targetMalIds.has(malAnimeId);
+    const isHop = hopMalIds.has(malAnimeId);
+    if (!isTarget && !isHop) {
+      // Never persist summaries for step-3 sequel release-year lookup nodes whose prequel chains were not traversed.
+      continue;
+    }
+
     const summary = summaries.get(malAnimeId) ?? null;
-    const persistedValue = summary ?? "";
+    const traversalComplete = getCompletedPrequelDepth(malAnimeId) !== null;
+    const hasVerifiedExisting =
+      row.relationSummary !== null && !isLegacyUnanchoredRelationSummary(row.relationSummary);
+
+    if (!traversalComplete && (!isTarget || hasVerifiedExisting || rateLimited)) {
+      if (uniqueIds.includes(row.id)) {
+        relations[row.id] = hasVerifiedExisting
+          ? decodePersistedRelationSummary(row.relationSummary)
+          : (summary ?? relations[row.id] ?? null);
+      }
+      continue;
+    }
+
+    const persistedValue = encodePersistedRelationSummary(summary);
     if (row.relationSummary !== persistedValue) {
       updates.push({ id: row.id, summary: persistedValue });
     }

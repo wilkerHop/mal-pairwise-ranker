@@ -385,4 +385,141 @@ describe("MAL API v2 client", () => {
     expect(stats.fetchedCount).toBe(4);
     expect(entries[0]!.relationSummary).toBe("3rd entry of Jujutsu Kaisen (2020)");
   });
+
+  it("reserves part of maxFetches for prequel hops so large uncached libraries still resolve external prequels", async () => {
+    const entries = Array.from({ length: 8 }, (_, idx) => ({
+      malAnimeId: 100 + idx,
+      titleMain: idx === 0 ? "Jujutsu Kaisen" : `Standalone ${idx}`,
+      titleEn: idx === 0 ? "Jujutsu Kaisen" : `Standalone ${idx}`,
+      titleJa: idx === 0 ? "呪術廻戦" : `作品${idx}`,
+      posterUrl: null,
+      season: "Fall" as const,
+      seasonYear: 2020,
+      studios: ["MAPPA"],
+      genres: ["Action"],
+      malScore: 8,
+      malStatus: "completed",
+      meanScore: 8.0,
+      numEpisodes: 12,
+      averageEpisodeDuration: 1440,
+      mediaType: "tv",
+      source: "manga",
+      rating: "pg_13",
+      relatedAnime: [],
+      relationSummary: null,
+    }));
+
+    const fetchedIds: number[] = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      const match = /\/anime\/(\d+)\?/.exec(url);
+      const id = Number(match?.[1]);
+      fetchedIds.push(id);
+
+      if (id === 100) {
+        return mockJsonResponse({
+          id: 100,
+          title: "Jujutsu Kaisen",
+          start_season: { year: 2020, season: "fall" },
+          media_type: "tv",
+          related_anime: [
+            { node: { id: 999, title: "External Earlier Prequel" }, relation_type: "prequel" },
+          ],
+        });
+      }
+      if (id === 999) {
+        return mockJsonResponse({
+          id: 999,
+          title: "External Earlier Prequel",
+          start_date: "2018-04-01",
+          media_type: "movie",
+          related_anime: [
+            { node: { id: 100, title: "Jujutsu Kaisen" }, relation_type: "sequel" },
+          ],
+        });
+      }
+      return mockJsonResponse({
+        id,
+        title: `Standalone ${id}`,
+        start_season: { year: 2020, season: "fall" },
+        media_type: "tv",
+        related_anime: [],
+      });
+    });
+
+    const stats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      entries,
+      { concurrency: 4, delayMs: 0, maxFetches: 8 },
+      fetchMock
+    );
+
+    expect(fetchedIds).toContain(999);
+    expect(stats.fetchedCount).toBeLessThanOrEqual(8);
+    expect(entries[0]!.relationSummary).toBe("2nd entry of External Earlier Prequel (2018)");
+  });
+
+  it("version-marks genuinely undated sequel/prequel summaries only when not rate-limited", async () => {
+    const makeUndated = (id: number) => ({
+      malAnimeId: id,
+      titleMain: `Show ${id}`,
+      titleEn: `Show ${id}`,
+      titleJa: `Show ${id}`,
+      posterUrl: null,
+      season: null,
+      seasonYear: null,
+      studios: [],
+      genres: [],
+      malScore: 8,
+      malStatus: "completed",
+      meanScore: 7.5,
+      numEpisodes: 12,
+      averageEpisodeDuration: 1440,
+      mediaType: "tv",
+      source: "manga",
+      rating: "pg_13",
+      relatedAnime: [],
+      relationSummary: null,
+    });
+
+    const undatedEntries = [makeUndated(201)];
+    const okMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/anime/201?")) {
+        return mockJsonResponse({
+          id: 201,
+          title: "Show 201",
+          media_type: "tv",
+          related_anime: [{ node: { id: 202, title: "Undated Sequel" }, relation_type: "sequel" }],
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    await enrichMissingAnimeRelations("bearer-token", undatedEntries, { delayMs: 0 }, okMock);
+    expect(undatedEntries[0]!.relationSummary).toBe("[v2] Prequel of Undated Sequel");
+
+    const rlEntries = [makeUndated(301), makeUndated(302)];
+    const rlMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/anime/301?")) {
+        return mockJsonResponse({
+          id: 301,
+          title: "Show 301",
+          media_type: "tv",
+          related_anime: [{ node: { id: 303, title: "Undated Prequel" }, relation_type: "prequel" }],
+        });
+      }
+      return new Response("Rate Limited", { status: 429 });
+    });
+
+    const rlStats = await enrichMissingAnimeRelations(
+      "bearer-token",
+      rlEntries,
+      { concurrency: 1, delayMs: 0 },
+      rlMock
+    );
+    expect(rlStats.rateLimited).toBe(true);
+    expect(rlEntries[0]!.relationSummary).toBe("Sequel of Undated Prequel");
+  });
 });

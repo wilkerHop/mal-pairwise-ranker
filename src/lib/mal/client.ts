@@ -1,5 +1,6 @@
 import {
   computeAllRelationSummaries,
+  encodePersistedRelationSummary,
   type RelationGraphEntry,
   type RelationTargetMetadata,
 } from "@/core/sorting/relations";
@@ -315,10 +316,15 @@ export async function enrichMissingAnimeRelations(
       return newlyFetched;
     }
 
-    const targets = entries
+    const pendingTargets = entries
       .filter((entry) => !skipMalIds.has(entry.malAnimeId))
-      .slice(0, fetchesRemaining)
       .map((entry) => entry.malAnimeId);
+
+    // Reserve part of maxFetches for prequel hops when the target list would otherwise
+    // starve external/unscored prequel lookups (e.g., Jujutsu Kaisen 0) on large syncs.
+    const reservedHopBudget =
+      maxFetches >= 4 ? Math.max(1, Math.floor(maxFetches * 0.25)) : 0;
+    const targets = pendingTargets.slice(0, maxFetches - reservedHopBudget);
 
     fetchesRemaining -= targets.length;
     let frontier = await fetchDetailBatch(targets);
@@ -406,8 +412,12 @@ export async function enrichMissingAnimeRelations(
     const wasChecked = inlineCount > 0 || fetchedDetailsByMalId.has(entry.malAnimeId);
     if (wasChecked) {
       const computed = summaries.get(entry.malAnimeId) ?? null;
-      // Persist "" sentinel for confirmed-standalone entries so future syncs skip them
-      entry.relationSummary = computed ?? "";
+      // Persist "" sentinel for confirmed-standalone entries and version-mark undated
+      // sequel/prequel summaries so future syncs skip them without looping (skip marking
+      // if a 429 interrupted traversal).
+      entry.relationSummary = rateLimited
+        ? (computed ?? "")
+        : encodePersistedRelationSummary(computed);
     }
     if (entry.relationSummary && entry.relationSummary.length > 0) {
       resolvedCount += 1;

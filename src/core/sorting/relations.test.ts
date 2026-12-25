@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHECKED_UNDATED_RELATION_PREFIX,
   compareReleaseOrder,
   computeAllRelationSummaries,
   computeRelationSummary,
+  decodePersistedRelationSummary,
+  encodePersistedRelationSummary,
   formatOrdinal,
   isLegacyUnanchoredRelationSummary,
   MAX_RELATION_CHAIN_DEPTH,
@@ -106,6 +109,21 @@ describe("relations description formatter", () => {
     expect(compareReleaseOrder(undefined, meta(2020))).toBeNull();
     expect(compareReleaseOrder(meta(null, null, null), meta(2020))).toBeNull();
     expect(compareReleaseOrder(meta(null, null, "invalid"), meta(2020))).toBeNull();
+
+    // Mismatched startDate year vs seasonYear must not attach stale month/day to seasonYear
+    // (e.g., Dec 28, 2020 assigned to Winter 2021 vs Jan 5, 2021 Winter 2021)
+    expect(
+      compareReleaseOrder(
+        meta(2021, "Winter", "2020-12-28"),
+        meta(2021, "Winter", "2021-01-05")
+      )
+    ).toBe(0);
+    expect(
+      compareReleaseOrder(
+        meta(2021, "Winter", "2020-12-28"),
+        meta(2021, "Spring", "2021-04-01")
+      )
+    ).toBeLessThan(0);
   });
 
   it("anchors Jujutsu Kaisen sequel chain to earliest chronological release (Fall 2020) rather than later-released JJK 0 movie (Winter 2021)", () => {
@@ -404,6 +422,37 @@ describe("relations description formatter", () => {
     ]);
     expect(multiSummaries.get(401)).toBe("Prequel of First Sequel (2020)");
     expect(multiSummaries.get(402)).toBe("2nd entry of Multi Root (2019)");
+
+    // Prefers dated candidates over undated ones when selecting earliest sequel or prequel
+    const undatedFirstRoot = makeEntry(
+      410,
+      "Undated First Root",
+      [
+        { malAnimeId: 411, title: "TBA Sequel", relationType: "sequel" },
+        { malAnimeId: 412, title: "Dated Earlier Sequel", relationType: "sequel" },
+      ],
+      { seasonYear: 2019, season: "Winter" }
+    );
+    const tbaSequel = makeEntry(411, "TBA Sequel", []);
+    const datedEarlierSequel = makeEntry(
+      412,
+      "Dated Earlier Sequel",
+      [
+        { malAnimeId: 413, title: "Undated Prequel", relationType: "prequel" },
+        { malAnimeId: 410, title: "Undated First Root", relationType: "prequel" },
+      ],
+      { seasonYear: 2020, season: "Spring" }
+    );
+    const undatedPrequel = makeEntry(413, "Undated Prequel", []);
+
+    const datedPreferenceSummaries = computeAllRelationSummaries([
+      undatedFirstRoot,
+      tbaSequel,
+      datedEarlierSequel,
+      undatedPrequel,
+    ]);
+    expect(datedPreferenceSummaries.get(410)).toBe("Prequel of Dated Earlier Sequel (2020)");
+    expect(datedPreferenceSummaries.get(412)).toBe("2nd entry of Undated First Root (2019)");
   });
 
   it("traces verified multi-step sequel chains gracefully when release years are missing", () => {
@@ -472,6 +521,24 @@ describe("relations description formatter", () => {
     expect(isLegacyUnanchoredRelationSummary("Side story of Index")).toBe(false);
     expect(isLegacyUnanchoredRelationSummary("")).toBe(false);
     expect(isLegacyUnanchoredRelationSummary(null)).toBe(false);
+
+    // Version-marked already-checked undated summaries are NOT flagged as legacy
+    const encodedUndated = encodePersistedRelationSummary("Sequel of Undated Show");
+    expect(encodedUndated).toBe(`${CHECKED_UNDATED_RELATION_PREFIX}Sequel of Undated Show`);
+    expect(isLegacyUnanchoredRelationSummary(encodedUndated)).toBe(false);
+    expect(decodePersistedRelationSummary(encodedUndated)).toBe("Sequel of Undated Show");
+
+    // Dated summaries, non-sequel summaries, and empty sentinels remain unmarked
+    expect(encodePersistedRelationSummary("3rd entry of Jujutsu Kaisen (2020)")).toBe(
+      "3rd entry of Jujutsu Kaisen (2020)"
+    );
+    expect(encodePersistedRelationSummary("Side story of Index")).toBe("Side story of Index");
+    expect(encodePersistedRelationSummary(null)).toBe("");
+    expect(encodePersistedRelationSummary("   ")).toBe("");
+    expect(encodePersistedRelationSummary(encodedUndated)).toBe(encodedUndated);
+    expect(decodePersistedRelationSummary("")).toBeNull();
+    expect(decodePersistedRelationSummary(null)).toBeNull();
+    expect(decodePersistedRelationSummary(CHECKED_UNDATED_RELATION_PREFIX)).toBeNull();
   });
 
   it("formats Music, PV, CM, Side story, Spin-off, Summary/Full story, Alternative, Character, and Other relations accurately", () => {

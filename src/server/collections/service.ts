@@ -6,6 +6,7 @@ import {
   computeTierDecimalScore,
   countTotalPairs,
   createSortingSession,
+  decodePersistedRelationSummary,
   deserializeSessionState,
   editComparison,
   formatTierDecimalScore,
@@ -343,7 +344,7 @@ type RawAnimeCardRow = Omit<AnimeCardDTO, "relationChecked">;
 function toAnimeCardDTO(row: RawAnimeCardRow): AnimeCardDTO {
   return {
     ...row,
-    relationSummary: row.relationSummary && row.relationSummary.length > 0 ? row.relationSummary : null,
+    relationSummary: decodePersistedRelationSummary(row.relationSummary),
     relationChecked:
       row.relationSummary !== null && !isLegacyUnanchoredRelationSummary(row.relationSummary),
   };
