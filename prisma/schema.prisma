@@ -18,9 +18,10 @@ model User {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
-  malToken     MalToken?
-  animeEntries AnimeEntry[]
-  collections  Collection[]
+  malToken        MalToken?
+  animeEntries    AnimeEntry[]
+  collections     Collection[]
+  profileSnapshot ProfileSnapshot?
 }
 
 model MalToken {
@@ -110,4 +111,19 @@ model SortingSession {
   updatedAt      DateTime @updatedAt
 
   collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+}
+
+model ProfileSnapshot {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  statsJson       Json
+  statsHash       String
+  changedAreas    String[] @default([])
+  previousSummary Json?
+  refreshedAt     DateTime @default(now())
+  statsUpdatedAt  DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

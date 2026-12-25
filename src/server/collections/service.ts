@@ -1721,6 +1721,70 @@ export async function getEndlessSortingData(
   );
 }
 
+export async function computeFreshUserProfileStats(
+  userId: string,
+  excludeHentaiOverride?: boolean
+): Promise<ProfileStatsSummary> {
+  const excludeHentai = await getUserExcludeHentai(userId, excludeHentaiOverride);
+  const [animeEntries, collections] = await Promise.all([
+    db.animeEntry.findMany({
+      where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
+      select: ANIME_CARD_SELECT,
+    }),
+    db.collection.findMany({
+      where: { userId },
+      include: {
+        sortingSession: {
+          select: {
+            totalPairs: true,
+            completedPairs: true,
+          },
+        },
+        items: {
+          select: {
+            animeEntryId: true,
+            comparisonCount: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  const historiesMap = await fetchSessionHistoriesForCollections(collections.map((c) => c.id));
+
+  const comparisons: ProfileComparisonInput[] = [];
+  const tiers: ProfileTierInput[] = [];
+
+  for (const collection of collections) {
+    const parsed = parseCollectionFilters(collection.filtersJson);
+    const score = parsed.scores[0];
+    const isBasic = score != null && isBasicRatingCollection(parsed, score);
+
+    const history = historiesMap.get(collection.id) ?? [];
+    for (const record of history) {
+      comparisons.push({
+        winnerId: record.winnerId,
+        loserId: record.loserId,
+      });
+    }
+
+    if (isBasic && collection.items.length > 0) {
+      const comparedEntryCount = collection.items.filter((i) => i.comparisonCount > 0).length;
+      tiers.push({
+        score,
+        collectionId: collection.id,
+        collectionName: collection.name,
+        itemCount: collection.items.length,
+        comparedEntryCount,
+        completedPairs: collection.sortingSession?.completedPairs ?? 0,
+        totalPairs: collection.sortingSession?.totalPairs ?? 0,
+      });
+    }
+  }
+
+  return computeProfileStats(animeEntries, comparisons, tiers);
+}
+
 export async function getUserProfileStats(
   userId: string,
   excludeHentaiOverride?: boolean
@@ -1729,64 +1793,6 @@ export async function getUserProfileStats(
   return cachedQuery(
     ["user-profile-stats", userId, String(excludeHentai)],
     [userCacheTag(userId)],
-    async () => {
-      const [animeEntries, collections] = await Promise.all([
-        db.animeEntry.findMany({
-          where: buildAnimeEntryWhereClause(userId, parseCollectionFilters({}), { excludeHentai }),
-          select: ANIME_CARD_SELECT,
-        }),
-        db.collection.findMany({
-          where: { userId },
-          include: {
-            sortingSession: {
-              select: {
-                totalPairs: true,
-                completedPairs: true,
-              },
-            },
-            items: {
-              select: {
-                animeEntryId: true,
-                comparisonCount: true,
-              },
-            },
-          },
-        }),
-      ]);
-
-      const historiesMap = await fetchSessionHistoriesForCollections(collections.map((c) => c.id));
-
-      const comparisons: ProfileComparisonInput[] = [];
-      const tiers: ProfileTierInput[] = [];
-
-      for (const collection of collections) {
-        const parsed = parseCollectionFilters(collection.filtersJson);
-        const score = parsed.scores[0];
-        const isBasic = score != null && isBasicRatingCollection(parsed, score);
-
-        const history = historiesMap.get(collection.id) ?? [];
-        for (const record of history) {
-          comparisons.push({
-            winnerId: record.winnerId,
-            loserId: record.loserId,
-          });
-        }
-
-        if (isBasic && collection.items.length > 0) {
-          const comparedEntryCount = collection.items.filter((i) => i.comparisonCount > 0).length;
-          tiers.push({
-            score,
-            collectionId: collection.id,
-            collectionName: collection.name,
-            itemCount: collection.items.length,
-            comparedEntryCount,
-            completedPairs: collection.sortingSession?.completedPairs ?? 0,
-            totalPairs: collection.sortingSession?.totalPairs ?? 0,
-          });
-        }
-      }
-
-      return computeProfileStats(animeEntries, comparisons, tiers);
-    }
+    () => computeFreshUserProfileStats(userId, excludeHentai)
   );
 }

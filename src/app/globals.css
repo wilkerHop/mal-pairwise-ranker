@@ -115,9 +115,72 @@ body {
   .zine-card-float-right,
   .zine-prompt-quirky-plate,
   .zine-prompt-quirky-icon,
-  .zine-spotlight-pulse {
+  .zine-spotlight-pulse,
+  .zine-timid-edge-peek,
+  .zine-timid-dot-wink {
     animation: none;
   }
+}
+
+/* Timid side-edge Share button animation (distinct from all vertical/wobble animations):
+   Sits quietly flush at the right viewport edge, then shyly slides INWARD (negative X)
+   before giving a hesitant micro-tilt peek-a-boo, straightens, and retreats back flush.
+   Every keyframe stays strictly <= viewport width so zero horizontal overflow occurs. */
+@keyframes zine-timid-edge-peek {
+  0%,
+  42%,
+  100% {
+    transform: translate3d(0px, 0, 0) rotate(0deg);
+  }
+  48% {
+    transform: translate3d(-6px, 0, 0) rotate(0deg);
+  }
+  56% {
+    transform: translate3d(-9px, 0, 0) rotate(-3.2deg);
+  }
+  63% {
+    transform: translate3d(-5px, 0, 0) rotate(1.8deg);
+  }
+  71% {
+    transform: translate3d(-12px, 0, 0) rotate(-2.2deg);
+  }
+  79% {
+    transform: translate3d(-8px, 0, 0) rotate(1deg);
+  }
+  88% {
+    transform: translate3d(-4px, 0, 0) rotate(0deg);
+  }
+  95% {
+    transform: translate3d(0px, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes zine-timid-dot-wink {
+  0%,
+  72%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1.38);
+    opacity: 0.72;
+  }
+  92% {
+    transform: scale(0.92);
+    opacity: 1;
+  }
+}
+
+.zine-timid-edge-peek {
+  transform-origin: right center;
+  animation: zine-timid-edge-peek 4.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  will-change: transform;
+}
+
+.zine-timid-dot-wink {
+  animation: zine-timid-dot-wink 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 /* Quirky Neo-Brutalist floating tutorial prompt animations

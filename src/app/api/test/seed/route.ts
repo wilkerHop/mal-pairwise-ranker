@@ -8,7 +8,7 @@ import {
 import { getServerEnv } from "@/lib/env";
 import { encryptToken } from "@/lib/mal/crypto";
 import { isSecureCookieEnv } from "@/server/auth";
-import { invalidateUserCache } from "@/server/cache";
+import { invalidatePublicProfileCache, invalidateUserCache } from "@/server/cache";
 import { ensureBasicRatingCollections } from "@/server/collections/service";
 import { db } from "@/server/db";
 
@@ -264,7 +264,8 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  // Reset test collections and entries for clean isolated E2E runs
+  // Reset test collections, entries, and profile snapshot for clean isolated E2E runs
+  await db.profileSnapshot.deleteMany({ where: { userId: user.id } });
   await db.collection.deleteMany({ where: { userId: user.id } });
   await db.animeEntry.deleteMany({ where: { userId: user.id } });
 
@@ -372,6 +373,7 @@ export async function POST(request: NextRequest) {
     await ensureBasicRatingCollections(user.id);
   }
   invalidateUserCache(user.id);
+  invalidatePublicProfileCache(user.malUsername);
 
   const sessionToken = createSessionToken(user.id, env.SESSION_SECRET);
   const response = NextResponse.json({

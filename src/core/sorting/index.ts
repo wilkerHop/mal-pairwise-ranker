@@ -26,6 +26,29 @@ export {
   type TastePersona,
   type TopChosenCardStat,
 } from "./profile-stats";
+export {
+  computeProfileStatsHash,
+  diffProfileSnapshots,
+  formatCategoryKeyLabel,
+  formatCooldownDuration,
+  formatShareCardText,
+  formatSnapshotDateShort,
+  getManualRefreshState,
+  isShareUpdateUnacknowledged,
+  makeShareUpdateToken,
+  orderShareCards,
+  PROFILE_AUTO_RELOAD_MS,
+  PROFILE_MANUAL_COOLDOWN_MS,
+  SHARE_CARD_KINDS,
+  shouldAutoReloadSnapshot,
+  type ManualRefreshState,
+  type ProfileSnapshotDiff,
+  type ShareAspectRatio,
+  type ShareCardDescriptor,
+  type ShareCardKind,
+  type ShareCardTextInput,
+  type ShareCardTheme,
+} from "./profile-snapshot";
 export { createSeededRng, shuffleWithRng } from "./prng";
 export { computeRankings } from "./ranking";
 export {
