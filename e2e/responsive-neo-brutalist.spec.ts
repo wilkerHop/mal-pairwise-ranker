@@ -119,6 +119,7 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
       "/",
       "/dashboard",
       `/collections/${rated8.id}`,
+      "/constellation",
       "/rankings",
       "/profile",
       "/settings",
@@ -266,6 +267,7 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     for (const route of [
       "/profile",
       "/dashboard",
+      "/constellation",
       `/collections/${rated8.id}`,
       `/collections/${rated8.id}/constellation`,
       "/settings",

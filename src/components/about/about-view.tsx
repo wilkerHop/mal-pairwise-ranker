@@ -302,17 +302,17 @@ const ALGORITHMS: readonly AlgorithmItem[] = [
   {
     number: "06",
     title: "Constellation Graph Neighbor Layout",
-    sourceFile: "src/components/collections/constellation-view.tsx",
+    sourceFile: "src/core/constellation/layout.ts",
     accentBg: "bg-[#00F0FF]",
-    formulaLabel: "Golden-Angle Seed + 45-Iteration Force Layout",
+    formulaLabel: "Golden-Angle Seed + Spatial-Grid Force Layout + HiDPI Canvas",
     formula:
-      "φ = π(3 − √5)   |   Edge pull (68px): loser +85%, winner −15%   |   Repulsion: 650/d² + collision(r_a + r_b + 26px)",
+      "φ = π(3 − √5)   |   Edge pull (76px): loser +85%, winner −15%   |   Spatial-grid repulsion + LOD label culling",
     summary:
-      "Positions compared anime so defeated entries naturally cluster in the orbit of the dominant titles that beat them, without overlapping stars.",
+      "Positions compared anime so defeated entries naturally cluster in the orbit of the dominant titles that beat them, rendered natively on HiDPI Canvas with spatial hit-testing.",
     steps: [
-      "Seeds compared entries along a golden-angle spiral ordered by rank (radius 48 → 313px) and sizes each star by win rate (+2.5px boost for Top 3).",
-      "Runs 45 damped iterations combining asymmetric edge attraction (losers pull 85% toward winners; winners anchor clusters at 15%) and pairwise inverse-square repulsion.",
-      "Applies a gentle radial tier restoring force clamped inside a 330px orbit, while uncompared anime rest neatly on a dual-layer outer halo (r = 370 / 404px).",
+      "Seeds compared entries along a golden-angle spiral ordered by rank and sizes each node by win rate (+3.5px boost for Top 3).",
+      "Runs damped iterations combining asymmetric edge attraction (losers pull 85% toward winners; winners anchor clusters at 15%) with spatial-grid-accelerated pairwise repulsion.",
+      "Applies viewport culling, batched edge rendering, and screen-space LOD label collision culling for smooth 60fps pan & pinch-zoom even on dense collections.",
     ],
   },
   {

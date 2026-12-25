@@ -9,6 +9,7 @@ import {
   Info,
   Layers,
   Settings,
+  Sparkles,
   Swords,
   Trophy,
   User,
@@ -37,6 +38,10 @@ const NAV_ITEMS = [
 export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps) {
   const pathname = usePathname();
   const aboutActive = pathname === "/about" || pathname.startsWith("/about/");
+  const constellationActive =
+    pathname === "/constellation" ||
+    pathname.startsWith("/constellation/") ||
+    /^\/collections\/[^/]+\/constellation\/?$/.test(pathname);
 
   return (
     <>
@@ -84,6 +89,20 @@ export function AppNavbar({ user, hideMobileBottomNav = false }: AppNavbarProps)
                 </Link>
               );
             })}
+            <Link
+              href="/constellation"
+              aria-label="Graph"
+              aria-current={constellationActive ? "page" : undefined}
+              data-testid="nav-constellation-link"
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border-2 px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-all duration-100 lg:px-3 ${
+                constellationActive
+                  ? "border-black bg-[#FFE600] text-black shadow-[2px_2px_0px_#000000]"
+                  : "border-transparent text-black hover:border-black hover:bg-[#00F0FF]"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>Graph</span>
+            </Link>
             <Link
               href="/about"
               aria-label="About"

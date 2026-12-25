@@ -1,8 +1,12 @@
-export type TutorialId = "ranking-basics" | "endless-mode" | "settings-guide";
+export type TutorialId =
+  | "ranking-basics"
+  | "endless-mode"
+  | "settings-guide"
+  | "constellation-guide";
 
 export type TutorialViewport = "mobile" | "desktop";
 
-export type TutorialRouteKey = "endless" | "sort" | "settings";
+export type TutorialRouteKey = "endless" | "sort" | "settings" | "constellation";
 
 export type TutorialAction =
   | "ranking:pick"
@@ -16,7 +20,10 @@ export type TutorialAction =
   | "settings:toggle-card-field"
   | "settings:script-or-border"
   | "settings:appearance-or-filter"
-  | "settings:sync-or-reset";
+  | "settings:sync-or-reset"
+  | "constellation:navigate"
+  | "constellation:select-node"
+  | "constellation:manage-view";
 
 export interface TutorialStep {
   readonly id: string;
@@ -58,6 +65,7 @@ export const TUTORIAL_IDS: readonly TutorialId[] = [
   "ranking-basics",
   "endless-mode",
   "settings-guide",
+  "constellation-guide",
 ] as const;
 
 export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
@@ -366,10 +374,106 @@ export const TUTORIAL_DEFINITIONS: readonly TutorialDefinition[] = [
       ],
     },
   },
+  {
+    id: "constellation-guide",
+    title: "Constellation Graph Map",
+    shortTitle: "Graph Guide",
+    promptCta: "Graph map tour?",
+    description:
+      "Hands-on guide to reading neighbor-clustered win/loss arrows, panning & zooming, searching stars, and editing matchups inline.",
+    viewportLabel: "Mobile & Desktop",
+    triggerRoutes: ["constellation"],
+    launchHref: "/constellation",
+    steps: {
+      desktop: [
+        {
+          id: "constellation-desktop-navigate",
+          title: "Read Clusters & Navigate",
+          badge: "Drag, Scroll & Search",
+          body: "Top winners anchor clusters near the center while defeated entries orbit closer to the anime that beat them. Green arrows show wins; magenta arrows show losses. Drag to pan, scroll to zoom, click Fit, or search any title.",
+          actionPrompt: "Try it: Drag/zoom the map, click Fit, or search an anime",
+          requiredActions: ["constellation:navigate"],
+          targetSelectors: [
+            '[data-tutorial-id="constellation-stage"]',
+            '[data-tutorial-id="constellation-search"]',
+          ],
+        },
+        {
+          id: "constellation-desktop-select",
+          title: "Select a Star to Inspect",
+          badge: "Node Inspector",
+          body: "Click any star on the canvas — or pick one from Search or Top Stars — to highlight its direct win/loss web and open its full comparison record in the Inspector.",
+          actionPrompt: "Try it: Click any star (or pick one from Top Stars / Search)",
+          requiredActions: ["constellation:select-node"],
+          targetSelectors: [
+            '[data-tutorial-id="constellation-stage"]',
+            '[data-tutorial-id="constellation-inspector-panel"]',
+          ],
+        },
+        {
+          id: "constellation-desktop-manage",
+          title: "Focus Web & Flip Matchups",
+          badge: "Focus & Direct Edit",
+          body: "Toggle Focus mode to isolate just the selected star's 1-hop neighborhood, or click Flip on any win/loss row in the Inspector to reverse a decision immediately with floating Undo.",
+          actionPrompt: "Try it: Toggle Focus mode or Flip a matchup to finish",
+          requiredActions: ["constellation:manage-view"],
+          tip: "Switch collections anytime from the Collection Selector at the top.",
+          targetSelectors: [
+            '[data-tutorial-id="constellation-mode-toggle"]',
+            '[data-tutorial-id="constellation-inspector-panel"]',
+          ],
+        },
+      ],
+      mobile: [
+        {
+          id: "constellation-mobile-navigate",
+          title: "Pinch, Pan & Read Clusters",
+          badge: "Touch & Search",
+          body: "Defeated anime orbit closer to the titles that beat them (green = beat, magenta = lost). Drag with one finger to pan, pinch with two fingers to zoom, tap Fit/+, or search any title.",
+          actionPrompt: "Try it: Pan/pinch, tap + / Fit, or search an anime",
+          requiredActions: ["constellation:navigate"],
+          targetSelectors: [
+            '[data-tutorial-id="constellation-stage"]',
+            '[data-tutorial-id="constellation-search"]',
+          ],
+        },
+        {
+          id: "constellation-mobile-select",
+          title: "Tap a Star for Inspector",
+          badge: "Slide-Up Sheet",
+          body: "Tap any star on the map — or pick a title from Search — to slide up the Node Inspector with rank, record, and direct matchup history.",
+          actionPrompt: "Try it: Tap any star (or pick a title from Search)",
+          requiredActions: ["constellation:select-node"],
+          targetSelectors: [
+            '[data-tutorial-id="constellation-stage"]',
+            '[data-tutorial-id="constellation-search"]',
+          ],
+        },
+        {
+          id: "constellation-mobile-manage",
+          title: "Focus Web & Flip Results",
+          badge: "Focus & Edit",
+          body: "Tap Focus to isolate a star's direct matchup neighborhood, or tap Flip inside the Inspector to edit any comparison with instant floating Undo.",
+          actionPrompt: "Try it: Tap Focus mode or Flip a matchup to finish",
+          requiredActions: ["constellation:manage-view"],
+          tip: "Switch between collections anytime using the Collection Selector above.",
+          targetSelectors: [
+            '[data-tutorial-id="constellation-mode-toggle"]',
+            '[data-tutorial-id="constellation-inspector-panel"]',
+          ],
+        },
+      ],
+    },
+  },
 ] as const;
 
 export function isTutorialId(value: string | null | undefined): value is TutorialId {
-  return value === "ranking-basics" || value === "endless-mode" || value === "settings-guide";
+  return (
+    value === "ranking-basics" ||
+    value === "endless-mode" ||
+    value === "settings-guide" ||
+    value === "constellation-guide"
+  );
 }
 
 export function getTutorialById(id: string): TutorialDefinition | undefined {
@@ -400,6 +504,13 @@ export function matchRouteKey(pathname: string): TutorialRouteKey | null {
   }
   if (/^\/collections\/[^/]+\/sort\/?$/.test(pathname)) {
     return "sort";
+  }
+  if (
+    pathname === "/constellation" ||
+    pathname.startsWith("/constellation/") ||
+    /^\/collections\/[^/]+\/constellation\/?$/.test(pathname)
+  ) {
+    return "constellation";
   }
   return null;
 }
