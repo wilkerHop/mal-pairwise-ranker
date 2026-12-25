@@ -950,25 +950,27 @@ export async function getCollectionRankedPage(
         throw new CollectionNotFoundError(collectionId);
       }
 
-      const { isCollapsed, bottomSkip, hiddenMiddleCount } = computeCollectionCollapseWindow(
-        totalItems,
-        topCount,
-        bottomCount
-      );
+      const {
+        isCollapsed,
+        topCount: safeTopCount,
+        bottomCount: safeBottomCount,
+        bottomSkip,
+        hiddenMiddleCount,
+      } = computeCollectionCollapseWindow(totalItems, topCount, bottomCount);
       const [topRaw, bottomRaw] = isCollapsed
         ? await Promise.all([
             db.collectionItem.findMany({
               where: { collectionId },
               include: { animeEntry: { select: ANIME_CARD_SELECT } },
               orderBy: RANKED_ITEM_ORDER_BY,
-              take: topCount,
+              take: safeTopCount,
             }),
             db.collectionItem.findMany({
               where: { collectionId },
               include: { animeEntry: { select: ANIME_CARD_SELECT } },
               orderBy: RANKED_ITEM_ORDER_BY,
               skip: bottomSkip,
-              take: bottomCount,
+              take: safeBottomCount,
             }),
           ])
         : [

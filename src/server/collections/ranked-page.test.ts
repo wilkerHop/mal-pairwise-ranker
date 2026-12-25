@@ -185,4 +185,81 @@ describe("collection ranking server-side Top 5 / Bottom 5 (+20) pagination", () 
       expect.objectContaining({ skip: 25, take: 2 })
     );
   });
+
+  it("passes sanitized topCount and bottomCount from computeCollectionCollapseWindow to Prisma", async () => {
+    const allItems = Array.from({ length: 10 }, (_, idx) => makeDbCollectionItem(idx + 1));
+
+    collectionFindFirstMock.mockResolvedValue({
+      id: "col-sanitized",
+      name: "Sanitized Window",
+      description: null,
+      filtersJson: { scores: [8] },
+      sortingSession: {
+        totalPairs: 45,
+        completedPairs: 5,
+        isCompleted: false,
+      },
+    });
+    collectionItemCountMock.mockResolvedValueOnce(10).mockResolvedValueOnce(10);
+    collectionItemFindManyMock.mockImplementation(
+      async (args: { skip?: number; take?: number }) => {
+        const start = args.skip ?? 0;
+        const end = args.take !== undefined ? start + args.take : allItems.length;
+        return allItems.slice(start, end);
+      }
+    );
+
+    const page = await getCollectionRankedPage("user-1", "col-sanitized", 3.9, 2.8);
+
+    expect(page.topItems.map((i) => i.rankPosition)).toEqual([1, 2, 3]);
+    expect(page.bottomItems.map((i) => i.rankPosition)).toEqual([9, 10]);
+    expect(page.hiddenMiddleCount).toBe(5);
+    expect(collectionItemFindManyMock).toHaveBeenCalledTimes(2);
+    expect(collectionItemFindManyMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ take: 3 })
+    );
+    expect(collectionItemFindManyMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ skip: 8, take: 2 })
+    );
+
+    vi.clearAllMocks();
+    queryRawMock.mockResolvedValue([]);
+    animeEntryFindManyMock.mockResolvedValue([]);
+    collectionFindFirstMock.mockResolvedValue({
+      id: "col-sanitized-neg",
+      name: "Negative Bottom Window",
+      description: null,
+      filtersJson: { scores: [8] },
+      sortingSession: {
+        totalPairs: 45,
+        completedPairs: 5,
+        isCompleted: false,
+      },
+    });
+    collectionItemCountMock.mockResolvedValueOnce(10).mockResolvedValueOnce(10);
+    collectionItemFindManyMock.mockImplementation(
+      async (args: { skip?: number; take?: number }) => {
+        const start = args.skip ?? 0;
+        const end = args.take !== undefined ? start + args.take : allItems.length;
+        return allItems.slice(start, end);
+      }
+    );
+
+    const negPage = await getCollectionRankedPage("user-1", "col-sanitized-neg", 3.9, -2);
+
+    expect(negPage.topItems.map((i) => i.rankPosition)).toEqual([1, 2, 3]);
+    expect(negPage.bottomItems).toEqual([]);
+    expect(negPage.hiddenMiddleCount).toBe(7);
+    expect(collectionItemFindManyMock).toHaveBeenCalledTimes(2);
+    expect(collectionItemFindManyMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ take: 3 })
+    );
+    expect(collectionItemFindManyMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ skip: 10, take: 0 })
+    );
+  });
 });
