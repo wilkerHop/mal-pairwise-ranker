@@ -34,6 +34,7 @@ interface ConstellationWorkspaceProps {
 }
 
 interface FlipUndoEntry {
+  readonly flipToken: number;
   readonly historyIndex: number;
   readonly previousWinnerId: string;
   readonly label: string;
@@ -56,7 +57,15 @@ export function ConstellationWorkspace({
   const [editMessage, setEditMessage] = useState<string | null>(null);
 
   const canvasHandleRef = useRef<ConstellationCanvasHandle | null>(null);
+  const activeCollectionIdRef = useRef<string>(initialCollection.id);
+  const flipSeqRef = useRef(0);
+  const latestFlipTokenRef = useRef<Map<string, number>>(new Map());
+  const pendingFocusFitIdRef = useRef<string | null>(null);
   const { mode: japaneseTitleMode, toggleMode: toggleJapaneseTitleMode } = useJapaneseTitleMode();
+
+  useEffect(() => {
+    activeCollectionIdRef.current = collection.id;
+  }, [collection.id]);
 
   const itemIds = useMemo(
     () => collection.items.map((item) => item.animeEntryId),
@@ -139,7 +148,7 @@ export function ConstellationWorkspace({
     [layout.edges, visibleNodeIdSet]
   );
 
-  const highlightId = hoveredId ?? selectedId;
+  const highlightId = viewMode === "focus" ? selectedId : (hoveredId ?? selectedId);
 
   const connectedIds = useMemo(() => {
     if (!highlightId) return null;
@@ -155,6 +164,9 @@ export function ConstellationWorkspace({
   // Keyboard shortcuts for fast desktop exploration (+, -, 0 to fit, Escape to clear)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -218,26 +230,49 @@ export function ConstellationWorkspace({
     [nodeRecordsById, showUncompared]
   );
 
+  useEffect(() => {
+    const pendingId = pendingFocusFitIdRef.current;
+    if (!pendingId || viewMode !== "focus" || selectedId !== pendingId) {
+      return;
+    }
+    if (!visibleNodeIdSet.has(pendingId)) return;
+    pendingFocusFitIdRef.current = null;
+    const hood = computeNeighborhood(pendingId, visibleEdges);
+    canvasHandleRef.current?.fitNodes(hood.connectedNodeIds);
+  }, [selectedId, viewMode, visibleEdges, visibleNodeIdSet]);
+
   const handleChangeViewMode = useCallback(
     (nextMode: ConstellationViewMode) => {
       if (nextMode === "focus") {
         const targetId = selectedId ?? topNodes[0]?.layout.id ?? null;
         if (!targetId) {
+          pendingFocusFitIdRef.current = null;
           setViewMode("full");
           return;
         }
+        const record = nodeRecordsById.get(targetId);
+        const needsReveal = Boolean(record && !record.layout.compared && !showUncompared);
+        if (needsReveal) {
+          setShowUncompared(true);
+          pendingFocusFitIdRef.current = targetId;
+        } else {
+          pendingFocusFitIdRef.current = null;
+        }
         setSelectedId(targetId);
         setViewMode("focus");
-        const hood = computeNeighborhood(targetId, visibleEdges);
-        canvasHandleRef.current?.fitNodes(hood.connectedNodeIds);
+        if (!needsReveal) {
+          const hood = computeNeighborhood(targetId, visibleEdges);
+          canvasHandleRef.current?.fitNodes(hood.connectedNodeIds);
+        }
         emitTutorialAction("constellation:manage-view");
         return;
       }
+      pendingFocusFitIdRef.current = null;
       setViewMode("full");
       canvasHandleRef.current?.fitAll();
       emitTutorialAction("constellation:manage-view");
     },
-    [selectedId, topNodes, visibleEdges]
+    [nodeRecordsById, selectedId, showUncompared, topNodes, visibleEdges]
   );
 
   const handleFlipComparison = useCallback(
@@ -248,21 +283,24 @@ export function ConstellationWorkspace({
       }
 
       const previousWinnerId = existing.winnerId;
-      const prevHistory = history;
+      const requestCollectionId = collection.id;
+      const flipKey = `${requestCollectionId}:${historyIndex}`;
+      const flipToken = (flipSeqRef.current += 1);
+      latestFlipTokenRef.current.set(flipKey, flipToken);
       setEditMessage(null);
 
-      const nextHistory: ComparisonRecord[] = history.map((rec, idx) =>
-        idx === historyIndex
-          ? {
-              ...rec,
-              winnerId: newWinnerId,
-              loserId: newWinnerId === rec.leftId ? rec.rightId : rec.leftId,
-            }
-          : rec
-      );
-
       // 100% Optimistic update (0ms wait!)
-      setHistory(nextHistory);
+      setHistory((current) =>
+        current.map((rec, idx) =>
+          idx === historyIndex
+            ? {
+                ...rec,
+                winnerId: newWinnerId,
+                loserId: newWinnerId === rec.leftId ? rec.rightId : rec.leftId,
+              }
+            : rec
+        )
+      );
       emitTutorialAction("constellation:manage-view");
 
       if (recordForUndo) {
@@ -270,6 +308,7 @@ export function ConstellationWorkspace({
         setFlipUndoStack((prev) => [
           ...prev,
           {
+            flipToken,
             historyIndex,
             previousWinnerId,
             label: `Flipped #${historyIndex + 1} → ${winnerTitle}`,
@@ -277,7 +316,7 @@ export function ConstellationWorkspace({
         ]);
       }
 
-      void fetch(`/api/collections/${collection.id}/compare`, {
+      void fetch(`/api/collections/${requestCollectionId}/compare`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -291,7 +330,28 @@ export function ConstellationWorkspace({
           }
         })
         .catch(() => {
-          setHistory(prevHistory);
+          if (activeCollectionIdRef.current !== requestCollectionId) {
+            return;
+          }
+          setFlipUndoStack((prev) => prev.filter((entry) => entry.flipToken !== flipToken));
+          if (latestFlipTokenRef.current.get(flipKey) !== flipToken) {
+            return;
+          }
+          setHistory((current) => {
+            const rec = current[historyIndex];
+            if (!rec || rec.winnerId !== newWinnerId) {
+              return current;
+            }
+            return current.map((item, idx) =>
+              idx === historyIndex
+                ? {
+                    ...item,
+                    winnerId: previousWinnerId,
+                    loserId: previousWinnerId === item.leftId ? item.rightId : item.leftId,
+                  }
+                : item
+            );
+          });
           setEditMessage("Failed to save flipped comparison — change was rolled back.");
         });
     },
@@ -319,6 +379,9 @@ export function ConstellationWorkspace({
           return;
         }
         const nextData = (await res.json()) as CollectionHistoryDetailDTO;
+        activeCollectionIdRef.current = nextData.id;
+        latestFlipTokenRef.current.clear();
+        pendingFocusFitIdRef.current = null;
         setCollection(nextData);
         setHistory(nextData.history);
         setSelectedId(null);
@@ -447,6 +510,7 @@ export function ConstellationWorkspace({
         <div className="min-w-0 lg:col-span-8">
           <ConstellationCanvas
             ref={canvasHandleRef}
+            collectionId={collection.id}
             nodes={visibleLayoutNodes}
             edges={visibleEdges}
             animeById={animeById}

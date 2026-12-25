@@ -24,6 +24,7 @@ import type { ConstellationCanvasHandle, ConstellationViewMode } from "./types";
 
 interface ConstellationCanvasProps {
   ref?: React.Ref<ConstellationCanvasHandle>;
+  collectionId: string;
   nodes: readonly ConstellationLayoutNode[];
   edges: readonly ConstellationLayoutEdge[];
   animeById: ReadonlyMap<string, AnimeCardDTO>;
@@ -171,6 +172,7 @@ function drawArrowHead(
 
 export function ConstellationCanvas({
   ref,
+  collectionId,
   nodes,
   edges,
   animeById,
@@ -191,8 +193,8 @@ export function ConstellationCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({
-    width: 640,
-    height: 460,
+    width: 0,
+    height: 0,
   });
   const [zoomPercent, setZoomPercent] = useState(100);
   const [isDragging, setIsDragging] = useState(false);
@@ -201,7 +203,7 @@ export function ConstellationCanvas({
   const cameraRef = useRef<CameraTransform>({ tx: 320, ty: 230, zoom: 0.9 });
   const animationRef = useRef<CameraAnimation | null>(null);
   const rafIdRef = useRef<number | null>(null);
-  const initializedBoundsKeyRef = useRef<string>("");
+  const initializedCollectionIdRef = useRef<string | null>(null);
 
   // Pointer & touch gesture tracking
   const activePointersRef = useRef<Map<number, ActivePointer>>(new Map());
@@ -219,7 +221,7 @@ export function ConstellationCanvas({
 
   const spatialIndex = useMemo(() => createSpatialIndex(nodes, 72), [nodes]);
 
-  const highlightId = hoveredId ?? selectedId;
+  const highlightId = viewMode === "focus" ? selectedId : (hoveredId ?? selectedId);
 
   const palette = isDark ? DARK_PALETTE : LIGHT_PALETTE;
 
@@ -814,18 +816,17 @@ export function ConstellationCanvas({
     return () => observer.disconnect();
   }, []);
 
-  // Auto-fit when a new collection loads or viewport initializes
-  const boundsKey = `${bounds.minX}:${bounds.maxX}:${bounds.minY}:${bounds.maxY}:${nodes.length}`;
+  // Auto-fit only when a new collection loads (after initial viewport measurement)
   useEffect(() => {
     if (viewportSize.width <= 0 || viewportSize.height <= 0) return;
-    if (initializedBoundsKeyRef.current !== boundsKey) {
-      initializedBoundsKeyRef.current = boundsKey;
+    if (initializedCollectionIdRef.current !== collectionId) {
+      initializedCollectionIdRef.current = collectionId;
       const fit = computeFitCamera(bounds, viewportSize.width, viewportSize.height, 42);
       animateCameraTo(fit, 0);
     } else {
       scheduleDraw();
     }
-  }, [animateCameraTo, bounds, boundsKey, scheduleDraw, viewportSize.height, viewportSize.width]);
+  }, [animateCameraTo, bounds, collectionId, scheduleDraw, viewportSize.height, viewportSize.width]);
 
   // Trigger redraw whenever visual state changes (selection, hover, labels, theme, mode, edges)
   useEffect(() => {
