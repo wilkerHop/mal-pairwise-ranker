@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAllowedDevMalUsers, isPreviewDevModeAllowed } from "@/lib/auth/dev-preview";
+import { APP_VERSION_TAG } from "@/lib/versioning";
 import { getCurrentUserBasic } from "@/server/auth";
 import { getEndlessSortingData } from "@/server/collections/service";
 import { db } from "@/server/db";
@@ -128,7 +129,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             <span>About</span>
           </Link>
           <ThemeToggleButton />
-          <Badge variant="secondary">Zero-Cost • MAL API v2</Badge>
+          <Badge variant="secondary">MAL API v2</Badge>
         </div>
       </header>
 
@@ -211,7 +212,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </section>
 
       <footer className="border-t-[3px] border-black pt-4 font-mono text-xs font-bold uppercase text-[#3F3F46]">
-        Zero-cost full-stack Next.js + Prisma + Supabase • v0.1.0
+        Full-stack Next.js + Prisma + Supabase • {APP_VERSION_TAG}
       </footer>
     </main>
   );

@@ -43,6 +43,13 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { deserializeSessionState } from "@/core/sorting";
 import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
+import {
+  COLLECTION_RANKED_BOTTOM_COUNT,
+  COLLECTION_RANKED_PAGE_BATCH_SIZE,
+  COLLECTION_RANKED_TOP_COUNT,
+  getNextCollectionMiddlePage,
+  sliceCollectionRankedItems,
+} from "@/lib/collections/pagination";
 import type {
   CollectionDetailDTO,
   CollectionRankedPageDTO,
@@ -62,7 +69,7 @@ interface FlipUndoEntry {
   label: string;
 }
 
-const SERVER_PAGE_BATCH = 20;
+const SERVER_PAGE_BATCH = COLLECTION_RANKED_PAGE_BATCH_SIZE;
 
 export function RankedListView({ initialCollection }: RankedListViewProps) {
   const [collection, setCollection] = useState<CollectionRankedPageDTO>(initialCollection);
@@ -204,8 +211,13 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
     setLoadingMore(true);
     setMessage(null);
     try {
-      const offset = collection.topItems.length + middleItems.length;
-      const limit = Math.min(SERVER_PAGE_BATCH, remainingHiddenCount);
+      const { offset, limit } = getNextCollectionMiddlePage(
+        collection.topItems.length,
+        middleItems.length,
+        collection.hiddenMiddleCount,
+        SERVER_PAGE_BATCH
+      );
+      if (limit <= 0) return;
       const res = await fetch(
         `/api/collections/${collection.id}/items?offset=${offset}&limit=${limit}`
       );
@@ -376,12 +388,11 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
   function replaceFromFullDetail(updated: CollectionDetailDTO) {
     const session = deserializeSessionState(updated.compactSession);
     const totalItems = updated.items.length;
-    const topCount = 15;
-    const bottomCount = 10;
-    const isCollapsed = totalItems > topCount + bottomCount;
-    const topItems = isCollapsed ? updated.items.slice(0, topCount) : updated.items;
-    const bottomItems = isCollapsed ? updated.items.slice(totalItems - bottomCount) : [];
-    const hiddenMiddleCount = isCollapsed ? Math.max(0, totalItems - topCount - bottomCount) : 0;
+    const { topItems, bottomItems, hiddenMiddleCount } = sliceCollectionRankedItems(
+      updated.items,
+      COLLECTION_RANKED_TOP_COUNT,
+      COLLECTION_RANKED_BOTTOM_COUNT
+    );
 
     const nextHistoryMap = new Map<number, IndexedComparisonRecord>();
     session.history.forEach((rec, idx) => {
@@ -955,7 +966,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         </Card>
       ) : null}
 
-      {/* Ranked Leaderboard with Server-Side Top 15 / Bottom 10 (+20) Pagination */}
+      {/* Ranked Leaderboard with Server-Side Top 5 / Bottom 5 (+20) Pagination */}
       {collection.totalItems === 0 ? (
         <Card>
           <CardContent className="p-8 text-center font-mono text-sm font-bold text-[#3F3F46]">
@@ -964,7 +975,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
         </Card>
       ) : (
         <div className="min-w-0 max-w-full space-y-3" data-testid="ranked-list">
-          {/* Top 15 (or all items if <= 25) */}
+          {/* Top 5 (or all items if <= 10) */}
           {collection.topItems.map((item, idx) => renderRankedCard(item, idx + 1))}
 
           {/* Expanded Middle Pages (fetched server-side in batches of 20) */}
@@ -1022,7 +1033,7 @@ export function RankedListView({ initialCollection }: RankedListViewProps) {
             </div>
           ) : null}
 
-          {/* Bottom 10 */}
+          {/* Bottom 5 */}
           {collection.bottomItems.map((item, idx) =>
             renderRankedCard(item, bottomStartRank + idx)
           )}

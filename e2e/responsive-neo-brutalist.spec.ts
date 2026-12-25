@@ -126,6 +126,20 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
     ]) {
       await page.goto(route);
       await assertNoHorizontalOverflowOrCropping(page, `desktop ${route}`);
+
+      if (route === "/settings") {
+        // Verify Clear All Data button has breathing room below the danger header on desktop
+        const clearContentBox = await page
+          .getByTestId("settings-clear-data-content")
+          .boundingBox();
+        const clearButtonBox = await page
+          .getByTestId("settings-clear-data-button")
+          .boundingBox();
+        if (!clearContentBox || !clearButtonBox) {
+          throw new Error("Expected desktop Clear All Data content and button to be visible");
+        }
+        expect(clearButtonBox.y - clearContentBox.y).toBeGreaterThanOrEqual(20);
+      }
     }
 
     // Verify discreet version badge appears directly next to MAL Ranker in desktop navbar
@@ -308,6 +322,20 @@ test.describe("Neo-Brutalist responsive layout & Galaxy A55 (360x800) mobile-fir
       await page.goto(route);
       await expect(page.getByTestId("mobile-bottom-nav")).toBeVisible();
       await assertNoHorizontalOverflowOrCropping(page, `Galaxy A55 ${route}`);
+
+      if (route === "/settings") {
+        // Verify Clear All Data button has breathing room below the danger header on mobile (360x800)
+        const mobileClearContentBox = await page
+          .getByTestId("settings-clear-data-content")
+          .boundingBox();
+        const mobileClearButtonBox = await page
+          .getByTestId("settings-clear-data-button")
+          .boundingBox();
+        if (!mobileClearContentBox || !mobileClearButtonBox) {
+          throw new Error("Expected mobile Clear All Data content and button to be visible");
+        }
+        expect(mobileClearButtonBox.y - mobileClearContentBox.y).toBeGreaterThanOrEqual(16);
+      }
     }
   });
 });

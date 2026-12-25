@@ -17,10 +17,10 @@ test("landing page displays title, discreet version badge, and Connect to MAL CT
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /MAL Pairwise Ranker/i })).toBeVisible();
   await expect(page.getByRole("link", { name: /Connect to MAL/i })).toBeVisible();
-
   const versionBadge = page.getByTestId("navbar-app-version");
   await expect(versionBadge).toBeVisible();
   await expect(versionBadge).toHaveText(APP_VERSION_TAG);
+  await expect(page.getByText(/zero-cost/i)).toHaveCount(0);
 });
 
 test("signed-out /about navbar shows version badge next to brand name without overflow on mobile & desktop", async ({
