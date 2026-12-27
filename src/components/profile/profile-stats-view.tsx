@@ -1,8 +1,10 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  ArrowRight,
   Award,
   BarChart3,
   BookOpen,
@@ -11,8 +13,11 @@ import {
   Crown,
   Film,
   Flame,
+  Globe,
   Infinity as InfinityIcon,
   Layers,
+  Lock,
+  RefreshCw,
   Scale,
   Sparkles,
   Star,
@@ -34,14 +39,40 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import type { CategoryStat, ProfileStatsSummary } from "@/core/sorting";
+import {
+  formatCooldownDuration,
+  formatSnapshotDateShort,
+  getManualRefreshState,
+  isShareUpdateUnacknowledged,
+  makeShareUpdateToken,
+  type CategoryStat,
+  type ProfileSnapshotDiff,
+  type ProfileStatsSummary,
+  type ShareCardKind,
+} from "@/core/sorting";
 import { getJapaneseSubtitle, useJapaneseTitleMode } from "@/hooks/use-japanese-title-mode";
+import { ProfileShareModal } from "./profile-share-modal";
+import { TimidShareButton } from "./timid-share-button";
 
-interface ProfileStatsViewProps {
+export interface ProfileShowcaseSnapshot {
   username: string;
   avatarUrl: string | null;
   excludeHentai: boolean;
   stats: ProfileStatsSummary;
+  statsHash: string;
+  refreshedAt: string;
+  statsUpdatedAt: string;
+  diff: ProfileSnapshotDiff | null;
+  changedAreas: ShareCardKind[];
+  publicPath: string;
+  wasAutoRefreshed?: boolean;
+  devModeBypass?: boolean;
+}
+
+interface ProfileStatsViewProps {
+  mode: "owner" | "public";
+  initialSnapshot: ProfileShowcaseSnapshot;
+  viewerIsSignedIn?: boolean;
 }
 
 const PERSONA_BG: Record<ProfileStatsSummary["persona"]["accent"], string> = {
@@ -51,6 +82,46 @@ const PERSONA_BG: Record<ProfileStatsSummary["persona"]["accent"], string> = {
   emerald: "bg-[#A3E635] text-black",
   rose: "bg-[#FF2E93] text-white",
 };
+
+const SHARE_ACK_EVENT = "mal-ranker:profile-share-ack-change";
+
+function shareAckStorageKey(username: string): string {
+  return `mal-ranker:profile-share-ack:${username.trim().toLowerCase()}`;
+}
+
+function subscribeShareAck(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  const handler = () => onStoreChange();
+  window.addEventListener("storage", handler);
+  window.addEventListener(SHARE_ACK_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(SHARE_ACK_EVENT, handler);
+  };
+}
+
+function readAcknowledgedShareToken(username: string): string | null {
+  try {
+    return window.localStorage.getItem(shareAckStorageKey(username));
+  } catch {
+    return null;
+  }
+}
+
+function writeAcknowledgedShareToken(username: string, token: string): void {
+  try {
+    window.localStorage.setItem(shareAckStorageKey(username), token);
+    window.dispatchEvent(new Event(SHARE_ACK_EVENT));
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
+
+function emptySubscribe(): () => void {
+  return () => {};
+}
 
 function formatMinutesShort(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -114,16 +185,143 @@ function CategoryBarList({
 }
 
 export function ProfileStatsView({
-  username,
-  avatarUrl,
-  excludeHentai,
-  stats,
+  mode,
+  initialSnapshot,
+  viewerIsSignedIn = mode === "owner",
 }: ProfileStatsViewProps) {
   const { mode: japaneseTitleMode } = useJapaneseTitleMode();
+  const [snapshot, setSnapshot] = useState<ProfileShowcaseSnapshot>(initialSnapshot);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState<{
+    tone: "success" | "neutral" | "error";
+    text: string;
+  } | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const { username, avatarUrl, excludeHentai, stats } = snapshot;
   const personaBg = PERSONA_BG[stats.persona.accent];
+  const isOwner = mode === "owner";
+  const devModeBypass = Boolean(snapshot.devModeBypass);
+
+  const isClientHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  const acknowledgedToken = useSyncExternalStore(
+    subscribeShareAck,
+    () => (isOwner ? readAcknowledgedShareToken(username) : null),
+    () => null
+  );
+
+  const currentUpdateToken = useMemo(
+    () => makeShareUpdateToken(snapshot.statsHash, snapshot.statsUpdatedAt),
+    [snapshot.statsHash, snapshot.statsUpdatedAt]
+  );
+
+  // Periodically tick clock so cooldown countdown stays accurate
+  useEffect(() => {
+    if (!isOwner) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [isOwner]);
+
+  const refreshedAtMs = useMemo(() => {
+    const parsed = Date.parse(snapshot.refreshedAt);
+    return Number.isNaN(parsed) ? null : parsed;
+  }, [snapshot.refreshedAt]);
+
+  const manualRefreshState = useMemo(
+    () => getManualRefreshState(refreshedAtMs, nowMs, devModeBypass),
+    [refreshedAtMs, nowMs, devModeBypass]
+  );
+
+  const hasUnacknowledgedUpdate =
+    isOwner &&
+    isClientHydrated &&
+    isShareUpdateUnacknowledged(currentUpdateToken, acknowledgedToken);
+
+  const handleOpenShare = useCallback(() => {
+    if (isOwner) {
+      writeAcknowledgedShareToken(username, currentUpdateToken);
+    }
+    setShareOpen(true);
+  }, [currentUpdateToken, isOwner, username]);
+
+  const handleManualRefresh = useCallback(async () => {
+    if (!isOwner || isRefreshing) {
+      return;
+    }
+    setIsRefreshing(true);
+    setRefreshMessage(null);
+    try {
+      const response = await fetch("/api/profile/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        updated?: boolean;
+        snapshot?: ProfileShowcaseSnapshot;
+        remainingMs?: number;
+        error?: string;
+      };
+
+      if (response.status === 429) {
+        setNowMs(Date.now());
+        const remaining = formatCooldownDuration(payload.remainingMs ?? 0);
+        setRefreshMessage({
+          tone: "neutral",
+          text: `Refresh cooldown active (${remaining} remaining).`,
+        });
+        return;
+      }
+
+      if (!response.ok || !payload.snapshot) {
+        setRefreshMessage({
+          tone: "error",
+          text: payload.error ?? "Could not refresh profile snapshot.",
+        });
+        return;
+      }
+
+      setSnapshot(payload.snapshot);
+      setNowMs(Date.now());
+
+      if (payload.updated) {
+        setRefreshMessage({
+          tone: "success",
+          text: "Stats updated! New shareable cards are ready.",
+        });
+      } else {
+        setRefreshMessage({
+          tone: "neutral",
+          text: "Checked — your stats snapshot is already up to date.",
+        });
+      }
+    } catch {
+      setRefreshMessage({
+        tone: "error",
+        text: "Network error while refreshing profile snapshot.",
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isOwner, isRefreshing]);
+
+  const snapshotDateLabel = formatSnapshotDateShort(snapshot.statsUpdatedAt);
+  const cooldownLabel = formatCooldownDuration(manualRefreshState.remainingMs);
 
   return (
-    <div className="w-full min-w-0 max-w-full space-y-6 sm:space-y-8" data-testid="profile-page">
+    <div
+      className="w-full min-w-0 max-w-full space-y-6 sm:space-y-8"
+      data-testid={isOwner ? "profile-page" : "public-profile-page"}
+    >
       {/* Hero Profile Banner */}
       <section className="min-w-0 max-w-full overflow-hidden rounded-[2px] border-[3px] border-black bg-white p-4 shadow-[4px_4px_0px_#000000] sm:p-8 sm:shadow-[6px_6px_0px_#000000]">
         <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -156,6 +354,12 @@ export function ProfileStatsView({
                   <span className="truncate">{stats.persona.title}</span>
                 </span>
                 {excludeHentai ? <Badge variant="outline">Hentai &amp; Erotica Filtered</Badge> : null}
+                {!isOwner ? (
+                  <Badge variant="secondary" data-testid="public-profile-badge">
+                    <Globe className="mr-1 h-3 w-3 shrink-0" />
+                    Public Snapshot
+                  </Badge>
+                ) : null}
               </div>
               <p className="max-w-xl break-words text-xs font-medium text-[#3F3F46] sm:text-sm">
                 {stats.persona.tagline}
@@ -164,20 +368,114 @@ export function ProfileStatsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild size="sm">
-              <Link href="/">
-                <InfinityIcon className="h-4 w-4" />
-                Keep Sorting
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/rankings">
-                <Trophy className="h-4 w-4" />
-                Global Rankings
-              </Link>
-            </Button>
+            {isOwner ? (
+              <>
+                <Button asChild size="sm">
+                  <Link href="/">
+                    <InfinityIcon className="h-4 w-4" />
+                    Keep Sorting
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="secondary">
+                  <Link href="/rankings">
+                    <Trophy className="h-4 w-4" />
+                    Global Rankings
+                  </Link>
+                </Button>
+              </>
+            ) : viewerIsSignedIn ? (
+              <Button asChild size="sm">
+                <Link href="/profile">
+                  <User className="h-4 w-4" />
+                  My Profile
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild size="sm">
+                <a href="/api/auth/mal">
+                  <span>Rank Your Own MAL</span>
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+              </Button>
+            )}
           </div>
         </div>
+
+        {/* Static Snapshot & Refresh Cooldown Strip */}
+        <div
+          className="mt-4 flex min-w-0 flex-col gap-2.5 rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-3.5"
+          data-testid="profile-snapshot-bar"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] font-bold text-black">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 shrink-0" />
+              <span data-testid="profile-snapshot-date">Snapshot {snapshotDateLabel}</span>
+            </span>
+            {isOwner ? (
+              <span className="text-[#3F3F46]">Auto-updates every 24h</span>
+            ) : (
+              <span className="text-[#3F3F46]">Static shareable showcase</span>
+            )}
+            <Link
+              href={snapshot.publicPath}
+              data-testid="profile-public-path-link"
+              className="inline-flex max-w-full items-center gap-1 truncate underline decoration-2 underline-offset-2 hover:text-[#FF2E93]"
+            >
+              <Globe className="h-3 w-3 shrink-0" />
+              <span className="truncate">{snapshot.publicPath}</span>
+            </Link>
+          </div>
+
+          {isOwner ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {devModeBypass ? (
+                <Badge variant="secondary" data-testid="profile-dev-bypass-badge" className="text-[10px]">
+                  Dev Mode • No Cooldown
+                </Badge>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant={manualRefreshState.canRefresh ? "outline" : "outline"}
+                disabled={!manualRefreshState.canRefresh || isRefreshing}
+                onClick={handleManualRefresh}
+                data-testid="profile-refresh-button"
+                className="min-h-[32px] px-2.5 py-1 text-[10px] sm:text-[11px]"
+              >
+                {manualRefreshState.canRefresh ? (
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 shrink-0 ${isRefreshing ? "animate-spin" : ""}`}
+                  />
+                ) : (
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                )}
+                {isRefreshing ? (
+                  <span>Refreshing…</span>
+                ) : manualRefreshState.canRefresh ? (
+                  <span>Refresh Stats</span>
+                ) : (
+                  <span data-testid="profile-refresh-cooldown">Cooldown • {cooldownLabel}</span>
+                )}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+
+        {refreshMessage ? (
+          <p
+            role="status"
+            data-testid="profile-refresh-status"
+            className={`mt-2.5 rounded-[2px] border-2 border-black px-3 py-1.5 font-mono text-xs font-bold ${
+              refreshMessage.tone === "success"
+                ? "bg-[#A3E635] text-black"
+                : refreshMessage.tone === "error"
+                  ? "bg-[#FF2E93] text-white"
+                  : "bg-[#00F0FF] text-black"
+            }`}
+          >
+            {refreshMessage.text}
+          </p>
+        ) : null}
 
         {/* 4 Headline KPI Tiles */}
         <div className="mt-5 grid min-w-0 grid-cols-2 gap-2.5 sm:mt-6 sm:gap-4 lg:grid-cols-4">
@@ -250,13 +548,13 @@ export function ProfileStatsView({
               Most Chosen Cards (Hall of Fame)
             </CardTitle>
             <CardDescription>
-              Your highest-winning anime cards across all pairwise battles.
+              Highest-winning anime cards across all pairwise battles.
             </CardDescription>
           </CardHeader>
           <CardContent className="min-w-0">
             {stats.topChosenCards.length === 0 ? (
               <div className="rounded-[2px] border-2 border-dashed border-black bg-[#F4F0EA] p-6 text-center font-mono text-xs font-bold text-[#3F3F46] sm:p-8">
-                No comparisons recorded yet. Jump into Endless Mode to crown your top cards!
+                No comparisons recorded yet. Jump into Endless Mode to crown top cards!
               </div>
             ) : (
               <div className="min-w-0 space-y-2.5">
@@ -454,9 +752,9 @@ export function ProfileStatsView({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Clock className="h-4 w-4 shrink-0" />
-              Runtime & Length Taste
+              Runtime &amp; Length Taste
             </CardTitle>
-            <CardDescription>Quick movies & 1-cour sprints vs long-running epics.</CardDescription>
+            <CardDescription>Quick movies &amp; 1-cour sprints vs long-running epics.</CardDescription>
           </CardHeader>
           <CardContent className="min-w-0 space-y-4">
             {stats.lengthProfile.avgWinnerRuntimeMinutes != null &&
@@ -537,7 +835,7 @@ export function ProfileStatsView({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Tag className="h-4 w-4 shrink-0" />
-              Top Favorite Genres & Themes
+              Top Favorite Genres &amp; Themes
             </CardTitle>
           </CardHeader>
           <CardContent className="min-w-0">
@@ -559,42 +857,78 @@ export function ProfileStatsView({
             </CardDescription>
           </CardHeader>
           <CardContent className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
-            {stats.tierSummaries.map((tier) => (
-              <Link
-                key={tier.collectionId}
-                href={`/collections/${tier.collectionId}/sort`}
-                prefetch={false}
-                className="zine-press min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 shadow-[3px_3px_0px_#000000] hover:bg-[#FFE600] sm:p-3"
-              >
-                <div className="flex min-w-0 items-center justify-between gap-1">
-                  <span className="inline-flex min-w-0 items-center gap-1 font-display text-xs uppercase text-black sm:text-sm">
-                    {tier.score === 10 ? (
-                      <Crown className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <Star className="h-3.5 w-3.5 shrink-0 fill-[#FFE600]" />
-                    )}
-                    <span className="truncate">{tier.collectionName}</span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-black sm:text-xs">
-                    {tier.comparedEntryPercent}%
-                  </span>
-                </div>
-                <p className="mt-1 truncate font-mono text-[10px] font-bold text-[#3F3F46] sm:text-[11px]">
-                  {tier.comparedEntryCount}/{tier.itemCount} entries
-                </p>
-                <Progress
-                  value={tier.comparedEntryPercent}
-                  className="mt-2 h-2.5"
-                  indicatorClassName="bg-[#00F0FF]"
-                />
-                <p className="mt-1.5 truncate font-mono text-[10px] font-bold text-[#3F3F46]">
-                  {tier.completedPairs}/{tier.totalPairs} pairs ({tier.pairsPercent}%)
-                </p>
-              </Link>
-            ))}
+            {stats.tierSummaries.map((tier) => {
+              const tileInner = (
+                <>
+                  <div className="flex min-w-0 items-center justify-between gap-1">
+                    <span className="inline-flex min-w-0 items-center gap-1 font-display text-xs uppercase text-black sm:text-sm">
+                      {tier.score === 10 ? (
+                        <Crown className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Star className="h-3.5 w-3.5 shrink-0 fill-[#FFE600]" />
+                      )}
+                      <span className="truncate">{tier.collectionName}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] font-bold text-black sm:text-xs">
+                      {tier.comparedEntryPercent}%
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate font-mono text-[10px] font-bold text-[#3F3F46] sm:text-[11px]">
+                    {tier.comparedEntryCount}/{tier.itemCount} entries
+                  </p>
+                  <Progress
+                    value={tier.comparedEntryPercent}
+                    className="mt-2 h-2.5"
+                    indicatorClassName="bg-[#00F0FF]"
+                  />
+                  <p className="mt-1.5 truncate font-mono text-[10px] font-bold text-[#3F3F46]">
+                    {tier.completedPairs}/{tier.totalPairs} pairs ({tier.pairsPercent}%)
+                  </p>
+                </>
+              );
+
+              if (!isOwner) {
+                return (
+                  <div
+                    key={tier.collectionId}
+                    className="min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 shadow-[3px_3px_0px_#000000] sm:p-3"
+                  >
+                    {tileInner}
+                  </div>
+                );
+              }
+
+              return (
+                <Link
+                  key={tier.collectionId}
+                  href={`/collections/${tier.collectionId}/sort`}
+                  prefetch={false}
+                  className="zine-press min-w-0 overflow-hidden rounded-[2px] border-2 border-black bg-[#F4F0EA] p-2.5 shadow-[3px_3px_0px_#000000] hover:bg-[#FFE600] sm:p-3"
+                >
+                  {tileInner}
+                </Link>
+              );
+            })}
           </CardContent>
         </Card>
       ) : null}
+
+      {/* Timid Side-Hovering Share Button */}
+      <TimidShareButton
+        hasUnacknowledgedUpdate={hasUnacknowledgedUpdate}
+        onClick={handleOpenShare}
+      />
+
+      {/* Curated Share Cards + Formatted Text Popup */}
+      <ProfileShareModal
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        username={username}
+        stats={stats}
+        snapshotDateIso={snapshot.statsUpdatedAt}
+        publicPath={snapshot.publicPath}
+        diff={snapshot.diff}
+      />
     </div>
   );
 }
