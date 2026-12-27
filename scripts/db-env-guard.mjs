@@ -74,6 +74,10 @@ function normalizeHost(raw) {
   const trimmed = String(raw).trim().toLowerCase();
   const withoutProtocol = trimmed.replace(/^https?:\/\//, "");
   const hostOnly = withoutProtocol.split("/")[0] ?? "";
+  if (hostOnly.startsWith("[")) {
+    const end = hostOnly.indexOf("]");
+    return end > 1 ? hostOnly.slice(1, end) : hostOnly;
+  }
   return hostOnly.split(":")[0] ?? "";
 }
 
@@ -177,21 +181,12 @@ function resolveAppEnvironment(env) {
         },
       };
     }
-    if (isVercel && rawVercelEnv === "production" && rawAppEnv !== "production") {
+    if (isVercel && rawVercelEnv && rawAppEnv !== rawVercelEnv) {
       return {
         error: {
           code: "APP_ENV_VERCEL_MISMATCH",
-          message: `VERCEL_ENV is "production" but APP_ENV is "${rawAppEnv}".`,
-          remediation: 'Remove APP_ENV override or set APP_ENV="production" in Vercel Production.',
-        },
-      };
-    }
-    if (isVercel && rawVercelEnv === "preview" && rawAppEnv === "production") {
-      return {
-        error: {
-          code: "APP_ENV_VERCEL_MISMATCH",
-          message: 'VERCEL_ENV is "preview" but APP_ENV is "production".',
-          remediation: 'Set APP_ENV="preview" (or unset APP_ENV) in Vercel Preview.',
+          message: `VERCEL_ENV is "${rawVercelEnv}" but APP_ENV is "${rawAppEnv}".`,
+          remediation: `Remove APP_ENV override or set APP_ENV="${rawVercelEnv}" to match Vercel's environment.`,
         },
       };
     }
@@ -494,7 +489,7 @@ function isMissingRelationError(err) {
     code === "P2021" ||
     metaCode === "42P01" ||
     msg.includes("42P01") ||
-    msg.includes("does not exist")
+    /\brelation\b.*\bdoes not exist\b/i.test(msg)
   );
 }
 
@@ -632,22 +627,26 @@ async function runPrepare() {
   console.log(`Syncing Prisma schema to isolated ${environment} database (${databaseTarget.fingerprint})...`);
   runCommand("npx", ["prisma", "db", "push", "--skip-generate"]);
 
-  // 5. Stamp EnvironmentGuard singleton row.
+  // 5. Stamp EnvironmentGuard singleton row without overwriting a concurrent stamp.
   const prismaAfter = await createPrismaClient();
   try {
-    await prismaAfter.environmentGuard.upsert({
+    const stamped = await prismaAfter.environmentGuard.upsert({
       where: { id: "singleton" },
       create: {
         id: "singleton",
         environment,
         schemaName: schema,
       },
-      update: {
-        environment,
-        schemaName: schema,
-      },
+      update: {},
     });
-    console.log(`OK: Stamped EnvironmentGuard (environment="${environment}", schema="${schema}").`);
+    const stampedEnv = String(stamped.environment ?? "").trim().toLowerCase();
+    if (stampedEnv !== environment) {
+      console.error(
+        `ERROR: Database contamination blocked during stamp! Schema "${schema}" was concurrently stamped as "${stampedEnv}", expected "${environment}".`
+      );
+      process.exit(1);
+    }
+    console.log(`OK: Stamped EnvironmentGuard (environment="${stampedEnv}", schema="${stamped.schemaName}").`);
   } finally {
     await prismaAfter.$disconnect();
   }

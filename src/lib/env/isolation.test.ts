@@ -115,6 +115,14 @@ describe("resolveAppEnvironment", () => {
       resolveAppEnvironment({ VERCEL: "1", VERCEL_ENV: "preview", APP_ENV: "production" })
     ).toThrow(EnvironmentIsolationError);
 
+    expect(() =>
+      resolveAppEnvironment({ VERCEL: "1", VERCEL_ENV: "preview", APP_ENV: "development" })
+    ).toThrow(EnvironmentIsolationError);
+
+    expect(() =>
+      resolveAppEnvironment({ VERCEL: "1", VERCEL_ENV: "preview", APP_ENV: "test" })
+    ).toThrow(EnvironmentIsolationError);
+
     expect(() => resolveAppEnvironment({ VERCEL: "1", VERCEL_ENV: undefined })).toThrow(
       EnvironmentIsolationError
     );
@@ -285,6 +293,24 @@ describe("validateEnvironmentIsolation", () => {
         makeTestEnv({ NEXT_PUBLIC_APP_URL: "https://mal-pairwise-ranker.vercel.app" })
       )
     ).toBe(false);
+  });
+
+  it("handles bracketed IPv6 loopback URLs in local and production checks", () => {
+    expect(
+      resolveAppEnvironment({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://postgres:postgres@[::1]:5432/mal_ranker_dev",
+        NEXT_PUBLIC_APP_URL: "http://[::1]:3000",
+      })
+    ).toBe("development");
+
+    const prodWithIpv6Loopback = validateEnvironmentIsolation(
+      makeProdEnv({
+        NEXT_PUBLIC_APP_URL: "https://[::1]:3000",
+      })
+    );
+    expect(prodWithIpv6Loopback.ok).toBe(false);
+    expect(prodWithIpv6Loopback.violations.map((v) => v.code)).toContain("PROD_INSECURE_URL");
   });
 
   it("throws EnvironmentIsolationError with violation details via assertEnvironmentIsolation", () => {

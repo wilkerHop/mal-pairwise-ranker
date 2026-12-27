@@ -81,4 +81,18 @@ describe("scripts/db-env-guard.mjs CLI delivery gate", () => {
     expect(res.ok).toBe(false);
     expect(res.output).toContain("DATABASE_DIRECT_URL_MISMATCH");
   });
+
+  it("blocks APP_ENV=development override on Vercel Preview", () => {
+    const res = runGuardCheck({
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      APP_ENV: "development",
+      DATABASE_URL:
+        "postgresql://postgres:pw@db.prodref123.supabase.co:5432/postgres?schema=preview",
+      DIRECT_URL:
+        "postgresql://postgres:pw@db.prodref123.supabase.co:5432/postgres?schema=preview",
+    });
+    expect(res.ok).toBe(false);
+    expect(res.output).toContain("APP_ENV_VERCEL_MISMATCH");
+  });
 });

@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await verifyDbEnvironment({ allowBootstrap: true });
+    await verifyDbEnvironment({ allowBootstrap: true, requireInitialized: true });
   } catch {
     return NextResponse.json(
       { error: "Refused: database environment guard blocked test seeding." },

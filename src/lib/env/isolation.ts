@@ -112,6 +112,10 @@ function normalizeHost(raw: string | null | undefined): string {
   const trimmed = raw.trim().toLowerCase();
   const withoutProtocol = trimmed.replace(/^https?:\/\//, "");
   const hostOnly = withoutProtocol.split("/")[0] ?? "";
+  if (hostOnly.startsWith("[")) {
+    const end = hostOnly.indexOf("]");
+    return end > 1 ? hostOnly.slice(1, end) : hostOnly;
+  }
   return hostOnly.split(":")[0] ?? "";
 }
 
@@ -246,29 +250,16 @@ export function resolveAppEnvironment(env: EnvLike = process.env): AppEnvironmen
       );
     }
 
-    if (isVercel && rawVercelEnv === "production" && rawAppEnv !== "production") {
+    if (isVercel && rawVercelEnv && rawAppEnv !== rawVercelEnv) {
+      const resolvedVercelEnv = isAppEnvironment(rawVercelEnv) ? rawVercelEnv : null;
       throw new EnvironmentIsolationError(
-        `Conflicting environment configuration: VERCEL_ENV=production cannot be overridden by APP_ENV=${rawAppEnv}.`,
-        "production",
+        `Conflicting environment configuration: VERCEL_ENV=${rawVercelEnv} cannot be overridden by APP_ENV=${rawAppEnv}.`,
+        resolvedVercelEnv,
         [
           {
             code: "APP_ENV_VERCEL_MISMATCH",
-            message: `VERCEL_ENV is "production" but APP_ENV is "${rawAppEnv}".`,
-            remediation: 'Remove APP_ENV override or set APP_ENV="production" in Vercel Production.',
-          },
-        ]
-      );
-    }
-
-    if (isVercel && rawVercelEnv === "preview" && rawAppEnv === "production") {
-      throw new EnvironmentIsolationError(
-        'Conflicting environment configuration: VERCEL_ENV=preview cannot impersonate APP_ENV="production".',
-        "preview",
-        [
-          {
-            code: "APP_ENV_VERCEL_MISMATCH",
-            message: 'VERCEL_ENV is "preview" but APP_ENV is "production".',
-            remediation: 'Set APP_ENV="preview" (or unset APP_ENV) in Vercel Preview.',
+            message: `VERCEL_ENV is "${rawVercelEnv}" but APP_ENV is "${rawAppEnv}".`,
+            remediation: `Remove APP_ENV override or set APP_ENV="${rawVercelEnv}" to match Vercel's environment.`,
           },
         ]
       );

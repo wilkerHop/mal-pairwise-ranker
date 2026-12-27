@@ -10,6 +10,7 @@ import {
 
 function createMockDb(params: {
   row?: EnvironmentGuardRow | null;
+  upsertReturn?: EnvironmentGuardRow;
   findError?: unknown;
   userCount?: number;
 }) {
@@ -22,11 +23,13 @@ function createMockDb(params: {
   const upsert = vi.fn(
     async (args: {
       create: { id: string; environment: string; schemaName: string };
-    }): Promise<EnvironmentGuardRow> => ({
-      id: args.create.id,
-      environment: args.create.environment,
-      schemaName: args.create.schemaName,
-    })
+      update: Record<string, never>;
+    }): Promise<EnvironmentGuardRow> =>
+      params.upsertReturn ?? {
+        id: args.create.id,
+        environment: args.create.environment,
+        schemaName: args.create.schemaName,
+      }
   );
   const count = vi.fn(async () => params.userCount ?? 0);
 
@@ -131,6 +134,26 @@ describe("verifyDatabaseEnvironmentSentinel", () => {
     expect(result.verified).toBe(true);
     expect(result.status).toBe("bootstrapped");
     expect(upsert).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: {} }));
+  });
+
+  it("throws EnvironmentContaminationError when a concurrent environment stamps first during bootstrap", async () => {
+    const { client, upsert } = createMockDb({
+      row: null,
+      userCount: 0,
+      upsertReturn: { id: "singleton", environment: "production", schemaName: "public" },
+    });
+
+    await expect(
+      verifyDatabaseEnvironmentSentinel(client, {
+        expectedEnvironment: "preview",
+        schemaName: "preview",
+        isLocal: false,
+        allowBootstrap: true,
+        requireInitialized: false,
+      })
+    ).rejects.toThrow(EnvironmentContaminationError);
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: {} }));
   });
 
   it("handles missing EnvironmentGuard table (P2021) according to requireInitialized", async () => {

@@ -22,7 +22,7 @@ export interface EnvironmentGuardDbLike {
     upsert(args: {
       where: { id: string };
       create: { id: string; environment: string; schemaName: string };
-      update: { environment: string; schemaName: string };
+      update: Record<string, never>;
       select: { id: true; environment: true; schemaName: true };
     }): Promise<EnvironmentGuardRow>;
   };
@@ -165,18 +165,27 @@ export async function verifyDatabaseEnvironmentSentinel(
         environment: options.expectedEnvironment,
         schemaName: options.schemaName,
       },
-      update: {
-        environment: options.expectedEnvironment,
-        schemaName: options.schemaName,
-      },
+      update: {},
       select: { id: true, environment: true, schemaName: true },
     });
+
+    const stampedEnv = stamped.environment.trim().toLowerCase();
+    if (stampedEnv !== options.expectedEnvironment) {
+      throw new EnvironmentContaminationError(
+        `Database environment contamination blocked during bootstrap: connected schema "${options.schemaName}" is stamped as "${stampedEnv}", but current runtime environment is "${options.expectedEnvironment}".`,
+        {
+          expectedEnvironment: options.expectedEnvironment,
+          actualEnvironment: stampedEnv,
+          schemaName: options.schemaName,
+        }
+      );
+    }
 
     return {
       verified: true,
       status: "bootstrapped",
       expectedEnvironment: options.expectedEnvironment,
-      actualEnvironment: stamped.environment,
+      actualEnvironment: stampedEnv,
       schemaName: stamped.schemaName,
     };
   }

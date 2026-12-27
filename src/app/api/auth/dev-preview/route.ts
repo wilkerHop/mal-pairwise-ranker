@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    await verifyDbEnvironment();
+    await verifyDbEnvironment({ requireInitialized: true });
   } catch {
     return NextResponse.json(
       { error: "Preview Developer Mode refused: connected database sentinel does not match preview/development." },
@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await verifyDbEnvironment();
+    await verifyDbEnvironment({ requireInitialized: true });
   } catch {
     return NextResponse.json(
       { error: "Preview Developer Mode refused: connected database sentinel does not match preview/development." },
