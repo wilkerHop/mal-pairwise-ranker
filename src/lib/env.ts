@@ -1,7 +1,21 @@
 import { z } from "zod";
+import {
+  APP_ENVIRONMENTS,
+  assertEnvironmentIsolation,
+  type AppEnvironment,
+  type DatabaseTarget,
+} from "@/lib/env/isolation";
+
+const appEnvironmentSchema = z.enum(APP_ENVIRONMENTS);
 
 const serverEnvSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  DIRECT_URL: z.string().min(1).optional(),
+  APP_ENV: appEnvironmentSchema.optional(),
+  DATABASE_ENV: appEnvironmentSchema.optional(),
+  PRODUCTION_DATABASE_FINGERPRINT: z.string().min(1).optional(),
+  PRODUCTION_SUPABASE_PROJECT_REF: z.string().min(1).optional(),
+  PRODUCTION_DATABASE_HOST: z.string().min(1).optional(),
   MAL_CLIENT_ID: z.string().min(1, "MAL_CLIENT_ID is required"),
   MAL_CLIENT_SECRET: z.string().optional(),
   MAL_REDIRECT_URI: z.string().url("MAL_REDIRECT_URI must be a valid URL"),
@@ -12,7 +26,10 @@ const serverEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
 });
 
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
+export type ServerEnv = z.infer<typeof serverEnvSchema> & {
+  resolvedEnvironment: AppEnvironment;
+  databaseTarget: DatabaseTarget;
+};
 
 let cachedEnv: ServerEnv | null = null;
 
@@ -27,7 +44,14 @@ export function getServerEnv(): ServerEnv {
       .join("; ");
     throw new Error(`Invalid environment configuration: ${formatted}`);
   }
-  cachedEnv = parsed.data;
+
+  const isolation = assertEnvironmentIsolation(process.env);
+
+  cachedEnv = {
+    ...parsed.data,
+    resolvedEnvironment: isolation.environment,
+    databaseTarget: isolation.databaseTarget,
+  };
   return cachedEnv;
 }
 

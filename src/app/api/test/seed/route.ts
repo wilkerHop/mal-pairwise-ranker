@@ -6,11 +6,12 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session";
 import { getServerEnv } from "@/lib/env";
+import { isTestSeedEnvironmentSafe } from "@/lib/env/isolation";
 import { encryptToken } from "@/lib/mal/crypto";
 import { isSecureCookieEnv } from "@/server/auth";
 import { invalidateUserCache } from "@/server/cache";
 import { ensureBasicRatingCollections } from "@/server/collections/service";
-import { db } from "@/server/db";
+import { db, verifyDbEnvironment } from "@/server/db";
 
 const seedRequestSchema = z.object({
   malUserId: z.number().int().positive().default(999001),
@@ -204,16 +205,17 @@ const EXTENDED_SAMPLE_ANIME = [
 ] as const;
 
 export async function POST(request: NextRequest) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-  const isCloudOrHttps =
-    Boolean(process.env.VERCEL) ||
-    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
-    Boolean(process.env.RENDER) ||
-    Boolean(process.env.FLY_APP_NAME) ||
-    appUrl.startsWith("https://");
-
-  if (process.env.ENABLE_TEST_AUTH !== "true" || isCloudOrHttps) {
+  if (!isTestSeedEnvironmentSafe(process.env)) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });
+  }
+
+  try {
+    await verifyDbEnvironment({ allowBootstrap: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Refused: database environment guard blocked test seeding." },
+      { status: 403 }
+    );
   }
 
   const rawBody: unknown = await request.json().catch(() => ({}));

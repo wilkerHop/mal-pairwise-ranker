@@ -11,8 +11,9 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session";
 import { getServerEnv } from "@/lib/env";
+import { validateEnvironmentIsolation } from "@/lib/env/isolation";
 import { getCurrentUserBasic, isCurrentSessionDevPreview, isSecureCookieEnv } from "@/server/auth";
-import { db } from "@/server/db";
+import { db, verifyDbEnvironment } from "@/server/db";
 
 const switchUserSchema = z.object({
   username: z.string().trim().min(1).max(64),
@@ -26,6 +27,13 @@ function notFoundIfDisabled(request: NextRequest): NextResponse | null {
   if (!isPreviewDevModeAllowed(process.env, getRequestHost(request))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const isolation = validateEnvironmentIsolation(process.env);
+  if (!isolation.ok || isolation.environment === "production") {
+    return NextResponse.json(
+      { error: "Preview Developer Mode is blocked until database environment isolation is configured." },
+      { status: 503 }
+    );
+  }
   return null;
 }
 
@@ -33,6 +41,15 @@ export async function GET(request: NextRequest) {
   const blocked = notFoundIfDisabled(request);
   if (blocked) {
     return blocked;
+  }
+
+  try {
+    await verifyDbEnvironment();
+  } catch {
+    return NextResponse.json(
+      { error: "Preview Developer Mode refused: connected database sentinel does not match preview/development." },
+      { status: 503 }
+    );
   }
 
   const allowlist = getAllowedDevMalUsers();
@@ -85,6 +102,15 @@ export async function POST(request: NextRequest) {
     return blocked;
   }
 
+  try {
+    await verifyDbEnvironment();
+  } catch {
+    return NextResponse.json(
+      { error: "Preview Developer Mode refused: connected database sentinel does not match preview/development." },
+      { status: 503 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -117,7 +143,7 @@ export async function POST(request: NextRequest) {
   if (!user) {
     return NextResponse.json(
       {
-        error: `No pre-saved data found for "${parsed.data.username}". Sign in on production once to sync their entries first.`,
+        error: `No isolated preview data found for "${parsed.data.username}". Seed the isolated preview/dev database with \`npm run db:seed:dev\` (never share the production database).`,
       },
       { status: 404 }
     );
