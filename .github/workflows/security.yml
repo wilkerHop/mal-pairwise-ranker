@@ -85,6 +85,7 @@ jobs:
       contents: write
       pull-requests: write
     env:
+      APP_ENV: test
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
       MAL_CLIENT_ID: ci_test_client_id
