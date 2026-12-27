@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
         status: "ok",
         service: "mal-pairwise-ranker",
         environment: isolation.environment,
-        isolated: true,
+        isolated: sentinel.verified,
         database: {
           schema: isolation.databaseTarget.schema,
           isLocal: isolation.databaseTarget.isLocal,

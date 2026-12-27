@@ -131,12 +131,14 @@ function isNonProductionSchema(schema: string): boolean {
   return NON_PROD_SCHEMA_PREFIXES.some((prefix) => schema.startsWith(prefix));
 }
 
+const TEST_DB_NAME_TOKEN_RE = /(^|[_-])(test|e2e)\d*([_-]|$)/;
+
 function isTestDatabaseTarget(target: DatabaseTarget): boolean {
   if (target.isLocal) {
     return true;
   }
   const dbLower = target.database.toLowerCase();
-  if (dbLower.includes("test") || dbLower.includes("e2e")) {
+  if (TEST_DB_NAME_TOKEN_RE.test(dbLower)) {
     return true;
   }
   return (
@@ -619,7 +621,7 @@ export function isTestSeedEnvironmentSafe(env: EnvLike = process.env): boolean {
     return false;
   }
 
-  const appUrl = env.NEXT_PUBLIC_APP_URL ?? "";
+  const appUrl = (env.NEXT_PUBLIC_APP_URL ?? "").trim().toLowerCase();
   const isCloudOrHttps =
     Boolean(env.VERCEL) ||
     Boolean(env.RAILWAY_ENVIRONMENT) ||

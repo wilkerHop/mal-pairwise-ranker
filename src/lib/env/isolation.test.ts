@@ -298,13 +298,20 @@ describe("validateEnvironmentIsolation", () => {
     expect(validateEnvironmentIsolation(remoteProdTest).ok).toBe(false);
     expect(isTestSeedEnvironmentSafe(remoteProdTest)).toBe(false);
 
-    // On Vercel or HTTPS, test seed MUST fail closed even with local DB string
+    // Remote DB whose name merely contains "test" as a substring (e.g. "contest" / "latest") is rejected
+    const substringRemote = makeTestEnv({
+      DATABASE_URL: "postgresql://postgres:secret@db.prodref123.supabase.co:5432/contest",
+      DIRECT_URL: "postgresql://postgres:secret@db.prodref123.supabase.co:5432/contest",
+    });
+    expect(validateEnvironmentIsolation(substringRemote).ok).toBe(false);
+
+    // On Vercel or HTTPS (case-insensitive / trimmed), test seed MUST fail closed even with local DB string
     expect(isTestSeedEnvironmentSafe(makeTestEnv({ VERCEL: "1", VERCEL_ENV: "preview" }))).toBe(
       false
     );
     expect(
       isTestSeedEnvironmentSafe(
-        makeTestEnv({ NEXT_PUBLIC_APP_URL: "https://mal-pairwise-ranker.vercel.app" })
+        makeTestEnv({ NEXT_PUBLIC_APP_URL: "  HTTPS://mal-pairwise-ranker.vercel.app " })
       )
     ).toBe(false);
   });

@@ -91,10 +91,12 @@ function isNonProductionSchema(schema) {
   return NON_PROD_SCHEMA_PREFIXES.some((prefix) => schema.startsWith(prefix));
 }
 
+const TEST_DB_NAME_TOKEN_RE = /(^|[_-])(test|e2e)\d*([_-]|$)/;
+
 function isTestDatabaseTarget(target) {
   if (target.isLocal) return true;
   const dbLower = target.database.toLowerCase();
-  if (dbLower.includes("test") || dbLower.includes("e2e")) return true;
+  if (TEST_DB_NAME_TOKEN_RE.test(dbLower)) return true;
   return (
     target.schema === "test" ||
     target.schema === "e2e" ||
