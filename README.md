@@ -35,7 +35,7 @@ Production, Preview, Development, and Test environments **must never share the s
 - **Layer 1 (Config & URL Guard — `npm run env:check`):** Enforces `DATABASE_URL` ↔ `DIRECT_URL` parity (including Supabase Transaction Pooler vs Direct URLs), blocks non-production builds/tests from targeting remote `public` schemas without explicit isolation, and rejects dev/test auth flags or placeholder secrets in production.
 - **Layer 2 (Database Sentinel — `EnvironmentGuard` table / `npm run db:guard`):** Every database schema stores an `EnvironmentGuard` singleton row stamping its owner environment (`production`, `preview`, `development`, or `test`). Cross-environment connections are refused fail-closed before schema sync, seeding, or serving preview/test routes.
 - **Layer 3 (Delivery Cycle — `vercel.json` → `npm run build:vercel`):**
-  - **Vercel Preview:** Verifies isolation, automatically syncs `prisma/schema.prisma` to the isolated preview database/schema via `npm run db:prepare`, and seeds demo preview data (`npm run db:seed:dev`) if empty—so PRs with schema changes work immediately without touching production.
+  - **Vercel Preview:** Verifies isolation, automatically syncs `prisma/schema.prisma` to the isolated preview database/schema via `npm run db:prepare`, and hydrates preview data (`npm run db:seed:dev`) if empty—optionally copying a sanitized, read-only snapshot from production (`PREVIEW_SNAPSHOT_FROM_PROD=true` or on-demand via `npm run db:snapshot:preview -- --force`, which excludes `MalToken` credentials and never mutates production).
   - **Vercel Production:** Never runs `prisma db push` automatically; runs read-only `npm run db:guard` before building.
 
 ### Configuring Distinct Databases on Vercel + Supabase
