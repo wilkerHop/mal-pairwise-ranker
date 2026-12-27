@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const sentinel = await verifyDbEnvironment({ bypassCache: true });
+    const sentinel = await verifyDbEnvironment();
     return NextResponse.json(
       {
         status: "ok",

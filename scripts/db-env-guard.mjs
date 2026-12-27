@@ -119,8 +119,10 @@ function parsePostgresTarget(rawUrl) {
 
   const rawPath = parsed.pathname.replace(/^\/+/, "");
   const database = decodeURIComponent(rawPath.split("/")[0] ?? "") || "postgres";
-  const schemaParam = parsed.searchParams.get("schema");
-  const schema = (schemaParam ? schemaParam.trim().toLowerCase() : "public") || "public";
+  const schemaParams = parsed.searchParams.getAll("schema");
+  if (schemaParams.length > 1) return null;
+  const schemaParam = schemaParams[0];
+  const schema = (schemaParam ? schemaParam.trim() : "public") || "public";
 
   let supabaseProjectRef = null;
   const directMatch = SUPABASE_DIRECT_HOST_RE.exec(host);

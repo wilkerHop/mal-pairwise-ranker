@@ -95,4 +95,24 @@ describe("scripts/db-env-guard.mjs CLI delivery gate", () => {
     expect(res.ok).toBe(false);
     expect(res.output).toContain("APP_ENV_VERCEL_MISMATCH");
   });
+
+  it("rejects duplicate or mixed-case schema parameters", () => {
+    const duplicate = runGuardCheck({
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      DATABASE_URL:
+        "postgresql://postgres:pw@db.prodref123.supabase.co:5432/postgres?schema=public&schema=preview",
+    });
+    expect(duplicate.ok).toBe(false);
+    expect(duplicate.output).toContain("INVALID_DATABASE_URL");
+
+    const uppercase = runGuardCheck({
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      DATABASE_URL:
+        "postgresql://postgres:pw@db.prodref123.supabase.co:5432/postgres?schema=Preview",
+    });
+    expect(uppercase.ok).toBe(false);
+    expect(uppercase.output).toContain("INVALID_DATABASE_SCHEMA");
+  });
 });

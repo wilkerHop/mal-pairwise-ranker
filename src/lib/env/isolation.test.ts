@@ -93,10 +93,20 @@ describe("parsePostgresTarget", () => {
     });
   });
 
-  it("rejects non-postgres URLs and invalid schema names", () => {
+  it("rejects non-postgres URLs, duplicate schema params, and invalid/uppercase schema names", () => {
     expect(parsePostgresTarget("mysql://root:pass@localhost:3306/app")).toBeNull();
     expect(parsePostgresTarget("not-a-url")).toBeNull();
     expect(parsePostgresTarget("")).toBeNull();
+    expect(
+      parsePostgresTarget(
+        "postgresql://postgres:postgres@localhost:5432/mal_ranker_dev?schema=public&schema=preview"
+      )
+    ).toBeNull();
+    const mixedCase = parsePostgresTarget(
+      "postgresql://postgres:postgres@localhost:5432/mal_ranker_dev?schema=Preview"
+    );
+    expect(mixedCase?.schema).toBe("Preview");
+    expect(isValidPostgresSchemaName("Preview")).toBe(false);
     expect(isValidPostgresSchemaName("preview_pr_37")).toBe(true);
     expect(isValidPostgresSchemaName("preview; DROP TABLE users;--")).toBe(false);
   });
