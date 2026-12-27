@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
         service: "mal-pairwise-ranker",
         environment: isolation.environment,
         isolated: false,
-        violationCodes: isolation.violations.map((v) => v.code),
+        error: "environment_isolation_failed",
       },
       {
         status: 503,

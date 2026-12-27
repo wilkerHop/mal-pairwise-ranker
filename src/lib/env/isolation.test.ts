@@ -97,6 +97,10 @@ describe("parsePostgresTarget", () => {
     expect(parsePostgresTarget("mysql://root:pass@localhost:3306/app")).toBeNull();
     expect(parsePostgresTarget("not-a-url")).toBeNull();
     expect(parsePostgresTarget("")).toBeNull();
+    expect(parsePostgresTarget("postgresql://postgres:pass@localhost:5432/bad%ZZdb")).toBeNull();
+    expect(
+      parsePostgresTarget("postgresql://postgres.%ZZref:pass@aws-0-us-west-2.pooler.supabase.com:6543/postgres")
+    ).toBeNull();
     expect(
       parsePostgresTarget(
         "postgresql://postgres:postgres@localhost:5432/mal_ranker_dev?schema=public&schema=preview"

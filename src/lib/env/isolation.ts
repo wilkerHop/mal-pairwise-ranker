@@ -178,7 +178,12 @@ export function parsePostgresTarget(rawUrl: string | undefined): DatabaseTarget 
   }
 
   const rawPath = parsed.pathname.replace(/^\/+/, "");
-  const database = decodeURIComponent(rawPath.split("/")[0] ?? "") || "postgres";
+  let database: string;
+  try {
+    database = decodeURIComponent(rawPath.split("/")[0] ?? "") || "postgres";
+  } catch {
+    return null;
+  }
   const schemaParams = parsed.searchParams.getAll("schema");
   if (schemaParams.length > 1) {
     return null;
@@ -191,7 +196,12 @@ export function parsePostgresTarget(rawUrl: string | undefined): DatabaseTarget 
   if (directMatch?.[1]) {
     supabaseProjectRef = directMatch[1].toLowerCase();
   } else if (SUPABASE_POOLER_HOST_RE.test(host) && parsed.username) {
-    const decodedUser = decodeURIComponent(parsed.username);
+    let decodedUser: string;
+    try {
+      decodedUser = decodeURIComponent(parsed.username);
+    } catch {
+      return null;
+    }
     const dotIndex = decodedUser.indexOf(".");
     if (dotIndex > 0 && dotIndex < decodedUser.length - 1) {
       supabaseProjectRef = decodedUser.slice(dotIndex + 1).toLowerCase();
