@@ -1,6 +1,6 @@
 {
   "name": "mal-pairwise-ranker",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -16,6 +16,7 @@
     "db:guard": "node scripts/db-env-guard.mjs guard",
     "db:prepare": "node scripts/db-env-guard.mjs prepare",
     "db:seed:dev": "node scripts/seed-dev-preview.mjs",
+    "db:snapshot:preview": "node scripts/snapshot-prod-to-preview.mjs --target-schema=preview",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate dev",

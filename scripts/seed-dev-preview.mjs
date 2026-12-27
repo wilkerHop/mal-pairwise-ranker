@@ -199,8 +199,43 @@ async function main() {
       process.env.PREVIEW_DEV_MAL_USERS?.split(",")[0]?.trim() || "vilcotaku";
     const existing = await prisma.user.findFirst({
       where: { malUsername: { equals: demoUsername, mode: "insensitive" } },
-      select: { id: true, malUsername: true, _count: { select: { animeEntries: true } } },
+      select: {
+        id: true,
+        malUserId: true,
+        malUsername: true,
+        _count: { select: { animeEntries: true } },
+      },
     });
+
+    const isSyntheticSeedOnly = existing && existing.malUserId === 900001;
+
+    if (
+      process.env.PREVIEW_SNAPSHOT_FROM_PROD === "true" &&
+      (!existing || existing._count.animeEntries === 0 || isSyntheticSeedOnly)
+    ) {
+      console.log(
+        `PREVIEW_SNAPSHOT_FROM_PROD=true: hydrating isolated ${guard.environment} schema ("${guard.schemaName}") with sanitized production snapshot...`
+      );
+      try {
+        execFileSync(
+          "node",
+          [
+            "scripts/snapshot-prod-to-preview.mjs",
+            `--target-schema=${guard.schemaName}`,
+            ...(isSyntheticSeedOnly ? ["--force"] : []),
+          ],
+          {
+            stdio: "inherit",
+            env: process.env,
+          }
+        );
+        return;
+      } catch (err) {
+        console.warn(
+          `WARN: Production snapshot into "${guard.schemaName}" did not complete (${err instanceof Error ? err.message : String(err)}). Falling back to synthetic demo seed.`
+        );
+      }
+    }
 
     if (existing && existing._count.animeEntries > 0) {
       console.log(
