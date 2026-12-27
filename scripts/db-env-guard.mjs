@@ -495,7 +495,9 @@ function isMissingRelationError(err) {
 
 async function createPrismaClient() {
   const { PrismaClient } = await import("@prisma/client");
-  const datasourceUrl = process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL;
+  // Prefer DATABASE_URL (IPv4-compatible Transaction Pooler on Supabase/Vercel) for Prisma Client queries;
+  // Prisma CLI (`prisma db push`) automatically reads `directUrl = env("DIRECT_URL")` from schema.prisma.
+  const datasourceUrl = process.env.DATABASE_URL?.trim() || process.env.DIRECT_URL;
   return new PrismaClient({
     datasources: {
       db: {

@@ -181,7 +181,7 @@ async function main() {
   const prisma = new PrismaClient({
     datasources: {
       db: {
-        url: process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL,
+        url: process.env.DATABASE_URL?.trim() || process.env.DIRECT_URL,
       },
     },
   });
