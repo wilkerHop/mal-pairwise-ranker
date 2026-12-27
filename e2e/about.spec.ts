@@ -63,6 +63,11 @@ async function assertAboutCoreSectionsVisible(page: Page) {
   await expect(page.getByText(/Constellation Graph Neighbor Layout/i)).toBeVisible();
   await expect(page.getByText(/MyAnimeList API v2/i).first()).toBeVisible();
   await expect(page.getByText(/CodeQL, npm audit, OSV-Scanner & Trivy/i)).toBeVisible();
+
+  // Verify budget badge is purged and historical founding-value note is present
+  await expect(page.getByText(/ZERO-COST FULL-STACK/i)).toHaveCount(0);
+  await expect(page.getByTestId("about-origin-note")).toBeVisible();
+  await expect(page.getByTestId("about-origin-note")).toContainText(/founding value/i);
 }
 
 test.describe("About Page (/about)", () => {

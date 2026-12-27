@@ -3,6 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { RankedListView } from "@/components/collections/ranked-list-view";
 import { AppNavbar } from "@/components/layout/app-navbar";
 import { PageLoadingSkeleton } from "@/components/layout/page-loading-skeleton";
+import {
+  COLLECTION_RANKED_BOTTOM_COUNT,
+  COLLECTION_RANKED_TOP_COUNT,
+} from "@/lib/collections/pagination";
 import { getCurrentUserBasic } from "@/server/auth";
 import {
   CollectionNotFoundError,
@@ -24,7 +28,12 @@ async function CollectionRankedContent({
 }) {
   let collection;
   try {
-    collection = await getCollectionRankedPage(userId, collectionId, 15, 10);
+    collection = await getCollectionRankedPage(
+      userId,
+      collectionId,
+      COLLECTION_RANKED_TOP_COUNT,
+      COLLECTION_RANKED_BOTTOM_COUNT
+    );
   } catch (error) {
     if (error instanceof CollectionNotFoundError) {
       notFound();

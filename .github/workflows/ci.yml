@@ -11,6 +11,7 @@ permissions:
   contents: read
 
 env:
+  APP_ENV: test
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
   DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mal_ranker_test?schema=public
   MAL_CLIENT_ID: ci_test_client_id
@@ -64,6 +65,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_ACTOR: ${{ github.actor }}
         run: npm run version:check
+
+      - name: Verify environment isolation policy
+        run: npm run env:check
 
       - name: Validate Prisma schema
         run: npm run db:validate
@@ -128,8 +132,8 @@ jobs:
           name: next-build
           path: .next
 
-      - name: Push Prisma schema and generate client
-        run: npx prisma db push
+      - name: Prepare isolated test database & stamp EnvironmentGuard
+        run: npm run db:prepare
 
       - name: Cache Playwright browsers
         id: playwright-cache

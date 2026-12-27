@@ -1,6 +1,6 @@
 # MAL Pairwise Ranker
 
-A zero-cost, full-stack web application that lets MyAnimeList (MAL) users manually sort and rank their scored anime entries through exhaustive pairwise comparisons across independent, dynamically filtered collections.
+A full-stack web application that lets MyAnimeList (MAL) users manually sort and rank their scored anime entries through exhaustive pairwise comparisons across independent, dynamically filtered collections.
 
 ## Tech Stack
 - **Framework:** Next.js (App Router) + React + TypeScript (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`)
@@ -21,16 +21,31 @@ A zero-cost, full-stack web application that lets MyAnimeList (MAL) users manual
    openssl rand -hex 32 # use for TOKEN_ENCRYPTION_KEY and SESSION_SECRET
    ```
    > **Security:** Never commit `.env`. It is excluded via `.gitignore`.
-3. Push the Prisma schema to your PostgreSQL database:
+3. Verify environment isolation & prepare your local development database (pushes schema and stamps the `EnvironmentGuard` sentinel):
    ```bash
-   npm run db:push
+   npm run db:prepare
    ```
 4. Start the development server:
    ```bash
    npm run dev
    ```
 
+## Environment & Database Isolation
+Production, Preview, Development, and Test environments **must never share the same database state**:
+- **Layer 1 (Config & URL Guard — `npm run env:check`):** Enforces `DATABASE_URL` ↔ `DIRECT_URL` parity (including Supabase Transaction Pooler vs Direct URLs), blocks non-production builds/tests from targeting remote `public` schemas without explicit isolation, and rejects dev/test auth flags or placeholder secrets in production.
+- **Layer 2 (Database Sentinel — `EnvironmentGuard` table / `npm run db:guard`):** Every database schema stores an `EnvironmentGuard` singleton row stamping its owner environment (`production`, `preview`, `development`, or `test`). Cross-environment connections are refused fail-closed before schema sync, seeding, or serving preview/test routes.
+- **Layer 3 (Delivery Cycle — `vercel.json` → `npm run build:vercel`):**
+  - **Vercel Preview:** Verifies isolation, automatically syncs `prisma/schema.prisma` to the isolated preview database/schema via `npm run db:prepare`, and seeds demo preview data (`npm run db:seed:dev`) if empty—so PRs with schema changes work immediately without touching production.
+  - **Vercel Production:** Never runs `prisma db push` automatically; runs read-only `npm run db:guard` before building.
+
+### Configuring Distinct Databases on Vercel + Supabase
+Choose **either** topology for Vercel **Preview** (never reuse Production's `public` schema):
+1. **Dedicated Preview Supabase Project (Recommended):** Point Preview `DATABASE_URL` & `DIRECT_URL` to a separate Supabase project, set `DATABASE_ENV=preview`, and set `PRODUCTION_SUPABASE_PROJECT_REF=<prod-project-ref>` in Preview env vars.
+2. **Isolated PostgreSQL Schema (Single Supabase Project):** Append `?schema=preview` (or `&schema=preview` with `?pgbouncer=true`) to Preview `DATABASE_URL` and `DIRECT_URL`. Production stays on `schema=public`, while Preview owns an isolated `preview` schema.
+
 ## Quality Checks
+- `npm run env:check` — Validates environment & database isolation rules (no DB connection required)
+- `npm run db:guard` — Verifies live PostgreSQL `EnvironmentGuard` sentinel matches active environment
 - `npm run lint` — ESLint (zero warnings allowed, architecture boundaries enforced)
 - `npm run typecheck` — TypeScript strict check
 - `npm run test` — Vitest unit/integration tests + coverage on `src/core/`
@@ -45,7 +60,7 @@ See [`VERSIONING.md`](./VERSIONING.md) for full details.
 - **Tertiary (`0.0.X`)** (`npm run version:tertiary`): Dev QoL, static content/docs, or hotfixes straight to `main` or `develop`.
 - **Main Release Tags:** Every commit on `main` is automatically tagged `v<version>` via GitHub Actions.
 
-## Deploying to Vercel (Zero-Cost Production)
+## Deploying to Vercel
 1. **Database (Supabase PostgreSQL):**
    - Push the Prisma schema against the production database before deploying any release with schema changes: `npm run db:push` (or apply the idempotent SQL scripts in `prisma/sql/`).
    - In Vercel Project Settings → Environment Variables, set:

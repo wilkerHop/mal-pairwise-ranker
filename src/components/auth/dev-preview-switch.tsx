@@ -73,12 +73,13 @@ export function DevPreviewLandingCard({
           </p>
         </div>
         <Badge variant="outline" className="bg-white text-[10px]">
-          Pre-saved DB • Preview Only
+          Isolated Preview DB
         </Badge>
       </div>
       <p className="mt-1.5 font-mono text-[11px] font-bold leading-snug text-black">
         MAL OAuth requires fixed callback URLs, so preview deploys let allowlisted developers sign
-        in using pre-saved anime data (destructive reset &amp; MAL token sync stay locked).
+        in using an isolated preview database separate from production (destructive reset &amp; MAL
+        token sync stay locked).
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -221,7 +222,7 @@ export function DevPreviewFloatingSwitch() {
 
           <p className="mt-2 flex items-start gap-1.5 font-mono text-[10px] font-bold leading-snug text-[#3F3F46]">
             <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0 text-black" />
-            <span>Preview-only pre-saved accounts. Reset &amp; MAL sync are locked.</span>
+            <span>Isolated preview DB accounts only. Never connected to production.</span>
           </p>
 
           <div className="mt-2.5 space-y-1.5">

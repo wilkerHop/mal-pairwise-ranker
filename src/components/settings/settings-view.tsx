@@ -833,7 +833,10 @@ export function SettingsView({
             while keeping your synced anime entries and recreating fresh 0%-sorted Rated 10–1 lists.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3 pt-4">
+        <CardContent
+          className="space-y-3 pt-5 sm:pt-6"
+          data-testid="settings-clear-data-content"
+        >
           {confirmClear ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button

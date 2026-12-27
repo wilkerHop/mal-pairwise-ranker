@@ -127,3 +127,11 @@ model ProfileSnapshot {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+model EnvironmentGuard {
+  id          String   @id @default("singleton")
+  environment String
+  schemaName  String   @default("public")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
